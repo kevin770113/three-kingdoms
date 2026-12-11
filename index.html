@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>帥氣性轉三國：短局種田攻城｜Kintovale Studio</title>
+  <meta name="description" content="15 分鐘單人輕量策略肉鴿：英氣女將×水墨十二城爭霸×三階擴格種田×2.5D 陣型攻城！" />
+  <meta property="og:title" content="帥氣性轉三國：短局種田攻城" />
+  <meta property="og:description" content="英氣女將領軍，16 季極速種田攻城、解鎖虎豹騎與虎衛玄甲軍，一統三國天下！" />
+  <meta property="og:image" content="./assets/og-cover.webp" />
+  <meta property="og:type" content="website" />
+  <link rel="stylesheet" href="./styles/main.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- 頂部輕量橫幅 Toast（1.8s 自動淡出） -->
+    <div id="toast-layer" class="toast-layer" aria-live="polite"></div>
+
+    <!-- 主畫面動態掛載區 -->
+    <main id="screen-root" class="screen-root"></main>
+
+    <!-- 深木鎏金自製彈出視窗 Modal -->
+    <div id="modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div id="modal-box" class="modal-box"></div>
+    </div>
+
+    <!-- 主將大絕全螢幕 Cut-in 動畫層 -->
+    <div id="cutin-layer" class="cutin-layer hidden">
+      <div class="cutin-bg"></div>
+      <img id="cutin-img" class="cutin-img" alt="大絕立繪" />
+      <div class="cutin-banner">
+        <div id="cutin-name" class="cutin-name"></div>
+        <div id="cutin-skill" class="cutin-skill"></div>
+        <div id="cutin-quote" class="cutin-quote"></div>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
