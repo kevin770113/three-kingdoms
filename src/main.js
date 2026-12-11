@@ -335,11 +335,9 @@ function renderMap() {
       const x2 = nb.x * 100, y2 = nb.y * 100;
       const isSea = (c.id === 'guandu' && nid === 'kuaiji') || (c.id === 'kuaiji' && nid === 'guandu');
       if (isSea) {
-        roadPaths.push(`<path d="M ${x1} ${y1} Q 96 54 ${x2} ${y2}" fill="none" stroke="#1e3a5f" stroke-width="1.35" stroke-dasharray="2.4,1.8" opacity="0.7" />`);
-        roadPaths.push(`<path d="M ${x1} ${y1} Q 96 54 ${x2} ${y2}" fill="none" stroke="#93c5fd" stroke-width="0.75" stroke-dasharray="2.4,1.8" opacity="0.92" />`);
+        roadPaths.push(`<path d="M ${x1} ${y1} Q 96 54 ${x2} ${y2}" fill="none" stroke="#2563eb" stroke-width="0.68" stroke-dasharray="1.8,1.6" stroke-linecap="round" opacity="0.72" />`);
       } else {
-        roadPaths.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#2b1b12" stroke-width="1.35" opacity="0.52" />`);
-        roadPaths.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#f3e2bc" stroke-width="0.55" opacity="0.78" />`);
+        roadPaths.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#4a3728" stroke-width="0.62" stroke-dasharray="1.5,1.4" stroke-linecap="round" opacity="0.72" />`);
       }
     }
   }
@@ -640,15 +638,28 @@ function presentSeasonSummary(res) {
   SFX.coin();
   const s = res.playerSummary;
   const evHtml = res.event
-    ? `<div style="margin-top:8px;padding:8px;border-radius:8px;border:1px solid var(--gold);background:rgba(212,168,83,0.12)"><b>【換季事件】${esc(res.event.name)}</b>\n${esc(res.event.detail)}</div>`
+    ? `<div class="report-card ${res.event.good ? 'reward' : 'warn'}"><div class="report-card-title">換季事件｜${esc(res.event.name)}</div><div class="report-item">${esc(res.event.detail)}</div></div>`
     : '';
   const aiHtml = res.aiLogs?.length
-    ? `<div style="margin-top:8px;font-size:12px;color:var(--parchment-muted)"><b>天下動態：</b>\n${res.aiLogs.map((l) => esc(l)).join('\n')}</div>`
+    ? `<div class="report-card"><div class="report-card-title">天下勢力動向</div>${res.aiLogs.map((l) => `<div class="report-item">${esc(l)}</div>`).join('')}</div>`
     : '';
 
   openModal({
     title: `進入 ${getSeasonLabel(app.state.season)}`,
-    bodyHtml: `全國自動結算完成：\n• 銅錢 <span class="delta-green">+${s.gold}</span>\n• 糧草 <span class="delta-green">+${s.food}</span>\n• 全國新兵 <span class="delta-green">+${s.troops}</span>${evHtml}${aiHtml}`,
+    bodyHtml: `
+      <div class="report-stack">
+        <div class="report-card">
+          <div class="report-card-title">全國本季產出結算</div>
+          <div class="report-stat-grid">
+            <div class="report-stat-cell"><div class="report-stat-lbl">銅錢收入</div><div class="report-stat-num delta-green">+${s.gold}</div></div>
+            <div class="report-stat-cell"><div class="report-stat-lbl">糧草收入</div><div class="report-stat-num delta-green">+${s.food}</div></div>
+            <div class="report-stat-cell"><div class="report-stat-lbl">全國新兵</div><div class="report-stat-num delta-green">+${s.troops}</div></div>
+          </div>
+        </div>
+        ${evHtml}
+        ${aiHtml}
+      </div>
+    `,
     actions: [{
       label: '展開新季佈局',
       className: 'btn-gold',
@@ -1396,13 +1407,26 @@ function renderBattle() {
 
   $root.innerHTML = `
     <div class="battle-screen">
-      <div class="top-hud">
-        <div class="hud-group">
-          <span class="pill" id="hud-att-fort">攻堡 ${eng.forts.attacker.hp}</span>
-          <span class="pill pill-ap" id="hud-timer">${icon('clock', 12)} ${eng.timeLeft.toFixed(1)}s</span>
-          <span class="pill" id="hud-def-fort">${esc(targetCity.name)} ${eng.forts.defender.hp}</span>
+      <div class="battle-hud-bar">
+        <div class="fort-hp-box">
+          <div class="fort-hp-head">
+            <span>${eng.isPlayerAttacker ? '我方大營' : '敵方大營'}</span>
+            <span id="hud-att-fort">${Math.round(eng.forts.attacker.hp)}</span>
+          </div>
+          <div class="fort-hp-track"><div class="fort-hp-fill att" id="hud-att-bar" style="width:100%"></div></div>
         </div>
-        <div class="hud-group">
+        <div class="battle-timer-badge">
+          <div class="battle-timer-label">軍糧時限</div>
+          <div class="battle-timer-val" id="hud-timer">${eng.timeLeft.toFixed(1)}s</div>
+        </div>
+        <div class="fort-hp-box">
+          <div class="fort-hp-head">
+            <span>${esc(targetCity.name)}</span>
+            <span id="hud-def-fort">${Math.round(eng.forts.defender.hp)}</span>
+          </div>
+          <div class="fort-hp-track"><div class="fort-hp-fill def" id="hud-def-bar" style="width:100%"></div></div>
+        </div>
+        <div class="hud-group" style="flex-wrap:nowrap">
           <button type="button" class="btn btn-sm" id="btn-speed">${eng.speed}x</button>
           ${muteButtonHtml()}
         </div>
@@ -1428,7 +1452,9 @@ function renderBattle() {
   b.renderer = createBattleRenderer(canvas);
 
   const $attFort = $root.querySelector('#hud-att-fort');
+  const $attBar = $root.querySelector('#hud-att-bar');
   const $defFort = $root.querySelector('#hud-def-fort');
+  const $defBar = $root.querySelector('#hud-def-bar');
   const $timer = $root.querySelector('#hud-timer');
   const $gaugeFill = $root.querySelector('#gauge-fill');
   const $gaugeText = $root.querySelector('#gauge-text');
@@ -1471,9 +1497,13 @@ function renderBattle() {
 
     b.renderer.render(eng);
 
-    $attFort.textContent = `攻堡 ${Math.max(0, Math.round(eng.forts.attacker.hp))}`;
-    $defFort.textContent = `${targetCity.name} ${Math.max(0, Math.round(eng.forts.defender.hp))}`;
-    $timer.textContent = `軍糧 ${Math.max(0, eng.timeLeft).toFixed(1)}s`;
+    const attHp = Math.max(0, Math.round(eng.forts.attacker.hp));
+    const defHp = Math.max(0, Math.round(eng.forts.defender.hp));
+    $attFort.textContent = `${attHp}`;
+    $attBar.style.width = `${Math.max(0, Math.min(100, (attHp / eng.forts.attacker.maxHp) * 100))}%`;
+    $defFort.textContent = `${defHp}`;
+    $defBar.style.width = `${Math.max(0, Math.min(100, (defHp / eng.forts.defender.maxHp) * 100))}%`;
+    $timer.textContent = `${Math.max(0, eng.timeLeft).toFixed(1)}s`;
     const gPct = Math.floor(eng.gauge);
     $gaugeFill.style.width = `${Math.min(100, eng.gauge)}%`;
     $gaugeText.textContent = gPct >= 100 ? '軍令已滿 100%！立即點擊女將發動大絕' : `軍令氣條 ${gPct}%`;
@@ -1504,9 +1534,29 @@ function finishBattle(context, outcome) {
   if (report.playerWon) SFX.victory();
   else SFX.defeat();
 
+  const lossLines = [];
+  const rewardLines = [];
+  const statusLines = [];
+  for (const line of report.lines) {
+    if (line.includes('耗糧') || line.includes('戰損')) lossLines.push(line);
+    else if (line.includes('掠奪') || line.includes('禮包') || line.includes('招賢') || line.includes('招降')) rewardLines.push(line);
+    else statusLines.push(line);
+  }
+  const sectionsHtml = [
+    lossLines.length
+      ? `<div class="report-card ${report.playerWon ? '' : 'warn'}"><div class="report-card-title">軍糧與兵力戰損</div>${lossLines.map((l) => `<div class="report-item">${esc(l)}</div>`).join('')}</div>`
+      : '',
+    rewardLines.length
+      ? `<div class="report-card reward"><div class="report-card-title">戰利品與招賢獎勵</div>${rewardLines.map((l) => `<div class="report-item">${esc(l)}</div>`).join('')}</div>`
+      : '',
+    statusLines.length
+      ? `<div class="report-card"><div class="report-card-title">駐防與戰局變動</div>${statusLines.map((l) => `<div class="report-item">${esc(l)}</div>`).join('')}</div>`
+      : '',
+  ].filter(Boolean).join('');
+
   openModal({
     title: report.title,
-    bodyHtml: report.lines.map((l) => esc(l)).join('\n'),
+    bodyHtml: `<div class="report-stack">${sectionsHtml}</div>`,
     actions: [{
       label: context.mode === 'defense' ? '完成守城並進入下一季' : '班師回朝',
       className: 'btn-gold',

@@ -737,3 +737,124 @@ html, body {
 }
 .roster-card img { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; display: block; }
 .roster-card-meta { padding: 6px; font-size: 11px; }
+
+/* 戰鬥頂部攻防對決 HUD */
+.battle-hud-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: linear-gradient(180deg, #2d1e15 0%, #19110c 100%);
+  border-bottom: 2px solid var(--gold-dim);
+  flex-shrink: 0;
+}
+.fort-hp-box {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.fort-hp-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--parchment);
+  white-space: nowrap;
+}
+.fort-hp-track {
+  height: 9px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(212, 168, 83, 0.45);
+  overflow: hidden;
+}
+.fort-hp-fill {
+  height: 100%;
+  transition: width 0.12s linear;
+}
+.fort-hp-fill.att { background: linear-gradient(90deg, #2563eb, #60a5fa); }
+.fort-hp-fill.def { background: linear-gradient(90deg, #b91c1c, #f87171); }
+.battle-timer-badge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  border-radius: 10px;
+  background: rgba(20, 12, 7, 0.85);
+  border: 1.5px solid var(--gold);
+  min-width: 66px;
+}
+.battle-timer-label {
+  font-size: 9px;
+  color: var(--parchment-muted);
+  letter-spacing: 0.5px;
+}
+.battle-timer-val {
+  font-size: 14px;
+  font-weight: 900;
+  color: #fde047;
+  line-height: 1.15;
+}
+
+/* 戰後結算與換季報告分區卡片（取代密密麻麻純文字） */
+.report-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  white-space: normal;
+}
+.report-card {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(18, 11, 7, 0.62);
+  border: 1px solid rgba(212, 168, 83, 0.32);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.report-card.reward {
+  background: rgba(212, 168, 83, 0.12);
+  border-color: var(--gold);
+}
+.report-card.warn {
+  background: rgba(185, 28, 28, 0.14);
+  border-color: rgba(248, 113, 113, 0.5);
+}
+.report-card-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--gold-bright);
+  letter-spacing: 0.6px;
+  border-bottom: 1px solid rgba(212, 168, 83, 0.22);
+  padding-bottom: 4px;
+}
+.report-item {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--parchment);
+}
+.report-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.report-stat-cell {
+  padding: 6px 4px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(212, 168, 83, 0.2);
+  text-align: center;
+}
+.report-stat-lbl {
+  font-size: 10px;
+  color: var(--parchment-muted);
+}
+.report-stat-num {
+  font-size: 14px;
+  font-weight: 800;
+  margin-top: 2px;
+}

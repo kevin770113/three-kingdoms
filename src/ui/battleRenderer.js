@@ -7,10 +7,11 @@ import { BATTLE_W, BATTLE_H } from '../engine/battleEngine.js';
 
 export function createBattleRenderer(canvas) {
   const avatarCache = new Map();
-  let bgImg = null;
+  let bgImg = null, attFortImg = null, defFortImg = null;
   if (typeof Image !== 'undefined') {
-    bgImg = new Image();
-    bgImg.src = './assets/battle-bg.webp';
+    bgImg = new Image(); bgImg.src = './assets/battle-bg.webp';
+    attFortImg = new Image(); attFortImg.src = './assets/buildings/barracks.webp';
+    defFortImg = new Image(); defFortImg.src = './assets/buildings/hall.webp';
   }
 
   function getAvatar(generalId) {
@@ -71,19 +72,7 @@ export function createBattleRenderer(canvas) {
       ctx.fillRect(0, 0, W, H);
     }
 
-    // 戰場斜向棋盤地紋
-    ctx.strokeStyle = 'rgba(244,231,203,0.07)';
-    ctx.lineWidth = 1;
-    for (let gx = 100; gx <= 900; gx += 100) {
-      const p1 = toScreen(gx, 20);
-      const p2 = toScreen(gx, 580);
-      ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
-    }
-    for (let gy = 100; gy <= 500; gy += 100) {
-      const p1 = toScreen(40, gy);
-      const p2 = toScreen(960, gy);
-      ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
-    }
+    // 保留手繪沙場自然紋理，不疊加生硬網格線
 
     // 陣營色
     const playerCol = (FACTIONS[engine.playerFaction] || FACTIONS.wei).color;
@@ -92,8 +81,8 @@ export function createBattleRenderer(canvas) {
     const defCol = engine.isPlayerAttacker ? enemyCol : playerCol;
 
     // 2. 繪製雙方主堡
-    drawFort(ctx, toScreen(engine.forts.attacker.x, engine.forts.attacker.y), engine.forts.attacker, attCol, engine.isPlayerAttacker ? '我方主堡' : '敵方主堡');
-    drawFort(ctx, toScreen(engine.forts.defender.x, engine.forts.defender.y), engine.forts.defender, defCol, engine.isPlayerAttacker ? '敵方主堡' : '我方主堡');
+    drawFort(ctx, toScreen(engine.forts.attacker.x, engine.forts.attacker.y), engine.forts.attacker, attCol, engine.isPlayerAttacker ? '我方大營' : '敵方大營', attFortImg);
+    drawFort(ctx, toScreen(engine.forts.defender.x, engine.forts.defender.y), engine.forts.defender, defCol, engine.isPlayerAttacker ? '敵方城關' : '我方城關', defFortImg);
 
     // 3. 依 Y 軸深度排序繪製所有存活單位＋護衛小兵
     const sorted = [...engine.units].filter((u) => u.alive).sort((a, b) => a.y - b.y);
@@ -244,42 +233,52 @@ export function createBattleRenderer(canvas) {
     }
   }
 
-  function drawFort(ctx, sp, fort, color, label) {
-    // 偽立體中式箭樓主堡
+  function drawFort(ctx, sp, fort, color, label, fortImg) {
+    // 落地陰影與陣營光圈
+    ctx.save();
     ctx.beginPath();
-    ctx.ellipse(sp.x, sp.y + 18, 28, 12, 0, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.ellipse(sp.x, sp.y + 22, 38, 15, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0,0,0,0.42)';
     ctx.fill();
-
-    ctx.fillStyle = fort.hitFlash > 0 ? '#ffffff' : '#57483a';
-    ctx.fillRect(sp.x - 20, sp.y - 16, 40, 32);
-    ctx.strokeStyle = '#d4a853';
+    ctx.strokeStyle = color;
     ctx.lineWidth = 2;
-    ctx.strokeRect(sp.x - 20, sp.y - 16, 40, 32);
-
-    // 城樓屋頂
-    ctx.beginPath();
-    ctx.moveTo(sp.x, sp.y - 34);
-    ctx.lineTo(sp.x + 26, sp.y - 14);
-    ctx.lineTo(sp.x - 26, sp.y - 14);
-    ctx.closePath();
-    ctx.fillStyle = color;
-    ctx.fill();
-    ctx.strokeStyle = '#fde047';
-    ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // 主堡血條
-    const bw = 56;
-    ctx.fillStyle = 'rgba(0,0,0,0.8)';
-    ctx.fillRect(sp.x - bw / 2 - 1, sp.y - 46, bw + 2, 9);
+    // 繪製 2.5D 古建築透明素材（攻方軍營／守方主府城關）
+    const sz = 88;
+    if (fortImg && fortImg.complete && fortImg.naturalWidth > 0) {
+      if (fort.hitFlash > 0) {
+        ctx.filter = 'brightness(1.85)';
+      }
+      ctx.drawImage(fortImg, sp.x - sz / 2, sp.y + 24 - sz, sz, sz);
+      ctx.filter = 'none';
+    } else {
+      ctx.fillStyle = fort.hitFlash > 0 ? '#ffffff' : '#57483a';
+      ctx.fillRect(sp.x - 20, sp.y - 16, 40, 32);
+    }
+
+    // 精緻鎏金主堡銘牌與血條
+    const bw = 66;
+    const barY = sp.y - 62;
+    ctx.fillStyle = 'rgba(20, 12, 8, 0.88)';
+    ctx.strokeStyle = '#d4a853';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(sp.x - bw / 2 - 2, barY - 1, bw + 4, 10, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    const ratio = Math.max(0, Math.min(1, fort.hp / fort.maxHp));
     ctx.fillStyle = color;
-    ctx.fillRect(sp.x - bw / 2, sp.y - 45, bw * Math.max(0, fort.hp / fort.maxHp), 7);
+    ctx.beginPath();
+    ctx.roundRect(sp.x - bw / 2, barY + 1, bw * ratio, 6, 2);
+    ctx.fill();
 
     ctx.fillStyle = '#fef3c7';
-    ctx.font = 'bold 10px sans-serif';
+    ctx.font = 'bold 10px -apple-system, "Noto Sans TC", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(`${label} ${Math.max(0, Math.round(fort.hp))}`, sp.x, sp.y - 50);
+    ctx.fillText(`${label} ${Math.max(0, Math.round(fort.hp))}`, sp.x, barY - 5);
+    ctx.restore();
   }
 
   function drawGuard(ctx, x, y, unitType, factionColor) {
