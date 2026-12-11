@@ -51,9 +51,9 @@ export function createNewGame(playerFaction = 'wei') {
 
   // Faction treasuries (player + AI)
   const treasuries = {
-    wei: { gold: 300, food: 300 },
-    shu: { gold: 300, food: 300 },
-    wu: { gold: 300, food: 300 },
+    wei: { gold: 400, food: 300 },
+    shu: { gold: 400, food: 300 },
+    wu: { gold: 400, food: 300 },
   };
 
   return {
@@ -81,7 +81,7 @@ export function createNewGame(playerFaction = 'wei') {
       battlesLost: 0,
       citiesCaptured: 0,
       generalsRecruited: 1,
-      totalGoldEarned: 300,
+      totalGoldEarned: 400,
     },
     gameOver: null, // null | { victory: boolean, reason: string, ranking: Array }
     log: [`你選擇了【${FACTIONS[playerFaction].name}】，自${cities[FACTIONS[playerFaction].capitalId].name}起兵爭霸天下！`],
@@ -373,13 +373,13 @@ export function upgradeCity(state, cityId) {
 
   const spec = nextLv === 3 ? SPECIAL_BUILDINGS[city.id] : null;
   const specText = spec
-    ? `\n\n🏯 免費解鎖名城專屬建築：【${spec.name}】\n${spec.desc}`
+    ? `\n\n【名城解鎖】免費啟用專屬建築：【${spec.name}】\n${spec.desc}`
     : '';
   const dims = getCityGridDims(nextLv);
   return {
     ok: true,
     modal: {
-      title: `🎉 ${city.name}升階為 Lv.${nextLv}！`,
+      title: `【城池升階】${city.name}升階為 Lv.${nextLv}！`,
       body: `城池版圖擴張至 ${dims.rows}×${dims.cols}，主堡血量提升至 ${city.fortHp}，基礎兵力上限升至 ${CITY_LEVEL_CONFIG[nextLv].baseTroopCap}！${specText}`,
       tone: 'gold',
     },
@@ -651,7 +651,7 @@ export function resolveBattleResult(state, battleContext, outcome) {
       tr.gold += lootGold;
       tr.food += lootFood;
       state.stats.totalGoldEarned += lootGold;
-      lines.push(`🏆 攻克【${targetCity.name}】！掠奪 +${lootGold} 銅錢、+${lootFood} 糧草${lubuMult > 1 ? '（呂布雙倍掠奪！）' : ''}`);
+      lines.push(`【破城大捷】攻克「${targetCity.name}」！掠奪 +${lootGold} 銅錢、+${lootFood} 糧草${lubuMult > 1 ? '（呂布雙倍掠奪！）' : ''}`);
       lines.push(`駐防安排：${garrisoned} 兵進駐${targetCity.name}${overflow > 0 ? `，溢出 ${overflow} 兵退回${originCity.name}` : ''}`);
 
       // MVP 6 座外圍城首次攻下軍資大禮包
@@ -661,7 +661,7 @@ export function resolveBattleResult(state, battleContext, outcome) {
         tr.food += 200;
         const addT = Math.min(250, Math.max(0, getCityTroopCap(targetCity) - targetCity.troops));
         targetCity.troops += addT;
-        lines.push(`🎁 【首佔軍資大禮包】銅錢 +300、糧草 +200、${targetCity.name}通用兵 +${addT}！`);
+        lines.push(`【首佔軍資禮包】銅錢 +300、糧草 +200、${targetCity.name}通用兵 +${addT}！`);
       } else {
         targetCity.firstCapturedByPlayer = true;
       }
@@ -680,15 +680,15 @@ export function resolveBattleResult(state, battleContext, outcome) {
           state.generals[candidateId].owner = fac;
           state.generals[candidateId].cityId = targetCity.id;
           state.stats.generalsRecruited += 1;
-          lines.push(`✨ 【招賢成功】名將「${gName}」感佩主公威名，正式歸降麾下！（成功率 ${Math.round(chance * 100)}%）`);
+          lines.push(`【招賢成功】名將「${gName}」感佩主公威名，正式歸降麾下！（成功率 ${Math.round(chance * 100)}%）`);
         } else {
-          lines.push(`💨 名將「${gName}」趁亂突圍離去（招降率 ${Math.round(chance * 100)}%，未命中）`);
+          lines.push(`【招降未果】名將「${gName}」趁亂突圍離去（招降率 ${Math.round(chance * 100)}%，未命中）`);
         }
       }
 
       // 檢查舊主人若城池歸零則淘汰
       if (prevOwner !== 'neutral' && getFactionCities(state, prevOwner).length === 0) {
-        lines.push(`🔥 【${FACTIONS[prevOwner].name}】城池盡失，已正式滅亡！`);
+        lines.push(`【勢力滅亡】「${FACTIONS[prevOwner].name}」城池盡失，已正式滅亡！`);
       }
     } else {
       state.stats.battlesLost += 1;
@@ -697,7 +697,7 @@ export function resolveBattleResult(state, battleContext, outcome) {
       // 敵城主堡下場重置滿血，但守軍保留實際戰損（含 30% 回補）
       targetCity.troops = Math.max(100, enemyReturning);
       targetCity.fortHp = getCityMaxFortHp(state, targetCity);
-      lines.push(`⚠️ 攻城受挫撤回${originCity.name}，但重創敵軍！${targetCity.name}守軍降至 ${targetCity.troops} 兵。`);
+      lines.push(`【攻城受挫】撤回${originCity.name}，但重創敵軍！${targetCity.name}守軍降至 ${targetCity.troops} 兵。`);
     }
     state.seasonActionChosen = 'attack';
   } else {
@@ -717,14 +717,14 @@ export function resolveBattleResult(state, battleContext, outcome) {
       if (attackerCity) {
         attackerCity.troops = Math.min(getCityTroopCap(attackerCity), Math.max(100, attackerCity.troops - enemyCommonDeployed + enemyReturning));
       }
-      lines.push(`🛡️ 成功守住【${targetCity.name}】！擊退敵軍來犯！`);
+      lines.push(`【守城大捷】成功守住【${targetCity.name}】！擊退敵軍來犯！`);
     } else {
       state.stats.battlesLost += 1;
       const invaderFac = battleContext.enemyFaction;
       targetCity.owner = invaderFac;
       targetCity.troops = Math.max(150, Math.min(getCityTroopCap(targetCity), enemyReturning));
       targetCity.fortHp = getCityMaxFortHp(state, targetCity);
-      lines.push(`💔 【${targetCity.name}】失守，落入【${FACTIONS[invaderFac].name}】之手！`);
+      lines.push(`【城池陷落】「${targetCity.name}」失守，落入【${FACTIONS[invaderFac].name}】之手！`);
     }
   }
 
@@ -732,8 +732,8 @@ export function resolveBattleResult(state, battleContext, outcome) {
   checkImmediateEnd(state);
   return {
     title: outcome.playerWon
-      ? (isAttack ? `⚔️ 破城大捷：攻克${targetCity.name}！` : `🛡️ 守城大捷：保住${targetCity.name}！`)
-      : (isAttack ? `⚠️ 攻城失利：撤回${originCity.name}` : `💔 城池失守：${targetCity.name}陷落`),
+      ? (isAttack ? `【破城大捷】攻克${targetCity.name}！` : `【守城大捷】保住${targetCity.name}！`)
+      : (isAttack ? `【攻城失利】撤回${originCity.name}` : `【城池失守】${targetCity.name}陷落`),
     lines,
     playerWon: outcome.playerWon,
   };
@@ -815,7 +815,7 @@ function runAiTurns(state) {
             target.owner = fac;
             target.troops = moved;
             target.fortHp = getCityMaxFortHp(state, target);
-            aiLogs.push(`📣 【${FACTIONS[fac].name}】攻克中立城【${target.name}】`);
+            aiLogs.push(`【天下動向】${FACTIONS[fac].name}攻克中立城【${target.name}】`);
             attackedBackyard = true;
             break;
           }
@@ -871,11 +871,11 @@ function runAiTurns(state) {
         best.target.owner = fac;
         best.target.troops = Math.min(getCityTroopCap(best.target), send);
         best.target.fortHp = getCityMaxFortHp(state, best.target);
-        aiLogs.push(`⚔️ 【${FACTIONS[fac].name}】自${best.origin.name}攻陷【${best.target.name}】（原屬${FACTIONS[oldOwner].name}）`);
+        aiLogs.push(`【天下動向】${FACTIONS[fac].name}自${best.origin.name}攻陷【${best.target.name}】（原屬${FACTIONS[oldOwner].name}）`);
       } else {
         best.origin.troops = Math.max(150, Math.round(atkPower * 0.6));
         best.target.troops = Math.max(150, Math.round(defPower * 0.65));
-        aiLogs.push(`🛡️ 【${FACTIONS[fac].name}】進攻${best.target.name}遭擊退`);
+        aiLogs.push(`【天下動向】${FACTIONS[fac].name}進攻${best.target.name}遭擊退`);
       }
     }
   }
@@ -997,7 +997,7 @@ export function finalizeSeasonAdvance(state, aiLogs = []) {
       state.usedEventIds.push(triggeredEvent.id);
       const detail = applySeasonEvent(state, triggeredEvent);
       triggeredEvent = { ...triggeredEvent, detail };
-      state.log.unshift(`📜 第 ${state.season} 季事件【${triggeredEvent.name}】：${detail}`);
+      state.log.unshift(`【換季事件】第 ${state.season} 季【${triggeredEvent.name}】：${detail}`);
     }
   }
 

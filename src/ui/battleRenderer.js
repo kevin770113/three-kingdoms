@@ -7,6 +7,11 @@ import { BATTLE_W, BATTLE_H } from '../engine/battleEngine.js';
 
 export function createBattleRenderer(canvas) {
   const avatarCache = new Map();
+  let bgImg = null;
+  if (typeof Image !== 'undefined') {
+    bgImg = new Image();
+    bgImg.src = './assets/battle-bg.webp';
+  }
 
   function getAvatar(generalId) {
     const g = GENERALS[generalId];
@@ -47,13 +52,24 @@ export function createBattleRenderer(canvas) {
       return { x: sx, y: sy };
     };
 
-    // 1. 戰場地形底色（古風水墨沙場）
-    const grad = ctx.createLinearGradient(0, 0, W, H);
-    grad.addColorStop(0, '#443d2e');
-    grad.addColorStop(0.5, '#5b523d');
-    grad.addColorStop(1, '#3b3426');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, W, H);
+    // 1. 戰場地形底圖（2.5D 古風水墨沙場）
+    if (bgImg && bgImg.complete && bgImg.naturalWidth > 0) {
+      const ir = bgImg.naturalWidth / bgImg.naturalHeight;
+      const cr = W / H;
+      let dw = W, dh = H, dx = 0, dy = 0;
+      if (cr > ir) { dh = W / ir; dy = (H - dh) / 2; }
+      else { dw = H * ir; dx = (W - dw) / 2; }
+      ctx.drawImage(bgImg, dx, dy, dw, dh);
+      ctx.fillStyle = 'rgba(20, 14, 9, 0.22)';
+      ctx.fillRect(0, 0, W, H);
+    } else {
+      const grad = ctx.createLinearGradient(0, 0, W, H);
+      grad.addColorStop(0, '#443d2e');
+      grad.addColorStop(0.5, '#5b523d');
+      grad.addColorStop(1, '#3b3426');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
+    }
 
     // 戰場斜向棋盤地紋
     ctx.strokeStyle = 'rgba(244,231,203,0.07)';

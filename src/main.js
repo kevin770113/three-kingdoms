@@ -1,6 +1,6 @@
 /**
- * 《帥氣性轉三國：短局種田攻城》主控制器 (Phase 1A Web MVP)
- * 零外部依賴純 ES Modules，串聯勢力選擇、水墨十二城大地圖、2.5D 等距種田、戰前編隊與 2.5D 攻城戰
+ * 《帥氣性轉三國：短局種田攻城》主控制器 (Phase 1A v1.1 視覺與體驗重製版)
+ * 零外部依賴、零 Emoji、古風 SVG 圖示系統、極簡水墨大地圖、2.5D 完整建築城鎮與攻城戰
  */
 import {
   MAX_SEASONS,
@@ -49,6 +49,7 @@ import {
 import { createBattleEngine } from './engine/battleEngine.js';
 import { createIsoCityRenderer } from './ui/isoCityRenderer.js';
 import { createBattleRenderer } from './ui/battleRenderer.js';
+import { icon, cityPinSvg } from './ui/icons.js';
 import { SFX } from './ui/sfx.js';
 import { Platform } from './platform/platform-adapter.js';
 
@@ -61,8 +62,8 @@ const app = {
   selectedCityId: 'xuchang',
   domesticCityId: null,
   isoRenderer: null,
-  prep: null, // { mode, targetCityId, originCityId, originOptions, enemyFaction, enemyOriginCityId, enemySquads, formation, squads, pendingAiLogs }
-  battle: null, // { engine, renderer, rafId, lastTs, context, cutinTimer }
+  prep: null,
+  battle: null,
 };
 
 const $root = document.getElementById('screen-root');
@@ -106,7 +107,7 @@ function openModal({ title, bodyHtml, actions = [] }) {
   $modalBox.innerHTML = `
     <div class="modal-title">
       <span>${esc(title)}</span>
-      <button type="button" class="btn btn-sm btn-icon" id="modal-close-x" aria-label="關閉">✕</button>
+      <button type="button" class="btn btn-sm btn-icon" id="modal-close-x" aria-label="關閉">${icon('close', 15)}</button>
     </div>
     <div class="modal-body">${bodyHtml}</div>
     <div class="modal-actions" id="modal-actions"></div>
@@ -138,16 +139,14 @@ function openModal({ title, bodyHtml, actions = [] }) {
 }
 
 $modalBackdrop.addEventListener('click', (e) => {
-  if (e.target === $modalBackdrop) {
-    closeModal();
-  }
+  if (e.target === $modalBackdrop) closeModal();
 });
 
 function showCutin(general) {
   if (!general || !general.cardImg) return;
   $cutinImg.src = general.cardImg;
   $cutinName.textContent = `${general.name}・${general.courtesy}`;
-  $cutinSkill.textContent = `⚡ ${general.ultSkill.name}`;
+  $cutinSkill.textContent = `【${general.ultSkill.name}】`;
   $cutinQuote.textContent = general.ultSkill.quote || '';
   $cutinLayer.classList.remove('hidden');
   if (app.battle?.engine) {
@@ -165,28 +164,24 @@ function showCutin(general) {
 }
 
 function saveGame() {
-  if (app.state) {
-    Platform.saveData(SAVE_KEY, app.state);
-  }
+  if (app.state) Platform.saveData(SAVE_KEY, app.state);
 }
 
 function loadSavedGame() {
   const saved = Platform.loadData(SAVE_KEY, null);
-  if (saved && saved.cities && saved.treasuries && !saved.gameOver) {
-    return saved;
-  }
+  if (saved && saved.cities && saved.treasuries && !saved.gameOver) return saved;
   return null;
 }
 
 function muteButtonHtml() {
-  return `<button type="button" class="btn btn-sm btn-icon" data-action="toggle-mute" aria-label="切換靜音">${Platform.muted ? '🔇' : '🔊'}</button>`;
+  return `<button type="button" class="btn btn-sm btn-icon" data-action="toggle-mute" aria-label="切換靜音">${icon(Platform.muted ? 'soundOff' : 'soundOn', 16)}</button>`;
 }
 
 function bindMuteButtons(container) {
   container.querySelectorAll('[data-action="toggle-mute"]').forEach((btn) => {
     btn.addEventListener('click', () => {
       Platform.setMuted(!Platform.muted);
-      btn.textContent = Platform.muted ? '🔇' : '🔊';
+      btn.innerHTML = icon(Platform.muted ? 'soundOff' : 'soundOn', 16);
       if (!Platform.muted) SFX.click();
     });
   });
@@ -245,7 +240,7 @@ function renderTitle() {
   $root.innerHTML = `
     <div class="title-screen">
       <div class="top-hud">
-        <span class="pill pill-gold">🏮 Kintovale Studio｜Phase 1A MVP</span>
+        <span class="pill pill-gold">${icon('flag', 13)} Kintovale Studio｜Phase 1A v1.1</span>
         <div class="hud-group">${muteButtonHtml()}</div>
       </div>
       <div class="title-hero">
@@ -256,10 +251,10 @@ function renderTitle() {
       <div class="faction-grid">${cardsHtml}</div>
       <div class="wood-card">
         <div class="wood-card-title">
-          <span>👑 ${esc(curFac.name)}・主帥 ${esc(curGen.name)}</span>
+          <span>${icon('crown', 14)} ${esc(curFac.name)}・主帥 ${esc(curGen.name)}</span>
           <span class="pill pill-gold">起家名城：${esc(CITIES.find((c) => c.id === curFac.capitalId).name)}</span>
         </div>
-        <div style="font-size:12px;line-height:1.5;color:var(--parchment-muted)">
+        <div style="font-size:12px;line-height:1.55;color:var(--parchment-muted)">
           <div><b>勢力特性：</b>${esc(curFac.desc)}</div>
           <div><b>女將內政：</b>${esc(`${curGen.passive.name}：${curGen.passive.desc}`)}</div>
           <div><b>自動戰法：</b>${esc(curGen.autoSkill.name)} — ${esc(curGen.autoSkill.desc)}</div>
@@ -267,8 +262,8 @@ function renderTitle() {
         </div>
       </div>
       <div class="action-row">
-        <button type="button" class="btn btn-gold" id="btn-start-new">⚔️ 以【${esc(curFac.short)}】開啟新霸業</button>
-        ${saved ? `<button type="button" class="btn" id="btn-continue-save">📜 繼續存檔（第 ${saved.season} 季・${esc(FACTIONS[saved.playerFaction].short)}）</button>` : ''}
+        <button type="button" class="btn btn-gold" id="btn-start-new">${icon('sword', 15)} 以【${esc(curFac.short)}】開啟新霸業</button>
+        ${saved ? `<button type="button" class="btn" id="btn-continue-save">${icon('scroll', 15)} 繼續存檔（第 ${saved.season} 季・${esc(FACTIONS[saved.playerFaction].short)}）</button>` : ''}
       </div>
     </div>
   `;
@@ -311,7 +306,7 @@ function renderTitle() {
   }
 }
 
-// ============== 2. 水墨十二城大地圖 ==============
+// ============== 2. 水墨十二城大地圖（極簡乾淨版：僅顯示城池圖示＋城名） ==============
 
 function renderMap() {
   const st = app.state;
@@ -326,9 +321,9 @@ function renderMap() {
   }
   const selCity = st.cities[app.selectedCityId];
 
-  // 繪製雙向道路與官渡-會稽虛線海路
+  // 繪製雙向官道與官渡-會稽弧形海路（繞過東部海域不穿陸地）
   const drawnEdges = new Set();
-  const roadLines = [];
+  const roadPaths = [];
   for (const c of CITIES) {
     for (const nid of c.neighbors) {
       const key = [c.id, nid].sort().join('--');
@@ -336,34 +331,35 @@ function renderMap() {
       drawnEdges.add(key);
       const nb = CITIES.find((x) => x.id === nid);
       if (!nb) continue;
+      const x1 = c.x * 100, y1 = c.y * 100;
+      const x2 = nb.x * 100, y2 = nb.y * 100;
       const isSea = (c.id === 'guandu' && nid === 'kuaiji') || (c.id === 'kuaiji' && nid === 'guandu');
       if (isSea) {
-        roadLines.push(`<line x1="${c.x * 100}" y1="${c.y * 100}" x2="${nb.x * 100}" y2="${nb.y * 100}" stroke="#93c5fd" stroke-width="0.9" stroke-dasharray="2.2,1.6" opacity="0.88" />`);
+        roadPaths.push(`<path d="M ${x1} ${y1} Q 96 54 ${x2} ${y2}" fill="none" stroke="#1e3a5f" stroke-width="1.35" stroke-dasharray="2.4,1.8" opacity="0.7" />`);
+        roadPaths.push(`<path d="M ${x1} ${y1} Q 96 54 ${x2} ${y2}" fill="none" stroke="#93c5fd" stroke-width="0.75" stroke-dasharray="2.4,1.8" opacity="0.92" />`);
       } else {
-        roadLines.push(`<line x1="${c.x * 100}" y1="${c.y * 100}" x2="${nb.x * 100}" y2="${nb.y * 100}" stroke="#2b1b12" stroke-width="1.4" opacity="0.65" />`);
-        roadLines.push(`<line x1="${c.x * 100}" y1="${c.y * 100}" x2="${nb.x * 100}" y2="${nb.y * 100}" stroke="#e7d3a8" stroke-width="0.6" opacity="0.7" />`);
+        roadPaths.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#2b1b12" stroke-width="1.35" opacity="0.52" />`);
+        roadPaths.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#f3e2bc" stroke-width="0.55" opacity="0.78" />`);
       }
     }
   }
 
+  // 極簡城池標記：僅顯示古風城樓圖示＋城名（點擊才在底部顯示詳情）
   const nodesHtml = Object.values(st.cities).map((c) => {
     const fInfo = FACTIONS[c.owner];
     const isSel = c.id === selCity.id;
     const isAtk = canAttackThisSeason && attackableMap.has(c.id);
-    const stationed = getFullGenerals(st, fac).filter((g) => g.cityId === c.id);
+    const pin = cityPinSvg(fInfo.color, c.tier === 'capital', c.tier === 'boss');
     return `
       <button type="button" class="city-node ${isSel ? 'selected' : ''} ${isAtk ? 'attackable' : ''}"
-        style="left:${(c.x * 100).toFixed(1)}%;top:${(c.y * 100).toFixed(1)}%" data-city="${c.id}">
-        <span class="city-badge" style="background:${fInfo.color}">
-          <span>${esc(c.name)}</span>
-          <span style="font-size:10px;opacity:0.9">L${c.level}</span>
-        </span>
-        <span class="city-meta">⚔️${c.troops}${stationed.length ? ` 👤${stationed.length}` : ''}</span>
+        style="left:${(c.x * 100).toFixed(1)}%;top:${(c.y * 100).toFixed(1)}%" data-city="${c.id}" aria-label="${esc(c.name)}">
+        ${pin}
+        <span class="city-name-plate">${esc(c.name)}</span>
       </button>
     `;
   }).join('');
 
-  // 底部選中城池詳情
+  // 底部選中城池詳細面板
   const isMine = selCity.owner === fac;
   const fInfo = FACTIONS[selCity.owner];
   const out = computeCityOutputs(st, selCity);
@@ -374,18 +370,16 @@ function renderMap() {
   let actionsHtml = '';
 
   if (isMine) {
-    briefSub = `兵力 ${selCity.troops}/${out.troopCap}｜產出 💰+${out.gold} 🌾+${out.food} ⚔️+${out.troops}/季`;
-    if (stationed.length) {
-      briefSub += `｜駐將：${stationed.map((g) => g.name).join('、')}`;
-    }
+    briefSub = `兵力 ${selCity.troops}/${out.troopCap}｜產出 銅錢+${out.gold} 糧草+${out.food} 新兵+${out.troops}/季`;
+    if (stationed.length) briefSub += `｜駐將：${stationed.map((g) => g.name).join('、')}`;
     const adjacentEnemies = selCity.neighbors.filter((nid) => st.cities[nid].owner !== fac);
     actionsHtml = `
-      <button type="button" class="btn btn-gold" id="btn-open-domestic">🏗️ 進入內政</button>
-      <button type="button" class="btn" id="btn-city-logistics">🔄 調兵／駐將</button>
+      <button type="button" class="btn btn-gold" id="btn-open-domestic">${icon('city', 15)} 進入內政</button>
+      <button type="button" class="btn" id="btn-city-logistics">${icon('transfer', 15)} 調兵／駐將</button>
       ${adjacentEnemies.length > 0 && canAttackThisSeason && selCity.troops >= 100
-        ? `<button type="button" class="btn btn-danger" id="btn-pick-attack">⚔️ 從此出兵</button>`
+        ? `<button type="button" class="btn btn-danger" id="btn-pick-attack">${icon('sword', 15)} 從此出兵</button>`
         : ''}
-      <button type="button" class="btn" id="btn-end-season">⏭️ 結束本季</button>
+      <button type="button" class="btn ${st.ap === 0 || tr.gold < 100 ? 'btn-gold' : ''}" id="btn-end-season">${icon('next', 15)} 結束本季</button>
     `;
   } else {
     const discoverG = selCity.discoverGeneral ? GENERALS[selCity.discoverGeneral] : null;
@@ -396,27 +390,27 @@ function renderMap() {
     const canHitThis = canAttackThisSeason && attackableMap.has(selCity.id);
     actionsHtml = `
       ${canHitThis
-        ? `<button type="button" class="btn btn-danger" id="btn-attack-selected">⚔️ 攻打【${esc(selCity.name)}】</button>`
+        ? `<button type="button" class="btn btn-danger" id="btn-attack-selected">${icon('sword', 15)} 攻打【${esc(selCity.name)}】</button>`
         : `<button type="button" class="btn" disabled>${canAttackThisSeason ? '須與我方有兵城池相鄰' : '本季已出兵攻城'}</button>`}
-      <button type="button" class="btn" id="btn-end-season">⏭️ 結束本季</button>
+      <button type="button" class="btn ${st.ap === 0 || tr.gold < 100 ? 'btn-gold' : ''}" id="btn-end-season">${icon('next', 15)} 結束本季</button>
     `;
   }
 
-  const phaseHint = st.season <= 4 ? '🛡️保護種田期' : st.season <= 10 ? '⚔️中央爭奪期' : '🔥全軍總攻期';
+  const phaseHint = st.season <= 4 ? '保護種田期' : st.season <= 10 ? '中央爭奪期' : '全軍總攻期';
 
   $root.innerHTML = `
     <div class="map-screen">
       <div class="top-hud">
         <div class="hud-group">
           <span class="pill pill-gold">${esc(getSeasonLabel(st.season))}・${phaseHint}</span>
-          <span class="pill">🏯 ${myCities.length}/12</span>
+          <span class="pill">${icon('city', 13)} ${myCities.length}/12</span>
         </div>
         <div class="hud-group">
-          <span class="pill pill-gold">💰 ${tr.gold}</span>
-          <span class="pill">🌾 ${tr.food}</span>
-          <span class="pill pill-ap">⚡ ${st.ap}/${st.maxAp} AP</span>
-          <button type="button" class="btn btn-sm" id="btn-roster">👥 女將</button>
-          <button type="button" class="btn btn-sm btn-icon" id="btn-logs" aria-label="戰報">📜</button>
+          <span class="pill pill-gold">${icon('gold', 13)} ${tr.gold}</span>
+          <span class="pill">${icon('food', 13)} ${tr.food}</span>
+          <span class="pill pill-ap">${icon('ap', 13)} ${st.ap}/${st.maxAp} AP</span>
+          <button type="button" class="btn btn-sm" id="btn-roster">${icon('roster', 14)} 女將</button>
+          <button type="button" class="btn btn-sm btn-icon" id="btn-logs" aria-label="戰報">${icon('scroll', 15)}</button>
           ${muteButtonHtml()}
         </div>
       </div>
@@ -424,7 +418,7 @@ function renderMap() {
       <div class="map-viewport">
         <div class="map-stage">
           <svg class="map-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
-            ${roadLines.join('')}
+            ${roadPaths.join('')}
           </svg>
           ${nodesHtml}
         </div>
@@ -434,9 +428,9 @@ function renderMap() {
         <div class="city-brief">
           <div>
             <div class="city-brief-title">
-              ${esc(selCity.name)}（Lv.${selCity.level}）
+              ${esc(selCity.name)}（Lv.${selCity.level}・${esc(fInfo.name)}）
               <span style="font-size:11px;color:${selCity.level >= 3 ? 'var(--green)' : 'var(--parchment-muted)'}">
-                ${selCity.level >= 3 ? `✨已啟用【${esc(spec.name)}】` : `Lv.3解鎖：${esc(spec.name)}`}
+                ${selCity.level >= 3 ? `已啟用【${esc(spec.name)}】` : `Lv.3解鎖：${esc(spec.name)}`}
               </span>
             </div>
             <div class="city-brief-sub">${esc(briefSub)}</div>
@@ -492,7 +486,7 @@ function renderMap() {
         bodyHtml: `<div class="action-row" style="flex-direction:column">` +
           enemies.map((e) => `
             <button type="button" class="btn btn-danger" data-target="${e.id}">
-              ⚔️ ${esc(e.name)}（${esc(FACTIONS[e.owner].short)}・Lv.${e.level}・守軍 ${e.troops}）
+              ${icon('sword', 14)} ${esc(e.name)}（${esc(FACTIONS[e.owner].short)}・Lv.${e.level}・守軍 ${e.troops}）
             </button>
           `).join('') + `</div>`,
         actions: [{ label: '取消', onClick: closeModal }],
@@ -592,6 +586,7 @@ function openLogsModal() {
 
 function handleEndSeasonClick() {
   const st = app.state;
+  const tr = st.treasuries[st.playerFaction];
   const doAdvance = () => {
     const res = startEndSeason(st);
     saveGame();
@@ -602,10 +597,10 @@ function handleEndSeasonClick() {
       const targetCity = st.cities[pd.targetCityId];
       const originCity = st.cities[pd.enemyOriginCityId];
       openModal({
-        title: `🚨 敵軍來犯！【${targetCity.name}】告急！`,
+        title: `【敵軍來犯】${targetCity.name}告急！`,
         bodyHtml: `【${esc(enemyFac.name)}】自【${esc(originCity.name)}】發動進攻（敵軍兵力約 ${originCity.troops}）！\n請立即編組【${esc(targetCity.name)}】守軍迎戰！`,
         actions: [{
-          label: '🛡️ 立即布陣守城',
+          label: '立即布陣守城',
           className: 'btn-danger',
           onClick: () => {
             closeModal();
@@ -619,12 +614,15 @@ function handleEndSeasonClick() {
   };
 
   if (st.ap > 0) {
+    const lowGoldNote = tr.gold < 100
+      ? '\n目前銅錢不足 100，無法繼續建造或徵兵，建議直接結束本季領取下季稅收。'
+      : '';
     openModal({
-      title: '確認結束本季？',
-      bodyHtml: `本季尚餘 <span class="delta-green">${st.ap} AP</span> 尚未消耗，確定直接換季結算全國產出與 AI 行動嗎？`,
+      title: '確認強制跳過剩餘 AP？',
+      bodyHtml: `本季尚餘 <span class="delta-green">${st.ap} AP</span> 尚未消耗，確定跳過並進入下季結算嗎？${lowGoldNote}`,
       actions: [
-        { label: '繼續內政', onClick: closeModal },
-        { label: '確定換季', className: 'btn-gold', onClick: () => { closeModal(); doAdvance(); } },
+        { label: '留在目前畫面', onClick: closeModal },
+        { label: '跳過並結束本季', className: 'btn-gold', onClick: () => { closeModal(); doAdvance(); } },
       ],
     });
   } else {
@@ -642,7 +640,7 @@ function presentSeasonSummary(res) {
   SFX.coin();
   const s = res.playerSummary;
   const evHtml = res.event
-    ? `<div style="margin-top:8px;padding:8px;border-radius:8px;border:1px solid var(--gold);background:rgba(212,168,83,0.12)"><b>📜 換季事件【${esc(res.event.name)}】</b>\n${esc(res.event.detail)}</div>`
+    ? `<div style="margin-top:8px;padding:8px;border-radius:8px;border:1px solid var(--gold);background:rgba(212,168,83,0.12)"><b>【換季事件】${esc(res.event.name)}</b>\n${esc(res.event.detail)}</div>`
     : '';
   const aiHtml = res.aiLogs?.length
     ? `<div style="margin-top:8px;font-size:12px;color:var(--parchment-muted)"><b>天下動態：</b>\n${res.aiLogs.map((l) => esc(l)).join('\n')}</div>`
@@ -663,7 +661,7 @@ function presentSeasonSummary(res) {
   });
 }
 
-// ============== 3. 2.5D 等距內政城鎮畫面 ==============
+// ============== 3. 2.5D 等距內政城鎮畫面（含常駐強制換季按鈕） ==============
 
 function renderDomestic() {
   const st = app.state;
@@ -677,20 +675,25 @@ function renderDomestic() {
   }
 
   const out = computeCityOutputs(st, city);
-  const spec = SPECIAL_BUILDINGS[city.id];
   const dims = getCityGridDims(city.level);
+  const needEndSeason = st.ap === 0 || (tr.gold < 100 && st.activeEffects.freeBuildTickets === 0);
+  const hintMsg = st.ap === 0
+    ? '本季 AP 已耗盡，點擊右下【結束本季】領取下季產出'
+    : (tr.gold < 100 && st.activeEffects.freeBuildTickets === 0)
+      ? '銅錢不足 100，可點擊【結束本季】直接跳過剩餘 AP'
+      : '';
 
   $root.innerHTML = `
     <div class="domestic-screen">
       <div class="top-hud">
         <div class="hud-group">
-          <button type="button" class="btn btn-sm" id="btn-back-map">← 大地圖</button>
+          <button type="button" class="btn btn-sm" id="btn-back-map">${icon('back', 14)} 大地圖</button>
           <span class="pill pill-gold">${esc(city.name)} Lv.${city.level}（${dims.rows}×${dims.cols}）</span>
         </div>
         <div class="hud-group">
-          <span class="pill pill-gold">💰 ${tr.gold}</span>
-          <span class="pill">🌾 ${tr.food}</span>
-          <span class="pill pill-ap">⚡ ${st.ap}/${st.maxAp} AP</span>
+          <span class="pill pill-gold">${icon('gold', 13)} ${tr.gold}</span>
+          <span class="pill">${icon('food', 13)} ${tr.food}</span>
+          <span class="pill pill-ap">${icon('ap', 13)} ${st.ap}/${st.maxAp} AP</span>
           ${muteButtonHtml()}
         </div>
       </div>
@@ -698,16 +701,18 @@ function renderDomestic() {
       <div class="iso-canvas-wrap">
         <canvas id="iso-canvas"></canvas>
         <div class="iso-overlay-bar">
-          <span class="pill">產出 💰+${out.gold} 🌾+${out.food} ⚔️+${out.troops}</span>
+          <span class="pill">每季 錢+${out.gold} 糧+${out.food} 兵+${out.troops}</span>
           <span class="pill">兵力 ${city.troops}/${out.troopCap}｜堡 ${getCityMaxFortHp(st, city)}</span>
         </div>
+        ${hintMsg ? `<div class="iso-hint-banner">${esc(hintMsg)}</div>` : ''}
       </div>
 
       <div class="domestic-dock">
-        <button type="button" class="dock-btn" id="dock-agri"><span class="ico">🌾</span><span>農政建築</span></button>
-        <button type="button" class="dock-btn" id="dock-mil"><span class="ico">⚔️</span><span>軍事建築</span></button>
-        <button type="button" class="dock-btn" id="dock-upgrade"><span class="ico">🏯</span><span>城池擴建</span></button>
-        <button type="button" class="dock-btn" id="dock-troops"><span class="ico">🛡️</span><span>徵兵調兵</span></button>
+        <button type="button" class="dock-btn" id="dock-agri"><span class="ico">${icon('agro', 18)}</span><span>農政建築</span></button>
+        <button type="button" class="dock-btn" id="dock-mil"><span class="ico">${icon('mil', 18)}</span><span>軍事建築</span></button>
+        <button type="button" class="dock-btn" id="dock-upgrade"><span class="ico">${icon('upgrade', 18)}</span><span>城池擴建</span></button>
+        <button type="button" class="dock-btn" id="dock-troops"><span class="ico">${icon('troops', 18)}</span><span>徵兵調兵</span></button>
+        <button type="button" class="dock-btn ${needEndSeason ? 'pulse-next' : ''}" id="dock-end-season"><span class="ico">${icon('next', 18)}</span><span>結束本季</span></button>
       </div>
     </div>
   `;
@@ -757,6 +762,11 @@ function renderDomestic() {
     SFX.click();
     openLogisticsModal(city.id);
   });
+
+  $root.querySelector('#dock-end-season').addEventListener('click', () => {
+    SFX.click();
+    handleEndSeasonClick();
+  });
 }
 
 function findFirstEmptyTile(city) {
@@ -795,11 +805,16 @@ function openTileModal(cityId, r, c, filterCategory = null) {
       const cost = freeTicket ? 0 : getBuildCost(st, fac, b.id);
       return `
         <button type="button" class="build-card" data-bid="${b.id}" style="text-align:left">
-          <div class="build-card-head">
-            <span>${b.icon} ${esc(b.name)}</span>
-            <span style="color:${cost === 0 ? 'var(--green)' : 'var(--gold-bright)'}">💰${cost}</span>
+          <div style="display:flex;align-items:center;gap:6px">
+            <img class="build-card-thumb" src="${b.img}" alt="${esc(b.name)}" />
+            <div style="flex:1;min-width:0">
+              <div class="build-card-head">
+                <span>${esc(b.name)}</span>
+                <span style="color:${cost === 0 ? 'var(--green)' : 'var(--gold-bright)'}">${cost} 錢</span>
+              </div>
+              <div class="build-card-out">Lv.1 +${b.outputs[0]} ${esc(b.unitLabel)}</div>
+            </div>
           </div>
-          <div class="build-card-out">${esc(`Lv.1 +${b.outputs[0]} ${b.unitLabel}（Lv.3 +${b.outputs[2]}）`)}</div>
           <div class="build-card-adj">相鄰：${esc(b.adjText)}</div>
         </button>
       `;
@@ -807,7 +822,7 @@ function openTileModal(cityId, r, c, filterCategory = null) {
 
     openModal({
       title: `建造建築（地塊 ${r + 1},${c + 1}・耗 1 AP）`,
-      bodyHtml: `${freeTicket ? '<div class="delta-green" style="margin-bottom:6px">✨ 本季擁有免費建築券，建造免銅錢！</div>' : ''}<div class="build-list">${cardsHtml}</div>`,
+      bodyHtml: `${freeTicket ? '<div class="delta-green" style="margin-bottom:6px">【免費建築券生效】本季建造任一建築免銅錢！</div>' : ''}<div class="build-list">${cardsHtml}</div>`,
       actions: [{ label: '取消', onClick: closeModal }],
     });
 
@@ -829,13 +844,11 @@ function openTileModal(cityId, r, c, filterCategory = null) {
     return;
   }
 
-  // 主府不可拆除，點擊直接開啟城池擴建視窗
   if (cell.type === 'hall') {
     openCityUpgradeModal(cityId);
     return;
   }
 
-  // 既有建築：顯示升級或 0-AP 拆除
   const b = BUILDINGS[cell.type];
   const canUp = cell.level < 3;
   const nextCost = canUp ? getUpgradeBuildingCost(st, fac, cell.type, cell.level + 1) : 0;
@@ -844,7 +857,7 @@ function openTileModal(cityId, r, c, filterCategory = null) {
   const actions = [];
   if (canUp) {
     actions.push({
-      label: `⬆️ 升級至 Lv.${cell.level + 1}（💰${nextCost}・1 AP）`,
+      label: `升級至 Lv.${cell.level + 1}（${nextCost} 錢・1 AP）`,
       className: 'btn-gold',
       onClick: () => {
         const res = upgradeBuilding(st, cityId, r, c);
@@ -862,7 +875,7 @@ function openTileModal(cityId, r, c, filterCategory = null) {
     });
   }
   actions.push({
-    label: `🧨 拆除（0 AP・退 💰${refund}）`,
+    label: `拆除（0 AP・退 ${refund} 錢）`,
     className: 'btn-danger',
     onClick: () => {
       const res = demolishBuilding(st, cityId, r, c);
@@ -877,8 +890,17 @@ function openTileModal(cityId, r, c, filterCategory = null) {
   });
 
   openModal({
-    title: `${b.icon} ${b.name}（Lv.${cell.level}）`,
-    bodyHtml: `<div><b>基礎效果：</b>${esc(`Lv.1 +${b.outputs[0]} ${b.unitLabel}（Lv.3 +${b.outputs[2]}）`)}</div><div><b>相鄰加成（單向計次）：</b>${esc(b.adjText)}</div><div style="margin-top:6px;color:var(--parchment-muted)">${canUp ? `升至 Lv.${cell.level + 1} 可大幅提升產出與城池總建築等級。` : '此建築已達最高等級 Lv.3！'}</div>`,
+    title: `${b.name}（Lv.${cell.level}）`,
+    bodyHtml: `
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px">
+        <img src="${b.img}" alt="${esc(b.name)}" style="width:60px;height:60px;object-fit:contain" />
+        <div>
+          <div><b>目前效果：</b>+${b.outputs[cell.level - 1]} ${esc(b.unitLabel)}</div>
+          <div><b>相鄰加成：</b>${esc(b.adjText)}</div>
+        </div>
+      </div>
+      <div style="color:var(--parchment-muted)">${canUp ? `升至 Lv.${cell.level + 1} 產出提升至 +${b.outputs[cell.level]} ${esc(b.unitLabel)}，並計入城池總建築等級。` : '此建築已達最高等級 Lv.3！'}</div>
+    `,
     actions,
   });
 }
@@ -892,9 +914,9 @@ function openCityUpgradeModal(cityId) {
 
   if (city.level >= 3) {
     openModal({
-      title: `🏯 ${city.name} 已達最高階 Lv.3`,
-      bodyHtml: `城內規模 4×4，並已永久啟用專屬建築：\n<b style="color:var(--gold-bright)">✨ ${esc(spec.name)}</b>\n${esc(spec.desc)}`,
-      actions: [{ label: '太棒了', className: 'btn-gold', onClick: closeModal }],
+      title: `${city.name} 已達最高階 Lv.3`,
+      bodyHtml: `城內規模 4×4，並已永久啟用專屬建築：\n<b style="color:var(--gold-bright)">【${esc(spec.name)}】</b>\n${esc(spec.desc)}`,
+      actions: [{ label: '確定', className: 'btn-gold', onClick: closeModal }],
     });
     return;
   }
@@ -904,12 +926,12 @@ function openCityUpgradeModal(cityId) {
   const cost = getCityUpgradeCost(st, fac, nextLv);
 
   openModal({
-    title: `🏯 城池擴建：${city.name} Lv.${city.level} → Lv.${nextLv}`,
+    title: `城池擴建：${city.name} Lv.${city.level} → Lv.${nextLv}`,
     bodyHtml: `
       <div>• 城內網格擴充：<span class="delta-green">${cfg.rows}×${cfg.cols} 格</span></div>
       <div>• 基礎駐兵上限：<span class="delta-green">${cfg.baseTroopCap} 兵</span></div>
       <div>• 主堡基礎血量：<span class="delta-green">${cfg.fortHp} HP</span></div>
-      <div>• 需求條件：城內總建築等級 ${totalLv} / ${cost.reqLevels}、💰${cost.gold} 銅錢、🌾${cost.food} 糧草、消耗 1 AP</div>
+      <div>• 需求條件：城內總建築等級 ${totalLv} / ${cost.reqLevels}、${cost.gold} 銅錢、${cost.food} 糧草、消耗 1 AP</div>
       <div style="margin-top:8px;padding:8px;border-radius:8px;background:rgba(212,168,83,0.12);border:1px solid var(--gold-dim)">
         <b>Lv.3 專屬建築預覽【${esc(spec.name)}】：</b>\n${esc(spec.desc)}
       </div>
@@ -917,7 +939,7 @@ function openCityUpgradeModal(cityId) {
     actions: [
       { label: '取消', onClick: closeModal },
       {
-        label: `🏯 擴建升階（💰${cost.gold} 🌾${cost.food}・1 AP）`,
+        label: `擴建升階（${cost.gold} 錢・${cost.food} 糧・1 AP）`,
         className: 'btn-gold',
         onClick: () => {
           const res = upgradeCity(st, cityId);
@@ -934,10 +956,10 @@ function openCityUpgradeModal(cityId) {
             openModal({
               title: res.modal.title,
               bodyHtml: esc(res.modal.body),
-              actions: [{ label: '太棒了！', className: 'btn-gold', onClick: closeModal }],
+              actions: [{ label: '確定', className: 'btn-gold', onClick: closeModal }],
             });
           } else {
-            showToast(`🏯 ${city.name} 擴建至 Lv.${city.level}！`);
+            showToast(`${city.name} 已擴建至 Lv.${city.level}！`);
           }
         },
       },
@@ -981,18 +1003,18 @@ function openLogisticsModal(cityId) {
   }).join('');
 
   openModal({
-    title: `🛡️ ${city.name} 徵兵・調兵・駐將`,
+    title: `${city.name} 徵兵・調兵・駐將`,
     bodyHtml: `
       <div style="padding-bottom:8px;border-bottom:1px solid rgba(212,168,83,0.25)">
         <b>1. 緊急徵兵（消耗 1 AP・100 銅錢・100 糧草 → +250 兵）</b>
-        <div style="margin-top:6px"><button type="button" class="btn btn-gold btn-sm" id="btn-do-recruit">⚔️ 立即緊急徵兵 (+250)</button></div>
+        <div style="margin-top:6px"><button type="button" class="btn btn-gold btn-sm" id="btn-do-recruit">立即緊急徵兵 (+250)</button></div>
       </div>
       <div style="padding:8px 0;border-bottom:1px solid rgba(212,168,83,0.25)">
         <b>2. 跨城調兵（0 AP・目前本城 ${city.troops} 兵）</b>
         ${transferHtml}
       </div>
       <div style="padding-top:8px">
-        <b>3. 駐防女將指派（0 AP・每城不限人數，內政加成全國生效）</b>
+        <b>3. 駐防女將指派（0 AP・內政加成全國生效）</b>
         ${generalRows}
       </div>
     `,
@@ -1060,7 +1082,6 @@ function buildDefaultPlayerSquads(state, originCityId) {
       ? Math.max(100, rem)
       : Math.max(100, Math.floor(rem / (count - i) / 50) * 50);
     rem = Math.max(0, rem - share);
-    // 優先選取女將 S 適性的普通兵種
     const bestClass = ['cavalry', 'archer', 'infantry'].sort((a, b) => g.aptitude[b] - g.aptitude[a])[0];
     squads.push({ generalId: g.id, unitType: bestClass, troops: share });
   }
@@ -1096,7 +1117,6 @@ function startDefensePrep(pendingDefense, aiLogs) {
   const targetCity = st.cities[pendingDefense.targetCityId];
   const enemyOrigin = st.cities[pendingDefense.enemyOriginCityId];
 
-  // 建立來犯 AI 部隊（出動其來源城約 75% 兵力）
   const invaderTroops = Math.max(200, Math.round(enemyOrigin.troops * 0.75));
   const aiGenerals = getFactionGenerals(st, pendingDefense.enemyFaction).map((g) => g.id);
   const count = invaderTroops >= 800 ? Math.min(3, Math.max(2, aiGenerals.length)) : 2;
@@ -1111,7 +1131,6 @@ function startDefensePrep(pendingDefense, aiLogs) {
     });
   }
 
-  // 若我方守城兵力 < 100，自動補至 100 民兵免死鎖
   if (targetCity.troops < 100) targetCity.troops = 100;
 
   app.prep = {
@@ -1150,7 +1169,7 @@ function renderPrep() {
   const originSelectHtml = isAttack && p.originOptions.length > 1
     ? `
       <div class="wood-card">
-        <div class="wood-card-title"><span>🚩 選擇出發城池</span></div>
+        <div class="wood-card-title"><span>${icon('flag', 13)} 選擇出發城池</span></div>
         <select id="prep-origin" style="width:100%;padding:8px;border-radius:8px;background:#1a120d;color:#f4e7cb;border:1px solid var(--gold-dim)">
           ${p.originOptions.map((cid) => {
             const c = st.cities[cid];
@@ -1197,7 +1216,7 @@ function renderPrep() {
           ${unitChoices.map((uid) => {
             const u = UNIT_TYPES[uid];
             const gApt = APTITUDE_LABELS[g.aptitude[u.baseClass] || 2].grade;
-            return `<button type="button" class="unit-pill ${sq.unitType === uid ? 'active' : ''}" data-uid="${uid}" data-sidx="${idx}">${u.isSpecial ? '★' : ''}${esc(u.name)}(${gApt})</button>`;
+            return `<button type="button" class="unit-pill ${sq.unitType === uid ? 'active' : ''}" data-uid="${uid}" data-sidx="${idx}">${u.isSpecial ? '[精]' : ''}${esc(u.name)}(${gApt})</button>`;
           }).join('')}
         </div>
         <div style="display:flex;align-items:center;gap:8px">
@@ -1212,18 +1231,18 @@ function renderPrep() {
     <div class="prep-screen">
       <div class="top-hud">
         <div class="hud-group">
-          ${isAttack ? `<button type="button" class="btn btn-sm" id="btn-cancel-prep">← 返回</button>` : `<span class="pill" style="color:var(--red)">🛡️ 緊急守城戰</span>`}
+          ${isAttack ? `<button type="button" class="btn btn-sm" id="btn-cancel-prep">${icon('back', 14)} 返回</button>` : `<span class="pill" style="color:var(--red)">${icon('shield', 13)} 緊急守城戰</span>`}
           <span class="pill pill-gold">${isAttack ? `攻打【${esc(targetCity.name)}】` : `死守【${esc(targetCity.name)}】`}</span>
         </div>
         <div class="hud-group">
-          <span class="pill">🌾 國庫 ${tr.food}</span>
+          <span class="pill">${icon('food', 13)} 國庫 ${tr.food}</span>
           ${muteButtonHtml()}
         </div>
       </div>
 
       <div class="wood-card">
         <div class="wood-card-title">
-          <span>🏯 敵情偵察：${esc(FACTIONS[p.enemyFaction].name)}</span>
+          <span>${icon('city', 13)} 敵情偵察：${esc(FACTIONS[p.enemyFaction].name)}</span>
           <span class="pill">敵軍 ${p.enemySquads.reduce((s, e) => s + e.troops, 0)} 兵</span>
         </div>
         <div style="font-size:12px;color:var(--parchment-muted)">
@@ -1234,13 +1253,13 @@ function renderPrep() {
       ${originSelectHtml}
 
       <div class="wood-card">
-        <div class="wood-card-title"><span>📐 選擇軍陣</span></div>
+        <div class="wood-card-title"><span>${icon('flag', 13)} 選擇軍陣</span></div>
         <div class="formation-row">${formHtml}</div>
       </div>
 
       <div class="wood-card">
         <div class="wood-card-title">
-          <span>⚔️ 我方出戰編隊（${p.squads.length}/${deployLimit} 名女將）</span>
+          <span>${icon('sword', 13)} 我方出戰編隊（${p.squads.length}/${deployLimit} 名女將）</span>
           <span class="pill ${totalCommonUsed > originCity.troops ? 'delta-red' : 'pill-gold'}">兵力 ${totalCommonUsed}/${originCity.troops}</span>
         </div>
         ${squadsHtml}
@@ -1253,10 +1272,10 @@ function renderPrep() {
 
       <div class="wood-card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
         <div style="font-size:12px">
-          <div>${isAttack ? '出征軍糧消耗（開戰扣除）' : '守城軍糧消耗（戰後扣除）'}：<b class="${isAttack && tr.food < foodCost ? 'delta-red' : 'delta-green'}">🌾 ${foodCost}</b></div>
+          <div>${isAttack ? '出征軍糧消耗（開戰扣除）' : '守城軍糧消耗（戰後扣除）'}：<b class="${isAttack && tr.food < foodCost ? 'delta-red' : 'delta-green'}">${foodCost} 糧草</b></div>
           ${!check.ok ? `<div class="delta-red">${esc(check.error)}</div>` : `<div style="color:var(--parchment-muted)">兵力與糧草皆已就緒，點擊擊鼓開戰！</div>`}
         </div>
-        <button type="button" class="btn btn-gold" id="btn-launch-battle" ${check.ok ? '' : 'disabled'}>🥁 擊鼓開戰！</button>
+        <button type="button" class="btn btn-gold" id="btn-launch-battle" ${check.ok ? '' : 'disabled'}>${icon('sword', 15)} 擊鼓開戰</button>
       </div>
     </div>
   `;
@@ -1290,7 +1309,6 @@ function renderPrep() {
       const idx = parseInt(btn.dataset.sidx, 10);
       const uid = btn.dataset.uid;
       p.squads[idx].unitType = uid;
-      // 切換為 2:1 特殊兵時自動調整避免超標
       const ut = UNIT_TYPES[uid];
       const otherUsed = p.squads.reduce((s, sq, i) => i === idx ? s : s + calcSquadCommonUsed(sq), 0);
       const maxT = Math.max(100, Math.floor((originCity.troops - otherUsed) / ut.ratio / 50) * 50);
@@ -1336,9 +1354,7 @@ function renderPrep() {
       return;
     }
     SFX.drum();
-    if (isAttack) {
-      st.treasuries[fac].food -= v.foodCost;
-    }
+    if (isAttack) st.treasuries[fac].food -= v.foodCost;
     const context = {
       mode: p.mode,
       originCityId: p.originCityId,
@@ -1382,9 +1398,9 @@ function renderBattle() {
     <div class="battle-screen">
       <div class="top-hud">
         <div class="hud-group">
-          <span class="pill" id="hud-att-fort">🏯 攻堡 ${eng.forts.attacker.hp}</span>
-          <span class="pill pill-ap" id="hud-timer">⏳ ${eng.timeLeft.toFixed(1)}s</span>
-          <span class="pill" id="hud-def-fort">🏯 ${esc(targetCity.name)} ${eng.forts.defender.hp}</span>
+          <span class="pill" id="hud-att-fort">攻堡 ${eng.forts.attacker.hp}</span>
+          <span class="pill pill-ap" id="hud-timer">${icon('clock', 12)} ${eng.timeLeft.toFixed(1)}s</span>
+          <span class="pill" id="hud-def-fort">${esc(targetCity.name)} ${eng.forts.defender.hp}</span>
         </div>
         <div class="hud-group">
           <button type="button" class="btn btn-sm" id="btn-speed">${eng.speed}x</button>
@@ -1399,7 +1415,7 @@ function renderBattle() {
       <div class="battle-bottom">
         <div class="gauge-wrap">
           <div class="gauge-fill" id="gauge-fill" style="width:${eng.gauge}%"></div>
-          <div class="gauge-text" id="gauge-text">軍令氣條 ${Math.floor(eng.gauge)}%（滿 100% 點擊女將發動大絕！）</div>
+          <div class="gauge-text" id="gauge-text">軍令氣條 ${Math.floor(eng.gauge)}%（滿 100% 點擊女將發動大絕）</div>
         </div>
         <div class="ult-bar" id="ult-bar">${ultBtnsHtml}</div>
       </div>
@@ -1445,7 +1461,6 @@ function renderBattle() {
 
     eng.tick(dt);
 
-    // 播放佇列音效（每幀最多播 2 聲避免爆音）
     let played = 0;
     while (eng.sfxQueue.length > 0 && played < 2) {
       const s = eng.sfxQueue.shift();
@@ -1456,13 +1471,12 @@ function renderBattle() {
 
     b.renderer.render(eng);
 
-    // 更新 HUD
-    $attFort.textContent = `🏯 攻堡 ${Math.max(0, Math.round(eng.forts.attacker.hp))}`;
-    $defFort.textContent = `🏯 ${targetCity.name} ${Math.max(0, Math.round(eng.forts.defender.hp))}`;
-    $timer.textContent = `⏳ ${Math.max(0, eng.timeLeft).toFixed(1)}s`;
+    $attFort.textContent = `攻堡 ${Math.max(0, Math.round(eng.forts.attacker.hp))}`;
+    $defFort.textContent = `${targetCity.name} ${Math.max(0, Math.round(eng.forts.defender.hp))}`;
+    $timer.textContent = `軍糧 ${Math.max(0, eng.timeLeft).toFixed(1)}s`;
     const gPct = Math.floor(eng.gauge);
     $gaugeFill.style.width = `${Math.min(100, eng.gauge)}%`;
-    $gaugeText.textContent = gPct >= 100 ? '⚡ 軍令已滿 100%！立即點擊女將發動大絕！' : `軍令氣條 ${gPct}%`;
+    $gaugeText.textContent = gPct >= 100 ? '軍令已滿 100%！立即點擊女將發動大絕' : `軍令氣條 ${gPct}%`;
 
     $root.querySelectorAll('[data-ult]').forEach((btn) => {
       const u = eng.units.find((x) => x.isPlayer && x.generalId === btn.dataset.ult);
@@ -1527,41 +1541,41 @@ function renderGameOver() {
   const rankRows = go.ranking.map((r, i) => `
     <div style="display:flex;justify-content:space-between;padding:6px 8px;border-radius:8px;background:${r.faction === st.playerFaction ? 'rgba(212,168,83,0.18)' : 'rgba(0,0,0,0.28)'};margin-bottom:5px">
       <span><b>#${i + 1} ${esc(r.name)}</b></span>
-      <span>🏯 ${r.cities} 城｜⚔️ ${r.totalTroops} 兵｜💰 ${r.gold}</span>
+      <span>${r.cities} 城｜${r.totalTroops} 兵｜${r.gold} 錢</span>
     </div>
   `).join('');
 
   $root.innerHTML = `
     <div class="title-screen">
       <div class="top-hud">
-        <span class="pill pill-gold">${go.victory ? '🏆 霸業達成' : '📜 歷史定格'}</span>
+        <span class="pill pill-gold">${go.victory ? '霸業達成' : '歷史定格'}</span>
         <div class="hud-group">${muteButtonHtml()}</div>
       </div>
 
       <div class="title-hero">
         <div class="title-badge">${go.victory ? 'VICTORY' : 'DEFEAT'}</div>
-        <h1 class="title-h1">${go.victory ? '一統三國・天下歸心！' : '霸業未竟・捲土重來'}</h1>
+        <h1 class="title-h1">${go.victory ? '一統三國・天下歸心' : '霸業未竟・捲土重來'}</h1>
         <p class="title-sub">${esc(go.reason)}</p>
       </div>
 
       <div class="wood-card">
-        <div class="wood-card-title"><span>👑 天下勢力排名</span></div>
+        <div class="wood-card-title"><span>${icon('crown', 14)} 天下勢力排名</span></div>
         ${rankRows}
       </div>
 
       <div class="wood-card">
-        <div class="wood-card-title"><span>📊 本局戰績統計</span></div>
+        <div class="wood-card-title"><span>${icon('scroll', 14)} 本局戰績統計</span></div>
         <div style="font-size:13px;line-height:1.7">
           <div>• 歷經季數：第 ${st.season} / ${MAX_SEASONS} 季</div>
           <div>• 勝場／敗場：${st.stats.battlesWon} 勝 ${st.stats.battlesLost} 敗</div>
           <div>• 攻克城池數：${st.stats.citiesCaptured} 座</div>
           <div>• 招降名將數：${st.stats.generalsRecruited} 名</div>
-          <div>• 累計總收入：💰 ${st.stats.totalGoldEarned} 銅錢</div>
+          <div>• 累計總收入：${st.stats.totalGoldEarned} 銅錢</div>
         </div>
       </div>
 
       <div class="action-row">
-        <button type="button" class="btn btn-gold" id="btn-play-again">🔄 開啟全新一局</button>
+        <button type="button" class="btn btn-gold" id="btn-play-again">開啟全新一局</button>
       </div>
     </div>
   `;

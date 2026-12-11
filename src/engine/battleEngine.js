@@ -197,7 +197,7 @@ export function createBattleEngine(state, config) {
 
       this.sfxQueue.push('ult');
       this.fx.rings.push({ x: caster.x, y: caster.y, r: 120, color: g.accent, life: 0.65, maxLife: 0.65 });
-      this.fx.texts.push({ x: caster.x, y: caster.y - 38, text: `⚡ ${g.ultSkill.name}`, color: '#fde047', life: 1.4, maxLife: 1.4, big: true });
+      this.fx.texts.push({ x: caster.x, y: caster.y - 38, text: `【${g.ultSkill.name}】`, color: '#fde047', life: 1.4, maxLife: 1.4, big: true });
 
       if (generalId === 'caocao') {
         for (const a of allies) {
