@@ -85,6 +85,10 @@ function esc(str) {
     .replace(/"/g, '&quot;');
 }
 
+function getFullGenerals(st, fac) {
+  return getFactionGenerals(st, fac).map((gs) => ({ ...GENERALS[gs.id], ...gs }));
+}
+
 function showToast(msg) {
   const el = document.createElement('div');
   el.className = 'toast-item';
@@ -142,7 +146,7 @@ $modalBackdrop.addEventListener('click', (e) => {
 function showCutin(general) {
   if (!general || !general.cardImg) return;
   $cutinImg.src = general.cardImg;
-  $cutinName.textContent = `${general.name}・${general.title}`;
+  $cutinName.textContent = `${general.name}・${general.courtesy}`;
   $cutinSkill.textContent = `⚡ ${general.ultSkill.name}`;
   $cutinQuote.textContent = general.ultSkill.quote || '';
   $cutinLayer.classList.remove('hidden');
@@ -222,21 +226,21 @@ function renderTitle() {
   const factionIds = ['wei', 'shu', 'wu'];
   const cardsHtml = factionIds.map((fid) => {
     const f = FACTIONS[fid];
-    const g = GENERALS[f.leaderId];
+    const g = GENERALS[f.monarchId];
     const sel = app.selectedFaction === fid ? 'selected' : '';
     return `
       <div class="faction-card ${sel}" data-faction="${fid}">
         <img src="${g.cardImg}" alt="${esc(g.name)}" />
         <div class="faction-card-info">
-          <div class="faction-card-name" style="color:${f.lightColor}">${esc(f.name)}</div>
-          <div class="faction-card-desc">${esc(g.name)}領軍<br/>${esc(f.trait)}</div>
+          <div class="faction-card-name" style="color:${f.light}">${esc(f.name)}</div>
+          <div class="faction-card-desc">${esc(g.name)}領軍<br/>${esc(f.desc)}</div>
         </div>
       </div>
     `;
   }).join('');
 
   const curFac = FACTIONS[app.selectedFaction];
-  const curGen = GENERALS[curFac.leaderId];
+  const curGen = GENERALS[curFac.monarchId];
 
   $root.innerHTML = `
     <div class="title-screen">
@@ -253,18 +257,18 @@ function renderTitle() {
       <div class="wood-card">
         <div class="wood-card-title">
           <span>👑 ${esc(curFac.name)}・主帥 ${esc(curGen.name)}</span>
-          <span class="pill pill-gold">起家名城：${esc(CITIES.find((c) => c.id === curFac.capital).name)}</span>
+          <span class="pill pill-gold">起家名城：${esc(CITIES.find((c) => c.id === curFac.capitalId).name)}</span>
         </div>
         <div style="font-size:12px;line-height:1.5;color:var(--parchment-muted)">
-          <div><b>勢力特性：</b>${esc(curFac.trait)}</div>
-          <div><b>女將內政：</b>${esc(curGen.domesticDesc)}</div>
+          <div><b>勢力特性：</b>${esc(curFac.desc)}</div>
+          <div><b>女將內政：</b>${esc(`${curGen.passive.name}：${curGen.passive.desc}`)}</div>
           <div><b>自動戰法：</b>${esc(curGen.autoSkill.name)} — ${esc(curGen.autoSkill.desc)}</div>
           <div><b>手控大絕：</b>${esc(curGen.ultSkill.name)} — ${esc(curGen.ultSkill.desc)}</div>
         </div>
       </div>
       <div class="action-row">
-        <button type="button" class="btn btn-gold" id="btn-start-new">⚔️ 以【${esc(curFac.shortName)}】開啟新霸業</button>
-        ${saved ? `<button type="button" class="btn" id="btn-continue-save">📜 繼續存檔（第 ${saved.season} 季・${esc(FACTIONS[saved.playerFaction].shortName)}）</button>` : ''}
+        <button type="button" class="btn btn-gold" id="btn-start-new">⚔️ 以【${esc(curFac.short)}】開啟新霸業</button>
+        ${saved ? `<button type="button" class="btn" id="btn-continue-save">📜 繼續存檔（第 ${saved.season} 季・${esc(FACTIONS[saved.playerFaction].short)}）</button>` : ''}
       </div>
     </div>
   `;
@@ -283,7 +287,7 @@ function renderTitle() {
     SFX.unlock();
     SFX.drum();
     app.state = createNewGame(app.selectedFaction);
-    app.selectedCityId = FACTIONS[app.selectedFaction].capital;
+    app.selectedCityId = FACTIONS[app.selectedFaction].capitalId;
     saveGame();
     Platform.gameplayStart();
     app.screen = 'map';
@@ -298,7 +302,7 @@ function renderTitle() {
       SFX.click();
       app.state = saved;
       const myCities = getFactionCities(saved, saved.playerFaction);
-      app.selectedCityId = myCities[0]?.id || FACTIONS[saved.playerFaction].capital;
+      app.selectedCityId = myCities[0]?.id || FACTIONS[saved.playerFaction].capitalId;
       Platform.gameplayStart();
       app.screen = 'map';
       render();
@@ -334,10 +338,10 @@ function renderMap() {
       if (!nb) continue;
       const isSea = (c.id === 'guandu' && nid === 'kuaiji') || (c.id === 'kuaiji' && nid === 'guandu');
       if (isSea) {
-        roadLines.push(`<line x1="${c.x}" y1="${c.y}" x2="${nb.x}" y2="${nb.y}" stroke="#93c5fd" stroke-width="0.9" stroke-dasharray="2.2,1.6" opacity="0.88" />`);
+        roadLines.push(`<line x1="${c.x * 100}" y1="${c.y * 100}" x2="${nb.x * 100}" y2="${nb.y * 100}" stroke="#93c5fd" stroke-width="0.9" stroke-dasharray="2.2,1.6" opacity="0.88" />`);
       } else {
-        roadLines.push(`<line x1="${c.x}" y1="${c.y}" x2="${nb.x}" y2="${nb.y}" stroke="#2b1b12" stroke-width="1.4" opacity="0.65" />`);
-        roadLines.push(`<line x1="${c.x}" y1="${c.y}" x2="${nb.x}" y2="${nb.y}" stroke="#e7d3a8" stroke-width="0.6" opacity="0.7" />`);
+        roadLines.push(`<line x1="${c.x * 100}" y1="${c.y * 100}" x2="${nb.x * 100}" y2="${nb.y * 100}" stroke="#2b1b12" stroke-width="1.4" opacity="0.65" />`);
+        roadLines.push(`<line x1="${c.x * 100}" y1="${c.y * 100}" x2="${nb.x * 100}" y2="${nb.y * 100}" stroke="#e7d3a8" stroke-width="0.6" opacity="0.7" />`);
       }
     }
   }
@@ -346,10 +350,10 @@ function renderMap() {
     const fInfo = FACTIONS[c.owner];
     const isSel = c.id === selCity.id;
     const isAtk = canAttackThisSeason && attackableMap.has(c.id);
-    const stationed = getFactionGenerals(st, fac).filter((g) => g.cityId === c.id);
+    const stationed = getFullGenerals(st, fac).filter((g) => g.cityId === c.id);
     return `
       <button type="button" class="city-node ${isSel ? 'selected' : ''} ${isAtk ? 'attackable' : ''}"
-        style="left:${c.x}%;top:${c.y}%" data-city="${c.id}">
+        style="left:${(c.x * 100).toFixed(1)}%;top:${(c.y * 100).toFixed(1)}%" data-city="${c.id}">
         <span class="city-badge" style="background:${fInfo.color}">
           <span>${esc(c.name)}</span>
           <span style="font-size:10px;opacity:0.9">L${c.level}</span>
@@ -364,7 +368,7 @@ function renderMap() {
   const fInfo = FACTIONS[selCity.owner];
   const out = computeCityOutputs(st, selCity);
   const spec = SPECIAL_BUILDINGS[selCity.id];
-  const stationed = isMine ? getFactionGenerals(st, fac).filter((g) => g.cityId === selCity.id) : [];
+  const stationed = isMine ? getFullGenerals(st, fac).filter((g) => g.cityId === selCity.id) : [];
 
   let briefSub = '';
   let actionsHtml = '';
@@ -488,7 +492,7 @@ function renderMap() {
         bodyHtml: `<div class="action-row" style="flex-direction:column">` +
           enemies.map((e) => `
             <button type="button" class="btn btn-danger" data-target="${e.id}">
-              ⚔️ ${esc(e.name)}（${esc(FACTIONS[e.owner].shortName)}・Lv.${e.level}・守軍 ${e.troops}）
+              ⚔️ ${esc(e.name)}（${esc(FACTIONS[e.owner].short)}・Lv.${e.level}・守軍 ${e.troops}）
             </button>
           `).join('') + `</div>`,
         actions: [{ label: '取消', onClick: closeModal }],
@@ -517,14 +521,14 @@ function renderMap() {
 
 function openRosterModal() {
   const st = app.state;
-  const myGenerals = getFactionGenerals(st, st.playerFaction);
+  const myGenerals = getFullGenerals(st, st.playerFaction);
   const cards = myGenerals.map((g) => {
     const city = st.cities[g.cityId];
     return `
       <div class="roster-card" data-gid="${g.id}">
         <img src="${g.cardImg}" alt="${esc(g.name)}" />
         <div class="roster-card-meta">
-          <div style="font-weight:800;color:var(--gold-bright)">${esc(g.name)}・${esc(g.title)}</div>
+          <div style="font-weight:800;color:var(--gold-bright)">${esc(g.name)}・${esc(g.courtesy)}</div>
           <div style="color:var(--parchment-muted)">駐防：${city ? esc(city.name) : '機動待命'}</div>
           <div>步${APTITUDE_LABELS[g.aptitude.infantry].grade} / 弓${APTITUDE_LABELS[g.aptitude.archer].grade} / 騎${APTITUDE_LABELS[g.aptitude.cavalry].grade}</div>
         </div>
@@ -544,13 +548,13 @@ function openRosterModal() {
       const g = GENERALS[card.dataset.gid];
       if (!g) return;
       openModal({
-        title: `${g.name}・${g.title}`,
+        title: `${g.name}・${g.courtesy}`,
         bodyHtml: `
           <div style="text-align:center;margin-bottom:8px">
             <img src="${g.cardImg}" alt="${esc(g.name)}" style="width:180px;aspect-ratio:2/3;object-fit:cover;border-radius:10px;border:2px solid var(--gold)" />
           </div>
           <div><b>兵種適性：</b>步 ${APTITUDE_LABELS[g.aptitude.infantry].grade}｜弓 ${APTITUDE_LABELS[g.aptitude.archer].grade}｜騎 ${APTITUDE_LABELS[g.aptitude.cavalry].grade}</div>
-          <div><b>內政被動：</b>${esc(g.domesticDesc)}</div>
+          <div><b>內政被動：</b>${esc(`${g.passive.name}：${g.passive.desc}`)}</div>
           <div><b>自動戰法（CD ${g.autoSkill.cd}s）：</b>${esc(g.autoSkill.name)} — ${esc(g.autoSkill.desc)}</div>
           <div><b>手控大絕：</b>${esc(g.ultSkill.name)} — ${esc(g.ultSkill.desc)}</div>
           <div style="color:var(--gold-bright);margin-top:4px;font-style:italic">${esc(g.ultSkill.quote)}</div>
@@ -736,12 +740,12 @@ function renderDomestic() {
 
   $root.querySelector('#dock-agri').addEventListener('click', () => {
     SFX.click();
-    openQuickBuildModal(city.id, 'agri');
+    openQuickBuildModal(city.id, 'agro');
   });
 
   $root.querySelector('#dock-mil').addEventListener('click', () => {
     SFX.click();
-    openQuickBuildModal(city.id, 'military');
+    openQuickBuildModal(city.id, 'mil');
   });
 
   $root.querySelector('#dock-upgrade').addEventListener('click', () => {
@@ -795,8 +799,8 @@ function openTileModal(cityId, r, c, filterCategory = null) {
             <span>${b.icon} ${esc(b.name)}</span>
             <span style="color:${cost === 0 ? 'var(--green)' : 'var(--gold-bright)'}">💰${cost}</span>
           </div>
-          <div class="build-card-out">${esc(b.desc)}</div>
-          <div class="build-card-adj">相鄰：${esc(b.adjDesc)}</div>
+          <div class="build-card-out">${esc(`Lv.1 +${b.outputs[0]} ${b.unitLabel}（Lv.3 +${b.outputs[2]}）`)}</div>
+          <div class="build-card-adj">相鄰：${esc(b.adjText)}</div>
         </button>
       `;
     }).join('');
@@ -874,7 +878,7 @@ function openTileModal(cityId, r, c, filterCategory = null) {
 
   openModal({
     title: `${b.icon} ${b.name}（Lv.${cell.level}）`,
-    bodyHtml: `<div><b>基礎效果：</b>${esc(b.desc)}</div><div><b>相鄰加成（單向計次）：</b>${esc(b.adjDesc)}</div><div style="margin-top:6px;color:var(--parchment-muted)">${canUp ? `升至 Lv.${cell.level + 1} 可大幅提升產出與城池總建築等級。` : '此建築已達最高等級 Lv.3！'}</div>`,
+    bodyHtml: `<div><b>基礎效果：</b>${esc(`Lv.1 +${b.outputs[0]} ${b.unitLabel}（Lv.3 +${b.outputs[2]}）`)}</div><div><b>相鄰加成（單向計次）：</b>${esc(b.adjText)}</div><div style="margin-top:6px;color:var(--parchment-muted)">${canUp ? `升至 Lv.${cell.level + 1} 可大幅提升產出與城池總建築等級。` : '此建築已達最高等級 Lv.3！'}</div>`,
     actions,
   });
 }
@@ -946,7 +950,7 @@ function openLogisticsModal(cityId) {
   const fac = st.playerFaction;
   const city = st.cities[cityId];
   const otherCities = getFactionCities(st, fac).filter((c) => c.id !== cityId && city.neighbors.includes(c.id));
-  const myGenerals = getFactionGenerals(st, fac);
+  const myGenerals = getFullGenerals(st, fac);
 
   const transferHtml = otherCities.length
     ? `
@@ -967,7 +971,7 @@ function openLogisticsModal(cityId) {
       <div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid rgba(212,168,83,0.18)">
         <div>
           <b>${esc(g.name)}</b> <span style="font-size:11px;color:var(--parchment-muted)">(${curC ? esc(curC.name) : '待命'})</span>
-          <div style="font-size:11px;color:var(--green)">${esc(g.domesticDesc)}</div>
+          <div style="font-size:11px;color:var(--green)">${esc(`${g.passive.name}：${g.passive.desc}`)}</div>
         </div>
         <button type="button" class="btn btn-sm ${here ? '' : 'btn-gold'}" data-assign="${g.id}" ${here ? 'disabled' : ''}>
           ${here ? '已駐此城' : '調駐此城'}
@@ -1043,7 +1047,7 @@ function openLogisticsModal(cityId) {
 
 function buildDefaultPlayerSquads(state, originCityId) {
   const city = state.cities[originCityId];
-  const myGenerals = getFactionGenerals(state, state.playerFaction);
+  const myGenerals = getFullGenerals(state, state.playerFaction);
   const limit = Math.min(getDeployLimit(state, state.playerFaction), myGenerals.length);
   const maxUsable = Math.floor(city.troops / 50) * 50;
   const count = Math.max(1, Math.min(limit, Math.floor(city.troops / 100)));
@@ -1118,7 +1122,7 @@ function startDefensePrep(pendingDefense, aiLogs) {
     enemyFaction: pendingDefense.enemyFaction,
     enemyOriginCityId: pendingDefense.enemyOriginCityId,
     enemySquads,
-    formation: 'turtle',
+    formation: 'square',
     squads: buildDefaultPlayerSquads(st, pendingDefense.targetCityId),
     pendingAiLogs: aiLogs || [],
   };
@@ -1134,7 +1138,7 @@ function renderPrep() {
   const isAttack = p.mode === 'attack';
   const originCity = st.cities[p.originCityId];
   const targetCity = st.cities[p.targetCityId];
-  const myGenerals = getFactionGenerals(st, fac);
+  const myGenerals = getFullGenerals(st, fac);
   const deployLimit = getDeployLimit(st, fac);
   const unlockedSpecial = getUnlockedSpecialUnits(st, fac);
   const unitChoices = ['infantry', 'archer', 'cavalry', ...unlockedSpecial];
@@ -1344,7 +1348,7 @@ function renderPrep() {
       playerSquads: p.squads.map((s) => ({ ...s })),
       enemySquads: p.enemySquads.map((s) => ({ ...s })),
       playerFormation: p.formation,
-      enemyFormation: isAttack ? 'turtle' : 'wedge',
+      enemyFormation: isAttack ? 'square' : 'wedge',
       foodCost: v.foodCost,
       pendingAiLogs: p.pendingAiLogs,
     };
