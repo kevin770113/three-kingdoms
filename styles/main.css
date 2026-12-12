@@ -1064,3 +1064,17 @@ html, body {
   font-size: 10px;
   opacity: 0.55;
 }
+
+/* ===== 主動大絕發動效果說明列（v2.0） ===== */
+.cutin-effect {
+  margin-top: 6px;
+  padding: 5px 12px;
+  border-radius: 6px;
+  background: rgba(20, 48, 30, 0.85);
+  border: 1px solid rgba(74, 222, 128, 0.65);
+  color: #bbf7d0;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  display: inline-block;
+}

@@ -197,8 +197,8 @@ export function createIsoCityRenderer(canvas) {
 
     const dims = getCityGridDims(city.level);
     const span = Math.max(dims.rows, dims.cols);
-    const tw = Math.min(94, Math.floor((W * 0.80) / span));
-    const th = Math.round(tw * 0.52);
+    const tw = Math.min(98, Math.floor((W * 0.88) / span));
+    const th = Math.round(tw * 0.58);
 
     layout = {
       originX: W / 2 + (dims.rows - dims.cols) * (tw / 4),
@@ -270,7 +270,7 @@ export function createIsoCityRenderer(canvas) {
         const stroke = cell
           ? 'rgba(212, 168, 83, 0.45)'
           : 'rgba(244, 231, 203, 0.42)';
-        drawDiamond(ctx, pt.x, pt.y, tw - 3, th - 2, fill, stroke, 1.2);
+        drawDiamond(ctx, pt.x, pt.y, tw - 10, th - 6, fill, stroke, 1.3);
 
         if (!cell) {
           ctx.save();
@@ -310,7 +310,7 @@ export function createIsoCityRenderer(canvas) {
         const sprKey = isHall ? 'hall' : cell.type;
         const spr = loadAsset(sprKey, BLD_SPRITE_PATHS[sprKey]);
 
-        const scaleMult = isHall ? 1.18 : (0.94 + (cell.level - 1) * 0.06);
+        const scaleMult = isHall ? 0.98 : (0.78 + (cell.level - 1) * 0.04);
         const drawSize = tw * scaleMult;
 
         if (spr) {

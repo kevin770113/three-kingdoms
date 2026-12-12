@@ -77,6 +77,7 @@ const $cutinLayer = document.getElementById('cutin-layer');
 const $cutinImg = document.getElementById('cutin-img');
 const $cutinName = document.getElementById('cutin-name');
 const $cutinSkill = document.getElementById('cutin-skill');
+const $cutinEffect = document.getElementById('cutin-effect');
 const $cutinQuote = document.getElementById('cutin-quote');
 const $seasonInkLayer = document.getElementById('season-ink-layer');
 const $seasonInkBadge = document.getElementById('season-ink-badge');
@@ -179,6 +180,7 @@ function showCutin(general) {
   $cutinImg.src = general.cardImg;
   $cutinName.textContent = `${general.name}・${general.courtesy}`;
   $cutinSkill.textContent = `【${general.ultSkill.name}】`;
+  if ($cutinEffect) $cutinEffect.textContent = `發動效果：${general.ultSkill.desc}`;
   $cutinQuote.textContent = general.ultSkill.quote || '';
   $cutinLayer.classList.remove('hidden');
   if (app.battle?.engine) {
@@ -189,7 +191,7 @@ function showCutin(general) {
       if (app.battle?.engine && !app.battle.engine.finished) {
         app.battle.engine.paused = false;
       }
-    }, 980);
+    }, 1350);
   } else {
     setTimeout(() => $cutinLayer.classList.add('hidden'), 1000);
   }
@@ -1331,7 +1333,7 @@ function openFormationModal() {
         <div class="form-col-headers">
           <span>後軍（遠程）</span>
           <span>中軍（策應）</span>
-          <span>前軍 ➔ 敵陣</span>
+          <span>前軍 → 敵陣</span>
         </div>
         <div class="form-grid">${gridCells.join('')}</div>
       `,
