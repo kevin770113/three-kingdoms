@@ -1,8 +1,8 @@
 /**
- * 《帥氣性轉三國：短局種田攻城》核心大戰略與內政引擎（純邏輯、支援雲端無頭測試）
+ * 《墨甲三國》核心大戰略與內政引擎（純邏輯、支援雲端無頭測試）
  */
 import {
-  FACTIONS, CITIES, GENERALS, MVP_GENERAL_IDS, BUILDINGS,
+  FACTIONS, CITIES, GENERALS, MVP_GENERAL_IDS, NPC_LIEUTENANT_IDS, BUILDINGS,
   SPECIAL_BUILDINGS, CITY_LEVEL_CONFIG, UNIT_TYPES, SEASON_EVENTS, MAX_SEASONS,
 } from '../config/data.js';
 
@@ -437,7 +437,7 @@ export function transferTroops(state, fromCityId, toCityId, amount) {
 export function assignGeneral(state, generalId, cityId) {
   const g = state.generals[generalId];
   const city = state.cities[cityId];
-  if (!g || g.owner !== state.playerFaction) return { ok: false, error: '未持有該女將。' };
+  if (!g || g.owner !== state.playerFaction) return { ok: false, error: '未持有該武將。' };
   if (!city || city.owner !== state.playerFaction) return { ok: false, error: '無法駐守非我方城池。' };
   g.cityId = cityId;
   return {
@@ -446,8 +446,13 @@ export function assignGeneral(state, generalId, cityId) {
   };
 }
 
+export function getCityLevelSum(state, faction) {
+  return getFactionCities(state, faction).reduce((sum, c) => sum + (c.level || 1), 0);
+}
+
 export function getDeployLimit(state, faction) {
-  return hasLv3City(state, faction, 'ye') ? 4 : 3;
+  const base = Math.max(1, Math.min(3, getCityLevelSum(state, faction)));
+  return base + (hasLv3City(state, faction, 'ye') ? 1 : 0);
 }
 
 export function getUnlockedSpecialUnits(state, faction) {
@@ -494,20 +499,20 @@ export function validateDeployment(state, originCityId, squads, isAttack) {
   const city = state.cities[originCityId];
   const fac = state.playerFaction;
   if (!city || city.owner !== fac) return { ok: false, error: '出發城池無效。' };
-  if (!squads || squads.length === 0) return { ok: false, error: '至少須指派 1 名女將出戰！' };
+  if (!squads || squads.length === 0) return { ok: false, error: '至少須指派 1 名武將出戰！' };
   const limit = getDeployLimit(state, fac);
-  if (squads.length > limit) return { ok: false, error: `單場最多出戰 ${limit} 名女將。` };
+  if (squads.length > limit) return { ok: false, error: `單場最多出戰 ${limit} 名武將。` };
 
   const unlocked = new Set(getUnlockedSpecialUnits(state, fac));
   let totalCommon = 0;
   const seenG = new Set();
   for (const s of squads) {
-    if (seenG.has(s.generalId)) return { ok: false, error: '同一名女將不可重複出戰。' };
+    if (seenG.has(s.generalId)) return { ok: false, error: '同一名武將不可重複出戰。' };
     seenG.add(s.generalId);
     const ut = UNIT_TYPES[s.unitType];
     if (!ut) return { ok: false, error: '無效兵種。' };
     if (ut.isSpecial && !unlocked.has(ut.id)) return { ok: false, error: `尚未解鎖特殊兵種【${ut.name}】。` };
-    if (s.troops < 100) return { ok: false, error: `每位出戰女將至少須配置 100 ${ut.isSpecial ? '精銳兵（200通用兵）' : '普通兵'}！` };
+    if (s.troops < 100) return { ok: false, error: `每位出戰武將至少須配置 100 ${ut.isSpecial ? '精銳兵（200通用兵）' : '普通兵'}！` };
     totalCommon += calcSquadCommonUsed(s);
   }
   if (totalCommon > city.troops) {
@@ -554,7 +559,7 @@ export function buildEnemyDefenderSquads(state, targetCityId) {
         { generalId: 'deputy', unitType: 'infantry', troops: sub },
       ];
     }
-    // 外圍 6 座低難度空城：1 隊 Lv.2 雜牌女將
+    // 外圍 6 座低難度空城：1 隊 Lv.2 雜牌武將
     return [{ generalId: 'deputy', unitType: 'infantry', troops }];
   }
 
@@ -577,7 +582,7 @@ export function buildEnemyDefenderSquads(state, targetCityId) {
 }
 
 /**
- * 戰後結算（含 30% 傷兵回補、特殊兵 1:2 折回、進駐溢出回原城、MVP 首佔禮包、女將發掘招降）
+ * 戰後結算（含 30% 傷兵回補、特殊兵 1:2 折回、進駐溢出回原城、MVP 首佔禮包、武將發掘招降）
  */
 export function resolveBattleResult(state, battleContext, outcome) {
   const fac = state.playerFaction;
@@ -666,11 +671,12 @@ export function resolveBattleResult(state, battleContext, outcome) {
         targetCity.firstCapturedByPlayer = true;
       }
 
-      // 女將發掘／招降檢定（同陣營/在野基礎 70%，跨陣營基礎 50%，曹操 +20%，會稽 Lv.3 +20%，上限 100%）
+      // 武將發掘／招降檢定（同陣營/在野基礎 70%，跨陣營基礎 50%，曹操 +20%，會稽 Lv.3 +20%，上限 100%）
       const candidateId = targetCity.discoverGeneral;
       if (candidateId && state.generals[candidateId] && state.generals[candidateId].owner !== fac) {
-        const isSameOrNeutral = targetCity.homeFaction === fac || targetCity.homeFaction === 'neutral';
-        let chance = isSameOrNeutral ? 0.70 : 0.50;
+        const isNeutralWild = targetCity.homeFaction === 'neutral';
+        const isSameFac = targetCity.homeFaction === fac;
+        let chance = isNeutralWild ? 1.0 : (isSameFac ? 0.70 : 0.50);
         if (hasGeneral(state, fac, 'caocao')) chance += 0.20;
         if (hasLv3City(state, fac, 'kuaiji')) chance += 0.20;
         chance = Math.min(1.0, chance);

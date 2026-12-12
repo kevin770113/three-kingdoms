@@ -1,5 +1,5 @@
 /**
- * 《帥氣性轉三國：短局種田攻城》2.5D 平面即時陣型戰鬥引擎（GDD v1.5 定案）
+ * 《墨甲三國》2.5D 平面即時陣型戰鬥引擎（GDD v1.5 定案）
  * 邏輯平面：1000 × 600；攻方主堡 (80, 300)、守方主堡 (920, 300)、主堡半徑 R_fort = 40
  */
 import {
@@ -46,7 +46,7 @@ export function createBattleEngine(state, config) {
   const buildUnit = (squad, side, idx, formationKey, isPlayerSide) => {
     const g = GENERALS[squad.generalId] || GENERALS.deputy;
     const ut = UNIT_TYPES[squad.unitType];
-    const aptLv = g.aptitude[ut.baseClass] || 2;
+    const aptLv = g.aptitude[ut.baseClass] ?? 0;
     const aptBonus = APTITUDE_LABELS[aptLv].bonus;
 
     // 官渡 Lv.3 遠征先鋒免費 +15% 兵力（只算作戰戰力，不扣原城兵力）
@@ -84,6 +84,7 @@ export function createBattleEngine(state, config) {
       side, // 'attacker' | 'defender'
       isPlayer: isPlayerSide,
       generalId: g.id,
+      isNpc: Boolean(g.isNpc),
       name: g.name,
       unitType: ut.id,
       baseClass: ut.baseClass,
@@ -186,7 +187,7 @@ export function createBattleEngine(state, config) {
     castUltimate(generalId) {
       if (this.finished || this.gauge < 100) return null;
       const caster = this.units.find((u) => u.isPlayer && u.alive && u.generalId === generalId);
-      if (!caster) return null;
+      if (!caster || caster.isNpc || !GENERALS[caster.generalId]?.ultSkill) return null;
 
       this.gauge = 0;
       const g = GENERALS[generalId];

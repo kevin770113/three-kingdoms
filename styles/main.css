@@ -1,4 +1,4 @@
-/* 《帥氣性轉三國：短局種田攻城》深木鎏金 × 水墨古風 UI 樣式表 */
+/* 《墨甲三國》深木鎏金 × 水墨古風 UI 樣式表 */
 :root {
   --wood-dark: #1a120d;
   --wood-mid: #2c1e16;
@@ -857,4 +857,127 @@ html, body {
   font-size: 14px;
   font-weight: 800;
   margin-top: 2px;
+}
+
+/* ===== 換季水墨煙霧全螢幕轉場層（v1.2） ===== */
+.season-ink-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 980;
+  pointer-events: all;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 50%, rgba(16, 13, 11, 0.72), rgba(10, 8, 7, 0.35));
+  animation: seasonInkBackdrop 1.35s ease-in-out forwards;
+}
+.season-ink-layer.hidden { display: none; }
+
+.ink-mist {
+  position: absolute;
+  top: -25%;
+  left: -135%;
+  width: 170%;
+  height: 150%;
+  border-radius: 42% 58% 46% 54% / 50% 44% 56% 50%;
+  filter: blur(26px);
+  will-change: transform, opacity;
+}
+.ink-mist-1 {
+  background: radial-gradient(ellipse at 50% 50%,
+    rgba(12, 11, 10, 0.98) 0%,
+    rgba(24, 22, 20, 0.92) 38%,
+    rgba(46, 40, 34, 0.55) 68%,
+    rgba(20, 18, 16, 0) 100%);
+  animation: inkSweepMain 1.35s cubic-bezier(0.32, 0.04, 0.28, 1) forwards;
+}
+.ink-mist-2 {
+  top: -10%;
+  height: 120%;
+  background: radial-gradient(ellipse at 45% 55%,
+    rgba(30, 26, 22, 0.88) 0%,
+    rgba(72, 60, 44, 0.48) 45%,
+    rgba(18, 16, 14, 0) 85%);
+  animation: inkSweepSecondary 1.35s cubic-bezier(0.25, 0.1, 0.25, 1) forwards;
+}
+.ink-mist-3 {
+  top: 10%;
+  height: 110%;
+  background: radial-gradient(ellipse at 55% 45%,
+    rgba(212, 168, 83, 0.26) 0%,
+    rgba(20, 18, 16, 0.75) 42%,
+    rgba(10, 9, 8, 0) 82%);
+  animation: inkSweepTrail 1.35s ease-in-out forwards;
+}
+
+.season-ink-title-box {
+  position: relative;
+  z-index: 5;
+  text-align: center;
+  padding: 18px 28px;
+  border-top: 1px solid rgba(212, 168, 83, 0.55);
+  border-bottom: 1px solid rgba(212, 168, 83, 0.55);
+  background: linear-gradient(90deg, rgba(16,13,11,0), rgba(16,13,11,0.72) 22%, rgba(16,13,11,0.72) 78%, rgba(16,13,11,0));
+  animation: seasonInkTitle 1.35s ease-in-out forwards;
+}
+.season-ink-badge {
+  font-size: 11px;
+  letter-spacing: 4px;
+  color: #d4a853;
+  margin-bottom: 4px;
+}
+.season-ink-title {
+  font-size: 28px;
+  font-weight: 900;
+  letter-spacing: 6px;
+  color: #fef3c7;
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.9), 0 0 18px rgba(212, 168, 83, 0.45);
+}
+.season-ink-sub {
+  font-size: 12px;
+  letter-spacing: 3px;
+  color: #e7d5b2;
+  margin-top: 6px;
+  opacity: 0.9;
+}
+
+@keyframes seasonInkBackdrop {
+  0% { opacity: 0; }
+  18% { opacity: 1; }
+  78% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes inkSweepMain {
+  0% { transform: translateX(0%) scale(0.95); opacity: 0.2; }
+  38% { transform: translateX(52%) scale(1.06); opacity: 0.98; }
+  68% { transform: translateX(68%) scale(1.04); opacity: 0.92; }
+  100% { transform: translateX(138%) scale(1.1); opacity: 0; }
+}
+@keyframes inkSweepSecondary {
+  0% { transform: translateX(12%) scale(0.9); opacity: 0; }
+  42% { transform: translateX(58%) scale(1.08); opacity: 0.85; }
+  100% { transform: translateX(148%) scale(1.12); opacity: 0; }
+}
+@keyframes inkSweepTrail {
+  0% { transform: translateX(-8%) scale(0.9); opacity: 0; }
+  48% { transform: translateX(55%) scale(1.02); opacity: 0.78; }
+  100% { transform: translateX(142%) scale(1.08); opacity: 0; }
+}
+@keyframes seasonInkTitle {
+  0% { opacity: 0; transform: scale(0.92); }
+  26% { opacity: 1; transform: scale(1); }
+  74% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.04); }
+}
+
+.npc-tag {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  background: rgba(168, 162, 158, 0.22);
+  color: #d6d3d1;
+  border: 1px solid rgba(168, 162, 158, 0.45);
+  margin-left: 4px;
 }

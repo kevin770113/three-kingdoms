@@ -1,5 +1,5 @@
 /**
- * 《帥氣性轉三國：短局種田攻城》GDD v1.5 完整靜態數值設定表
+ * 《墨甲三國》GDD v1.5 完整靜態數值設定表
  */
 
 export const MAX_SEASONS = 16;
@@ -57,6 +57,7 @@ export const FACTIONS = {
 };
 
 export const APTITUDE_LABELS = {
+  0: { grade: 'D', bonus: -0.20, text: 'D (-20%)' },
   1: { grade: 'C', bonus: -0.10, text: 'C (-10%)' },
   2: { grade: 'B', bonus: 0.00, text: 'B (+0%)' },
   3: { grade: 'A', bonus: 0.08, text: 'A (+8%)' },
@@ -77,13 +78,13 @@ export const SPECIAL_BUILDINGS = {
   jianye: { id: 'jianye_spec', name: '錦帆神弩營', tag: '特殊弓兵', desc: '解鎖特殊弓兵「錦帆神弩衛」(2:1 轉換，320射程 0.85s連矢)' },
   chengdu: { id: 'chengdu_spec', name: '天府大司農屯署', tag: '軍糧續航', desc: '全國每季糧產 +30%，出征軍糧戰鬥時限 +6 秒' },
   changan: { id: 'changan_spec', name: '西涼鑄甲鍛造司', tag: '全軍攻守', desc: '我方全軍所有出戰單位 HP +12%、DEF +12%' },
-  ye: { id: 'ye_spec', name: '銅雀演武大校場', tag: '出戰上限', desc: '單場出戰女將人數上限 +1（升至 4 名）' },
+  ye: { id: 'ye_spec', name: '銅雀演武大校場', tag: '出戰上限', desc: '單場出戰武將人數上限 +1（升至 4 名）' },
   guandu: { id: 'guandu_spec', name: '烏巢軍需轉運站', tag: '遠征補兵', desc: '派兵攻打相鄰城池時，額外附帶 +15% 免費先鋒兵力' },
   xiangyang: { id: 'xiangyang_spec', name: '隆中軍令觀星台', tag: '軍令氣條', desc: '戰鬥中軍令氣條自然速度與激戰充能效率 +25%' },
   hanzhong: { id: 'hanzhong_spec', name: '劍閣磐石守備營', tag: '守城主堡', desc: '我方所有城池主堡血量 +35%' },
-  chibi: { id: 'chibi_spec', name: '連環火計兵法閣', tag: '武將技能', desc: '我方全體女將自動技能冷卻 -15%，技能傷害 +15%' },
+  chibi: { id: 'chibi_spec', name: '連環火計兵法閣', tag: '武將技能', desc: '我方全體武將自動技能冷卻 -15%，技能傷害 +15%' },
   zitong: { id: 'zitong_spec', name: '蜀錦黃金商會', tag: '經濟擴張', desc: '全國每季銅錢稅收 +25%' },
-  kuaiji: { id: 'kuaiji_spec', name: '蓬萊招賢酒館', tag: '招降戰功', desc: '戰後發掘／招降女將機率 +20%' },
+  kuaiji: { id: 'kuaiji_spec', name: '蓬萊招賢酒館', tag: '招降戰功', desc: '戰後發掘／招降武將機率 +20%' },
 };
 
 // 12 座名城精確座標（對齊 assets/world-map.webp 3:4 水墨山川底圖）與連線
@@ -150,7 +151,7 @@ export const CITIES = [
   },
 ];
 
-// 6 位 Phase 1A MVP 帥氣性轉女將（含精確數值技能與內政被動）
+// 6 位 Phase 1A MVP 墨甲武將（含精確數值技能與內政被動）
 export const GENERALS = {
   caocao: {
     id: 'caocao', name: '曹操', courtesy: '孟德', faction: 'wei',
@@ -160,7 +161,7 @@ export const GENERALS = {
     aptitude: { infantry: 4, cavalry: 4, archer: 3 },
     autoSkill: { name: '挾令突擊', cd: 7, desc: '自身與最近 1 名友軍攻速 +15%（持續 4s）' },
     ultSkill: { name: '霸業號令', quote: '寧教我負天下人——全軍聽令，破陣！', desc: '全軍 ATK +20%、移速 +15%（持續 5s）' },
-    passive: { name: '唯才是舉', desc: '攻城後發掘／招降女將機率 +20%' },
+    passive: { name: '唯才是舉', desc: '攻城後發掘／招降武將機率 +20%' },
   },
   liubei: {
     id: 'liubei', name: '劉備', courtesy: '玄德', faction: 'shu',
@@ -213,17 +214,45 @@ export const GENERALS = {
     passive: { name: '巧匠天工', desc: '全國城池升級與建造費用 -20%' },
   },
   deputy: {
-    id: 'deputy', name: '守城校尉', courtesy: '偏將', faction: 'neutral',
-    weapon: '制式長兵', accent: '#78716c',
-    cardImg: null, avatarImg: null,
-    aptitude: { infantry: 2, cavalry: 2, archer: 2 },
-    autoSkill: { name: '堅守陣線', cd: 9, desc: '自身獲得 5% 最大 HP 護盾（3s）' },
-    ultSkill: { name: '齊心死守', quote: '守土有責！', desc: '全軍 ATK +10%（4s）' },
-    passive: { name: '無', desc: '一般偏將' },
+    id: 'deputy', name: '守城校尉', courtesy: '守將', faction: 'neutral', isNpc: true,
+    weapon: '制式長戟', accent: '#78716c',
+    cardImg: './assets/generals/deputy.webp', avatarImg: './assets/avatars/deputy.webp',
+    aptitude: { infantry: 0, cavalry: 0, archer: 0 },
+    autoSkill: { name: '堅守陣線', cd: 10, desc: '自身獲得 3% 最大 HP 護盾（2.5s）' },
+    ultSkill: null,
+    passive: { name: '無', desc: '一般守城校尉（無內政加成）' },
+  },
+  npc_vanguard: {
+    id: 'npc_vanguard', name: '先鋒偏將', courtesy: '校尉', faction: 'neutral', isNpc: true,
+    weapon: '制式長戟', accent: '#78716c',
+    cardImg: './assets/generals/deputy.webp', avatarImg: './assets/avatars/deputy.webp',
+    aptitude: { infantry: 0, cavalry: 0, archer: 0 },
+    autoSkill: { name: '穩守陣型', cd: 10, desc: '自身獲得 3% 最大 HP 護盾（2.5s）' },
+    ultSkill: null,
+    passive: { name: '無', desc: '軍中偏將（全兵種 D 適性，供填補出戰席位）' },
+  },
+  npc_left: {
+    id: 'npc_left', name: '左營偏將', courtesy: '校尉', faction: 'neutral', isNpc: true,
+    weapon: '制式長戟', accent: '#78716c',
+    cardImg: './assets/generals/deputy.webp', avatarImg: './assets/avatars/deputy.webp',
+    aptitude: { infantry: 0, cavalry: 0, archer: 0 },
+    autoSkill: { name: '穩守陣型', cd: 10, desc: '自身獲得 3% 最大 HP 護盾（2.5s）' },
+    ultSkill: null,
+    passive: { name: '無', desc: '軍中偏將（全兵種 D 適性，供填補出戰席位）' },
+  },
+  npc_right: {
+    id: 'npc_right', name: '右營偏將', courtesy: '校尉', faction: 'neutral', isNpc: true,
+    weapon: '制式長戟', accent: '#78716c',
+    cardImg: './assets/generals/deputy.webp', avatarImg: './assets/avatars/deputy.webp',
+    aptitude: { infantry: 0, cavalry: 0, archer: 0 },
+    autoSkill: { name: '穩守陣型', cd: 10, desc: '自身獲得 3% 最大 HP 護盾（2.5s）' },
+    ultSkill: null,
+    passive: { name: '無', desc: '軍中偏將（全兵種 D 適性，供填補出戰席位）' },
   },
 };
 
 export const MVP_GENERAL_IDS = ['caocao', 'liubei', 'sunquan', 'zhaoyun', 'lubu', 'huangyueying'];
+export const NPC_LIEUTENANT_IDS = ['npc_vanguard', 'npc_left', 'npc_right'];
 
 // 三基礎兵種 + 三大 Lv.3 解鎖特殊兵種（v1.5 10.1 & 10.4）
 export const UNIT_TYPES = {

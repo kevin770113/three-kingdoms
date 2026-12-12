@@ -1,5 +1,5 @@
 /**
- * 《帥氣性轉三國：短局種田攻城》主控制器 (Phase 1A v1.1 視覺與體驗重製版)
+ * 《墨甲三國》主控制器 (Phase 1A v1.1 視覺與體驗重製版)
  * 零外部依賴、零 Emoji、古風 SVG 圖示系統、極簡水墨大地圖、2.5D 完整建築城鎮與攻城戰
  */
 import {
@@ -75,6 +75,35 @@ const $cutinImg = document.getElementById('cutin-img');
 const $cutinName = document.getElementById('cutin-name');
 const $cutinSkill = document.getElementById('cutin-skill');
 const $cutinQuote = document.getElementById('cutin-quote');
+const $seasonInkLayer = document.getElementById('season-ink-layer');
+const $seasonInkBadge = document.getElementById('season-ink-badge');
+const $seasonInkTitle = document.getElementById('season-ink-title');
+const $seasonInkSub = document.getElementById('season-ink-sub');
+
+const SEASON_THEMES = [
+  { name: '春', sub: '初春花開・萬象更新' },
+  { name: '夏', sub: '盛夏炎陽・萬木蔥鬱' },
+  { name: '秋', sub: '深秋楓紅・糧倉豐收' },
+  { name: '冬', sub: '寒冬瑞雪・整軍備戰' },
+];
+
+function playSeasonInkTransition(seasonNum, onDone) {
+  if (!$seasonInkLayer || typeof setTimeout === 'undefined') {
+    onDone?.();
+    return;
+  }
+  const year = Math.floor((seasonNum - 1) / 4) + 1;
+  const theme = SEASON_THEMES[(seasonNum - 1) % 4] || SEASON_THEMES[0];
+  $seasonInkBadge.textContent = `第 ${seasonNum} 季・換季`;
+  $seasonInkTitle.textContent = `初平${year}年・${theme.name}`;
+  $seasonInkSub.textContent = theme.sub;
+  $seasonInkLayer.classList.remove('hidden');
+  void $seasonInkLayer.offsetWidth;
+  setTimeout(() => {
+    $seasonInkLayer.classList.add('hidden');
+    onDone?.();
+  }, 1300);
+}
 
 // ============== 通用工具（Toast / Modal / Cut-in / 存檔） ==============
 
@@ -191,6 +220,7 @@ function bindMuteButtons(container) {
 
 function render() {
   stopBattleLoop();
+  if (app.isoRenderer?.stop) app.isoRenderer.stop();
   if (app.state?.gameOver && app.screen !== 'gameover' && app.screen !== 'title') {
     app.screen = 'gameover';
   }
@@ -244,9 +274,9 @@ function renderTitle() {
         <div class="hud-group">${muteButtonHtml()}</div>
       </div>
       <div class="title-hero">
-        <div class="title-badge">15 分鐘輕量三國策略肉鴿</div>
-        <h1 class="title-h1">帥氣性轉三國：短局種田攻城</h1>
-        <p class="title-sub">16 季極速霸業・三階擴格種田・2.5D 陣型攻城・英氣女將大絕 Cut-in</p>
+        <div class="title-badge">15 分鐘輕量三國策略爭霸</div>
+        <h1 class="title-h1">墨甲三國</h1>
+        <p class="title-sub">16 季極速霸業・三階擴格種田・2.5D 陣型攻城・墨甲武將大絕 Cut-in</p>
       </div>
       <div class="faction-grid">${cardsHtml}</div>
       <div class="wood-card">
@@ -256,7 +286,7 @@ function renderTitle() {
         </div>
         <div style="font-size:12px;line-height:1.55;color:var(--parchment-muted)">
           <div><b>勢力特性：</b>${esc(curFac.desc)}</div>
-          <div><b>女將內政：</b>${esc(`${curGen.passive.name}：${curGen.passive.desc}`)}</div>
+          <div><b>武將內政：</b>${esc(`${curGen.passive.name}：${curGen.passive.desc}`)}</div>
           <div><b>自動戰法：</b>${esc(curGen.autoSkill.name)} — ${esc(curGen.autoSkill.desc)}</div>
           <div><b>手控大絕：</b>${esc(curGen.ultSkill.name)} — ${esc(curGen.ultSkill.desc)}</div>
         </div>
@@ -382,8 +412,8 @@ function renderMap() {
   } else {
     const discoverG = selCity.discoverGeneral ? GENERALS[selCity.discoverGeneral] : null;
     const discoverHint = discoverG && st.generals[discoverG.id]?.owner !== fac
-      ? `｜可招降：${discoverG.name}`
-      : '';
+      ? `｜${selCity.homeFaction === 'neutral' ? '在野名將' : '守將'}：${discoverG.name}（破城${selCity.homeFaction === 'neutral' ? '必降' : '可招降'}）`
+      : '｜守將：守城校尉';
     briefSub = `${fInfo.name}｜Lv.${selCity.level}｜守軍 ${selCity.troops}｜主堡 HP ${getCityMaxFortHp(st, selCity)}${discoverHint}`;
     const canHitThis = canAttackThisSeason && attackableMap.has(selCity.id);
     actionsHtml = `
@@ -407,7 +437,7 @@ function renderMap() {
           <span class="pill pill-gold">${icon('gold', 13)} ${tr.gold}</span>
           <span class="pill">${icon('food', 13)} ${tr.food}</span>
           <span class="pill pill-ap">${icon('ap', 13)} ${st.ap}/${st.maxAp} AP</span>
-          <button type="button" class="btn btn-sm" id="btn-roster">${icon('roster', 14)} 女將</button>
+          <button type="button" class="btn btn-sm" id="btn-roster">${icon('roster', 14)} 武將</button>
           <button type="button" class="btn btn-sm btn-icon" id="btn-logs" aria-label="戰報">${icon('scroll', 15)}</button>
           ${muteButtonHtml()}
         </div>
@@ -529,8 +559,20 @@ function openRosterModal() {
   }).join('');
 
   openModal({
-    title: `麾下英氣女將（${myGenerals.length} 名）`,
-    bodyHtml: `<div class="roster-grid">${cards}</div><div style="margin-top:8px;font-size:11px;color:var(--parchment-muted)">點擊立繪查看完整戰法與大絕詳情</div>`,
+    title: `麾下墨甲武將（${myGenerals.length} 名）`,
+    bodyHtml: `<div class="roster-grid">${cards}</div><div style="margin-top:8px;font-size:11px;color:var(--parchment-muted)">點擊立繪查看完整戰法與大絕詳情</div>
+      <div class="report-card" style="margin-top:10px">
+        <div class="report-card-title">天下未歸降名將情報</div>
+        <div class="report-item">${
+          Object.values(st.generals)
+            .filter((g) => g.owner !== st.playerFaction)
+            .map((g) => {
+              const c = st.cities[g.cityId];
+              const gInfo = GENERALS[g.id];
+              return `${esc(gInfo.name)}：駐於【${c ? esc(c.name) : '未知'}】（${c?.homeFaction === 'neutral' ? '破城必降' : '破城可招降'}）`;
+            }).join('｜') || '天下名將皆已歸心！'
+        }</div>
+      </div>`,
     actions: [{ label: '關閉', className: 'btn-gold', onClick: closeModal }],
   });
 
@@ -572,7 +614,7 @@ function openLogsModal() {
     title: '軍情戰報與規則速覽',
     bodyHtml: `
       <div><b>已解鎖特殊兵種：</b><span class="delta-green">${esc(specText)}</span></div>
-      <div><b>單場出戰女將上限：</b>${getDeployLimit(st, st.playerFaction)} 名</div>
+      <div><b>單場出戰武將上限：</b>${getDeployLimit(st, st.playerFaction)} 名</div>
       <div style="margin-top:8px;padding:8px;border-radius:8px;background:rgba(0,0,0,0.35);font-size:12px">${logs}</div>
     `,
     actions: [
@@ -582,34 +624,39 @@ function openLogsModal() {
   });
 }
 
+function runSeasonAdvanceFlow() {
+  const st = app.state;
+  const res = startEndSeason(st);
+  saveGame();
+  if (res.pendingDefense) {
+    SFX.warn();
+    const pd = res.pendingDefense;
+    const enemyFac = FACTIONS[pd.enemyFaction];
+    const targetCity = st.cities[pd.targetCityId];
+    const originCity = st.cities[pd.enemyOriginCityId];
+    openModal({
+      title: `【敵軍來犯】${targetCity.name}告急！`,
+      bodyHtml: `【${esc(enemyFac.name)}】自【${esc(originCity.name)}】發動進攻（敵軍兵力約 ${originCity.troops}）！\n請立即編組【${esc(targetCity.name)}】守軍迎戰！`,
+      actions: [{
+        label: '立即布陣守城',
+        className: 'btn-danger',
+        onClick: () => {
+          closeModal();
+          startDefensePrep(pd, res.aiLogs);
+        },
+      }],
+    });
+  } else if (res.gameOver) {
+    presentSeasonSummary(res);
+  } else {
+    playSeasonInkTransition(st.season, () => presentSeasonSummary(res));
+  }
+}
+
 function handleEndSeasonClick() {
   const st = app.state;
   const tr = st.treasuries[st.playerFaction];
-  const doAdvance = () => {
-    const res = startEndSeason(st);
-    saveGame();
-    if (res.pendingDefense) {
-      SFX.warn();
-      const pd = res.pendingDefense;
-      const enemyFac = FACTIONS[pd.enemyFaction];
-      const targetCity = st.cities[pd.targetCityId];
-      const originCity = st.cities[pd.enemyOriginCityId];
-      openModal({
-        title: `【敵軍來犯】${targetCity.name}告急！`,
-        bodyHtml: `【${esc(enemyFac.name)}】自【${esc(originCity.name)}】發動進攻（敵軍兵力約 ${originCity.troops}）！\n請立即編組【${esc(targetCity.name)}】守軍迎戰！`,
-        actions: [{
-          label: '立即布陣守城',
-          className: 'btn-danger',
-          onClick: () => {
-            closeModal();
-            startDefensePrep(pd, res.aiLogs);
-          },
-        }],
-      });
-    } else {
-      presentSeasonSummary(res);
-    }
-  };
+  const doAdvance = () => runSeasonAdvanceFlow();
 
   if (st.ap > 0) {
     const lowGoldNote = tr.gold < 100
@@ -731,7 +778,7 @@ function renderDomestic() {
   bindMuteButtons($root);
   const canvas = $root.querySelector('#iso-canvas');
   app.isoRenderer = createIsoCityRenderer(canvas);
-  app.isoRenderer.render(city);
+  app.isoRenderer.render(city, st.season);
 
   const onResize = () => {
     if (app.screen === 'domestic' && app.isoRenderer) {
@@ -1025,7 +1072,7 @@ function openLogisticsModal(cityId) {
         ${transferHtml}
       </div>
       <div style="padding-top:8px">
-        <b>3. 駐防女將指派（0 AP・內政加成全國生效）</b>
+        <b>3. 駐防武將指派（0 AP・內政加成全國生效）</b>
         ${generalRows}
       </div>
     `,
@@ -1070,7 +1117,7 @@ function openLogisticsModal(cityId) {
         saveGame();
         closeModal();
         render();
-        showToast(res.toast || `已指派女將駐防${city.name}（0 AP）`);
+        showToast(res.toast || `已指派武將駐防${city.name}（0 AP）`);
       }
     });
   });
@@ -1078,32 +1125,52 @@ function openLogisticsModal(cityId) {
 
 // ============== 4. 戰前編隊畫面（攻城與守城共用） ==============
 
+function getAvailableDeployGenerals(state, faction) {
+  const named = getFullGenerals(state, faction);
+  const npcs = NPC_LIEUTENANT_IDS.map((id) => GENERALS[id]);
+  return [...named, ...npcs];
+}
+
 function buildDefaultPlayerSquads(state, originCityId) {
   const city = state.cities[originCityId];
-  const myGenerals = getFullGenerals(state, state.playerFaction);
-  const limit = Math.min(getDeployLimit(state, state.playerFaction), myGenerals.length);
+  const pool = getAvailableDeployGenerals(state, state.playerFaction);
+  const limit = Math.min(getDeployLimit(state, state.playerFaction), pool.length);
   const maxUsable = Math.floor(city.troops / 50) * 50;
   const count = Math.max(1, Math.min(limit, Math.floor(city.troops / 100)));
   const squads = [];
   let rem = Math.min(city.troops, maxUsable || city.troops);
 
   for (let i = 0; i < count; i++) {
-    const g = myGenerals[i];
+    const g = pool[i];
     const share = i === count - 1
       ? Math.max(100, rem)
       : Math.max(100, Math.floor(rem / (count - i) / 50) * 50);
     rem = Math.max(0, rem - share);
-    const bestClass = ['cavalry', 'archer', 'infantry'].sort((a, b) => g.aptitude[b] - g.aptitude[a])[0];
+    const bestClass = g.isNpc
+      ? (['infantry', 'archer', 'cavalry'][i % 3])
+      : ['cavalry', 'archer', 'infantry'].sort((a, b) => g.aptitude[b] - g.aptitude[a])[0];
     squads.push({ generalId: g.id, unitType: bestClass, troops: share });
   }
   return squads;
 }
 
-function startAttackPrep(targetCityId, originOptions) {
+function startAttackPrep(targetCityId, originOptions, skipApConfirm = false) {
   const st = app.state;
   const originCityId = originOptions[0];
   if (!originCityId) {
     showToast('沒有相鄰且兵力 >= 100 的我方城池可出兵！');
+    return;
+  }
+  if (!skipApConfirm && st.ap > 0) {
+    const targetName = st.cities[targetCityId]?.name || '敵城';
+    openModal({
+      title: '尚有未使用之內政 AP',
+      bodyHtml: `本季尚餘 <span class="delta-green">${st.ap} AP</span> 尚未消耗。<br>攻打【${esc(targetName)}】結束後將<b>直接結束本季並進入換季</b>，確定要直接出征嗎？`,
+      actions: [
+        { label: '先回城內政', onClick: closeModal },
+        { label: '確定直接出征', className: 'btn-danger', onClick: () => { closeModal(); startAttackPrep(targetCityId, originOptions, true); } },
+      ],
+    });
     return;
   }
   const targetCity = st.cities[targetCityId];
@@ -1168,7 +1235,8 @@ function renderPrep() {
   const isAttack = p.mode === 'attack';
   const originCity = st.cities[p.originCityId];
   const targetCity = st.cities[p.targetCityId];
-  const myGenerals = getFullGenerals(st, fac);
+  const myGenerals = getAvailableDeployGenerals(st, fac);
+  const cityLvSum = getCityLevelSum(st, fac);
   const deployLimit = getDeployLimit(st, fac);
   const unlockedSpecial = getUnlockedSpecialUnits(st, fac);
   const unitChoices = ['infantry', 'archer', 'cavalry', ...unlockedSpecial];
@@ -1204,7 +1272,7 @@ function renderPrep() {
   const squadsHtml = p.squads.map((sq, idx) => {
     const g = GENERALS[sq.generalId];
     const ut = UNIT_TYPES[sq.unitType];
-    const apt = APTITUDE_LABELS[g.aptitude[ut.baseClass] || 2];
+    const apt = APTITUDE_LABELS[g.aptitude[ut.baseClass] ?? 0];
     const commonUsed = calcSquadCommonUsed(sq);
     const otherUsed = totalCommonUsed - commonUsed;
     const maxTroopsForThis = Math.max(100, Math.floor((originCity.troops - otherUsed) / ut.ratio / 50) * 50);
@@ -1215,7 +1283,7 @@ function renderPrep() {
           <div style="display:flex;align-items:center;gap:8px">
             <img class="squad-avatar" src="${g.avatarImg}" alt="${esc(g.name)}" />
             <div>
-              <div style="font-weight:800;color:var(--gold-bright)">${esc(g.name)} <span style="font-size:11px;color:var(--green)">[${apt.grade} 適性]</span></div>
+              <div style="font-weight:800;color:var(--gold-bright)">${esc(g.name)}${g.isNpc ? '<span class="npc-tag">偏將・無大絕</span>' : ''} <span style="font-size:11px;color:${g.isNpc ? 'var(--parchment-muted)' : 'var(--green)'}">[${apt.grade} 適性]</span></div>
               <div style="font-size:11px;color:var(--parchment-muted)">
                 ${esc(ut.name)} ${sq.troops} 人${ut.isSpecial ? `（折算 ${commonUsed} 通用兵）` : ''}
               </div>
@@ -1226,7 +1294,7 @@ function renderPrep() {
         <div class="unit-pills">
           ${unitChoices.map((uid) => {
             const u = UNIT_TYPES[uid];
-            const gApt = APTITUDE_LABELS[g.aptitude[u.baseClass] || 2].grade;
+            const gApt = APTITUDE_LABELS[g.aptitude[u.baseClass] ?? 0].grade;
             return `<button type="button" class="unit-pill ${sq.unitType === uid ? 'active' : ''}" data-uid="${uid}" data-sidx="${idx}">${u.isSpecial ? '[精]' : ''}${esc(u.name)}(${gApt})</button>`;
           }).join('')}
         </div>
@@ -1270,7 +1338,7 @@ function renderPrep() {
 
       <div class="wood-card">
         <div class="wood-card-title">
-          <span>${icon('sword', 13)} 我方出戰編隊（${p.squads.length}/${deployLimit} 名女將）</span>
+          <span>${icon('sword', 13)} 我方出戰編隊（${p.squads.length}/${deployLimit} 名｜城池總等級 ${cityLvSum}）</span>
           <span class="pill ${totalCommonUsed > originCity.troops ? 'delta-red' : 'pill-gold'}">兵力 ${totalCommonUsed}/${originCity.troops}</span>
         </div>
         ${squadsHtml}
@@ -1394,7 +1462,8 @@ function renderBattle() {
   const targetCity = app.state.cities[b.context.targetCityId];
   const playerUnits = eng.getPlayerUnits();
 
-  const ultBtnsHtml = playerUnits.map((u) => {
+  const namedPlayerUnits = playerUnits.filter((u) => !u.isNpc && GENERALS[u.generalId]?.ultSkill);
+  const ultBtnsHtml = namedPlayerUnits.map((u) => {
     const g = GENERALS[u.generalId];
     return `
       <button type="button" class="ult-btn" data-ult="${u.generalId}">
@@ -1439,7 +1508,7 @@ function renderBattle() {
       <div class="battle-bottom">
         <div class="gauge-wrap">
           <div class="gauge-fill" id="gauge-fill" style="width:${eng.gauge}%"></div>
-          <div class="gauge-text" id="gauge-text">軍令氣條 ${Math.floor(eng.gauge)}%（滿 100% 點擊女將發動大絕）</div>
+          <div class="gauge-text" id="gauge-text">軍令氣條 ${Math.floor(eng.gauge)}%（滿 100% 點擊武將發動大絕）</div>
         </div>
         <div class="ult-bar" id="ult-bar">${ultBtnsHtml}</div>
       </div>
@@ -1506,7 +1575,7 @@ function renderBattle() {
     $timer.textContent = `${Math.max(0, eng.timeLeft).toFixed(1)}s`;
     const gPct = Math.floor(eng.gauge);
     $gaugeFill.style.width = `${Math.min(100, eng.gauge)}%`;
-    $gaugeText.textContent = gPct >= 100 ? '軍令已滿 100%！立即點擊女將發動大絕' : `軍令氣條 ${gPct}%`;
+    $gaugeText.textContent = gPct >= 100 ? '軍令已滿 100%！立即點擊武將發動大絕' : `軍令氣條 ${gPct}%`;
 
     $root.querySelectorAll('[data-ult]').forEach((btn) => {
       const u = eng.units.find((x) => x.isPlayer && x.generalId === btn.dataset.ult);
@@ -1558,7 +1627,7 @@ function finishBattle(context, outcome) {
     title: report.title,
     bodyHtml: `<div class="report-stack">${sectionsHtml}</div>`,
     actions: [{
-      label: context.mode === 'defense' ? '完成守城並進入下一季' : '班師回朝',
+      label: context.mode === 'defense' ? '完成守城並進入下一季' : '班師回朝並換季',
       className: 'btn-gold',
       onClick: () => {
         closeModal();
@@ -1571,10 +1640,12 @@ function finishBattle(context, outcome) {
         }
         if (context.mode === 'defense') {
           const adv = finalizeSeasonAdvance(st, context.pendingAiLogs || []);
-          presentSeasonSummary(adv);
+          if (adv.gameOver) presentSeasonSummary(adv);
+          else playSeasonInkTransition(st.season, () => presentSeasonSummary(adv));
         } else {
           app.screen = 'map';
           render();
+          runSeasonAdvanceFlow();
         }
       },
     }],
