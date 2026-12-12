@@ -70,10 +70,17 @@ export function createBattleEngine(state, config) {
     }
 
     const form = FORMATIONS[formationKey] || FORMATIONS.wedge;
-    const offsets = side === 'attacker' ? form.attackerOffsets : form.defenderOffsets;
-    const off = offsets[idx % offsets.length];
-    const anchorX = side === 'attacker' ? 210 : 790;
+    const presetSlots = form.gridSlots || [{ col: 2, row: 1 }, { col: 0, row: 0 }, { col: 0, row: 2 }, { col: 1, row: 1 }];
+    const slot = (squad.slot && typeof squad.slot.col === 'number' && typeof squad.slot.row === 'number')
+      ? squad.slot
+      : presetSlots[idx % presetSlots.length];
+    const dirSign = side === 'attacker' ? 1 : -1;
+    const anchorX = side === 'attacker' ? 250 : 750;
     const anchorY = 300;
+    const off = {
+      dx: (slot.col - 1) * 105 * dirSign,
+      dy: (slot.row - 1) * 140,
+    };
 
     // 視覺護衛小兵數量：每 100 普通兵 / 每 50 特殊精銳 = 1 隻，上限 8 隻
     const commonEq = effectiveTroops * ut.ratio;
@@ -154,6 +161,7 @@ export function createBattleEngine(state, config) {
     timeLeft: maxTime,
     maxTime,
     elapsed: 0,
+    prepFreezeTimer: 0.6,
     speed: 1,
     paused: false,
     finished: false,
@@ -164,8 +172,8 @@ export function createBattleEngine(state, config) {
     defenderState: 'IDLE', // 'IDLE' | 'ENGAGED'
 
     forts: {
-      attacker: { x: ATT_FORT_POS.x, y: ATT_FORT_POS.y, hp: attFortMaxHp, maxHp: attFortMaxHp, def: FORT_DEF, hitFlash: 0 },
-      defender: { x: DEF_FORT_POS.x, y: DEF_FORT_POS.y, hp: defFortMaxHp, maxHp: defFortMaxHp, def: FORT_DEF, hitFlash: 0 },
+      attacker: { x: ATT_FORT_POS.x, y: ATT_FORT_POS.y, hp: attFortMaxHp, maxHp: attFortMaxHp, def: FORT_DEF, hitFlash: 0, lostPctSteps: 0 },
+      defender: { x: DEF_FORT_POS.x, y: DEF_FORT_POS.y, hp: defFortMaxHp, maxHp: defFortMaxHp, def: FORT_DEF, hitFlash: 0, lostPctSteps: 0 },
     },
 
     units,
@@ -264,10 +272,14 @@ export function createBattleEngine(state, config) {
       if (this.finished || this.paused) return;
       const dt = Math.min(0.05, rawDt) * this.speed;
       this.elapsed += dt;
+      if (this.prepFreezeTimer > 0) {
+        this.prepFreezeTimer = Math.max(0, this.prepFreezeTimer - dt);
+        return;
+      }
       this.timeLeft -= dt;
 
-      // 氣條自然充能 +2.0/s
-      this.gauge = Math.min(100, this.gauge + 2.0 * this.gaugeRateMult * dt);
+      // 氣條自然充能 +4.0/s（確保標準 15~20s 戰鬥穩定開出大絕）
+      this.gauge = Math.min(100, this.gauge + 4.0 * this.gaugeRateMult * dt);
 
       // 更新特效與 Buff 計時
       updateFx(this.fx, dt);
@@ -516,12 +528,12 @@ function applyDamage(engine, attacker, defender, rawAtk, piercePct = 0) {
     attacker.hp = Math.min(attacker.maxHp, attacker.hp + heal);
   }
 
-  // 軍令氣條激戰充能：雙方每損失 100 折合通用兵，我方氣條 +3.5
+  // 軍令氣條激戰充能：雙方每損失 100 折合通用兵，我方氣條 +6.0
   const currentLostCommon = Math.floor(((defender.maxHp - defender.hp) / defender.maxHp) * defender.commonEq);
   const prevSteps = Math.floor(defender.lostCommonTracked / 100);
   const newSteps = Math.floor(currentLostCommon / 100);
   if (newSteps > prevSteps) {
-    const gained = (newSteps - prevSteps) * 3.5 * engine.gaugeRateMult;
+    const gained = (newSteps - prevSteps) * 6.0 * engine.gaugeRateMult;
     engine.gauge = Math.min(100, engine.gauge + gained);
     defender.lostCommonTracked = currentLostCommon;
   }
@@ -529,6 +541,11 @@ function applyDamage(engine, attacker, defender, rawAtk, piercePct = 0) {
   if (defender.hp <= 0) {
     defender.alive = false;
     engine.fx.texts.push({ x: defender.x, y: defender.y - 26, text: `${defender.name}撤退!`, color: '#f87171', life: 1.0, maxLife: 1.0 });
+    if (!defender.isPlayer) {
+      const killBonus = 12 * engine.gaugeRateMult;
+      engine.gauge = Math.min(100, engine.gauge + killBonus);
+      engine.fx.texts.push({ x: defender.x, y: defender.y - 44, text: `斬將 +${Math.round(killBonus)}% 氣條`, color: '#fde047', life: 1.0, maxLife: 1.0 });
+    }
   } else if (dmg >= 15) {
     engine.fx.texts.push({
       x: defender.x + (Math.random() - 0.5) * 20, y: defender.y - 20,
@@ -545,6 +562,14 @@ function applyFortDamage(engine, attacker, fort, rawAtk, piercePct = 0) {
   const dmg = Math.max(1, Math.round(rawAtk * (100 / (100 + effDef))));
   fort.hp = Math.max(0, fort.hp - dmg);
   fort.hitFlash = 0.14;
+  if (attacker.isPlayer && fort.maxHp > 0) {
+    const newSteps = Math.floor(((fort.maxHp - fort.hp) / fort.maxHp) * 10);
+    if (newSteps > (fort.lostPctSteps || 0)) {
+      const gained = (newSteps - (fort.lostPctSteps || 0)) * 4 * engine.gaugeRateMult;
+      engine.gauge = Math.min(100, engine.gauge + gained);
+      fort.lostPctSteps = newSteps;
+    }
+  }
   engine.fx.texts.push({ x: fort.x, y: fort.y - 45, text: `-${dmg}`, color: '#fb923c', life: 0.65, maxLife: 0.65 });
   return dmg;
 }

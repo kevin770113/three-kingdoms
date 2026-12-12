@@ -103,8 +103,8 @@ export function createBattleRenderer(canvas) {
     const defCol = engine.isPlayerAttacker ? enemyCol : playerCol;
 
     // 2. 繪製雙方主堡（貼地多層水墨陰影＋旗幟，徹底消除漂浮感）
-    drawFort(ctx, toScreen(engine.forts.attacker.x, engine.forts.attacker.y), engine.forts.attacker, attCol, engine.isPlayerAttacker ? '我方大營' : '敵方大營', attFortImg, true, engine.time);
-    drawFort(ctx, toScreen(engine.forts.defender.x, engine.forts.defender.y), engine.forts.defender, defCol, engine.isPlayerAttacker ? '敵方城關' : '我方城關', defFortImg, false, engine.time);
+    drawFort(ctx, toScreen(engine.forts.attacker.x, engine.forts.attacker.y), engine.forts.attacker, attCol, engine.isPlayerAttacker ? '我方大營' : '敵方大營', attFortImg, true, (engine.elapsed || 0));
+    drawFort(ctx, toScreen(engine.forts.defender.x, engine.forts.defender.y), engine.forts.defender, defCol, engine.isPlayerAttacker ? '敵方城關' : '我方城關', defFortImg, false, (engine.elapsed || 0));
 
     // 3. 依 Y 軸深度排序繪製所有存活武將與 2.5D 精兵方陣
     const sorted = [...engine.units].filter((u) => u.alive).sort((a, b) => a.y - b.y);
@@ -128,17 +128,17 @@ export function createBattleRenderer(canvas) {
       const aliveGuards = Math.max(1, Math.ceil((u.hp / u.maxHp) * u.maxGuards));
       const dir = facingRight ? 1 : -1;
       const guardSlots = [
-        [-22 * dir, -14], [18 * dir, -12],
-        [-28 * dir, 4], [22 * dir, 6],
-        [-18 * dir, 17], [16 * dir, 16],
-        [-34 * dir, -6], [-8 * dir, -20],
+        [-26 * dir, -16], [22 * dir, -14],
+        [-32 * dir, 5], [26 * dir, 7],
+        [-22 * dir, 21], [20 * dir, 20],
+        [-38 * dir, -7], [-10 * dir, -24],
       ];
 
       // 先畫上排（Y 較小）的護衛小兵，避免遮擋主將
       for (let i = 0; i < aliveGuards; i++) {
         const [ox, oy] = guardSlots[i % guardSlots.length];
         if (oy < 2) {
-          drawGuardSprite(ctx, sp.x + ox, sp.y + oy, u.unitType, col, facingRight, engine.time, i, u.hitFlash > 0);
+          drawGuardSprite(ctx, sp.x + ox, sp.y + oy, u.unitType, col, facingRight, (engine.elapsed || 0), i, u.hitFlash > 0);
         }
       }
 
@@ -152,7 +152,7 @@ export function createBattleRenderer(canvas) {
       ctx.fill();
 
       // 武將背側軍旗標記（具名武將顯示高飄陣營旌旗）
-      drawBanner(ctx, sp.x - dir * 13, sp.y + 8, col, u.isNpc ? 22 : 30, engine.time + (u.x * 0.02));
+      drawBanner(ctx, sp.x - dir * 13, sp.y + 8, col, u.isNpc ? 22 : 30, (engine.elapsed || 0) + (u.x * 0.02));
 
       // 護盾光環 / 虎衛金藍格擋波紋
       if (u.buffs.shield > 0) {
@@ -210,7 +210,7 @@ export function createBattleRenderer(canvas) {
       for (let i = 0; i < aliveGuards; i++) {
         const [ox, oy] = guardSlots[i % guardSlots.length];
         if (oy >= 2) {
-          drawGuardSprite(ctx, sp.x + ox, sp.y + oy, u.unitType, col, facingRight, engine.time, i, u.hitFlash > 0);
+          drawGuardSprite(ctx, sp.x + ox, sp.y + oy, u.unitType, col, facingRight, (engine.elapsed || 0), i, u.hitFlash > 0);
         }
       }
 
@@ -286,6 +286,24 @@ export function createBattleRenderer(canvas) {
       ctx.strokeText(t.text, sp.x, sp.y - rise);
       ctx.fillStyle = t.color;
       ctx.fillText(t.text, sp.x, sp.y - rise);
+      ctx.restore();
+    }
+
+    if (engine.prepFreezeTimer > 0) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, engine.prepFreezeTimer * 2.2);
+      ctx.fillStyle = 'rgba(20, 14, 9, 0.72)';
+      ctx.strokeStyle = '#d4a853';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(W / 2 - 74, H * 0.16, 148, 30, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fde68a';
+      ctx.font = 'bold 14px -apple-system, "Noto Sans TC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('列陣完畢・全軍出擊', W / 2, H * 0.16 + 15);
       ctx.restore();
     }
   }
@@ -371,7 +389,7 @@ export function createBattleRenderer(canvas) {
 
   function drawGuardSprite(ctx, x, y, unitType, factionColor, facingRight, time, idx, hitFlash) {
     const isCav = unitType === 'cavalry' || unitType === 'tiger_cavalry';
-    const drawSz = isCav ? 34 : 28;
+    const drawSz = isCav ? 42 : 34;
     const bob = Math.sin(time * (isCav ? 10 : 7) + idx * 1.35) * (isCav ? 2.0 : 1.3);
 
     ctx.save();

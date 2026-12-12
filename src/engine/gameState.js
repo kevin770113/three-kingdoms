@@ -96,6 +96,30 @@ export function getFactionGenerals(state, faction) {
   return Object.values(state.generals).filter((g) => g.owner === faction);
 }
 
+/**
+ * 修正舊存檔或任何異常狀態下「武將駐守城池與其歸屬勢力不符」的情況
+ */
+export function sanitizeGenerals(state) {
+  if (!state || !state.generals || !state.cities) return;
+  for (const g of Object.values(state.generals)) {
+    const city = state.cities[g.cityId];
+    if (g.owner === 'neutral') continue;
+    if (city && city.owner === g.owner) continue;
+    const ownedCities = getFactionCities(state, g.owner)
+      .sort((a, b) => (b.level - a.level) || (b.troops - a.troops));
+    if (ownedCities.length > 0) {
+      g.cityId = ownedCities[0].id;
+    } else {
+      // 該勢力已無城池，歸降玩家主城避免憑空消失
+      const pCities = getFactionCities(state, state.playerFaction);
+      if (pCities.length > 0) {
+        g.owner = state.playerFaction;
+        g.cityId = pCities[0].id;
+      }
+    }
+  }
+}
+
 export function hasGeneral(state, faction, generalId) {
   return state.generals[generalId]?.owner === faction;
 }
@@ -563,8 +587,10 @@ export function buildEnemyDefenderSquads(state, targetCityId) {
     return [{ generalId: 'deputy', unitType: 'infantry', troops }];
   }
 
-  // AI 勢力城池守軍
-  const aiGenerals = getFactionGenerals(state, city.owner).map((g) => g.id);
+  // AI 勢力城池守軍（僅派出實際駐守該城的具名武將，其餘由守城校尉填補）
+  const aiGenerals = getFactionGenerals(state, city.owner)
+    .filter((g) => g.cityId === targetCityId)
+    .map((g) => g.id);
   const count = troops >= 900 ? Math.min(3, Math.max(2, aiGenerals.length)) : (troops >= 450 ? 2 : 1);
   const per = Math.floor(troops / count);
   const rem = troops - per * count;
@@ -671,29 +697,56 @@ export function resolveBattleResult(state, battleContext, outcome) {
         targetCity.firstCapturedByPlayer = true;
       }
 
-      // 武將發掘／招降檢定（同陣營/在野基礎 70%，跨陣營基礎 50%，曹操 +20%，會稽 Lv.3 +20%，上限 100%）
-      const candidateId = targetCity.discoverGeneral;
-      if (candidateId && state.generals[candidateId] && state.generals[candidateId].owner !== fac) {
-        const isNeutralWild = targetCity.homeFaction === 'neutral';
-        const isSameFac = targetCity.homeFaction === fac;
-        let chance = isNeutralWild ? 1.0 : (isSameFac ? 0.70 : 0.50);
-        if (hasGeneral(state, fac, 'caocao')) chance += 0.20;
-        if (hasLv3City(state, fac, 'kuaiji')) chance += 0.20;
-        chance = Math.min(1.0, chance);
-        const roll = Math.random();
-        const gName = GENERALS[candidateId].name;
-        if (roll <= chance) {
-          state.generals[candidateId].owner = fac;
-          state.generals[candidateId].cityId = targetCity.id;
-          state.stats.generalsRecruited += 1;
-          lines.push(`【招賢成功】名將「${gName}」感佩主公威名，正式歸降麾下！（成功率 ${Math.round(chance * 100)}%）`);
-        } else {
-          lines.push(`【招降未果】名將「${gName}」趁亂突圍離去（招降率 ${Math.round(chance * 100)}%，未命中）`);
+      // 檢查舊主人是否尚有其他城池可退守
+      const prevRemainingCities = prevOwner === 'neutral'
+        ? []
+        : getFactionCities(state, prevOwner).sort((a, b) => (b.level - a.level) || (b.troops - a.troops));
+      const factionEliminated = prevOwner !== 'neutral' && prevRemainingCities.length === 0;
+
+      // 收集所有駐守該城（或該城預設歸屬）的敵方具名武將
+      const candidateSet = new Set();
+      for (const g of Object.values(state.generals)) {
+        if (g.owner !== fac && g.cityId === targetCity.id) candidateSet.add(g.id);
+      }
+      if (targetCity.discoverGeneral && state.generals[targetCity.discoverGeneral]?.owner === prevOwner) {
+        const dg = state.generals[targetCity.discoverGeneral];
+        if (!dg.cityId || dg.cityId === targetCity.id) candidateSet.add(dg.id);
+      }
+      // 若勢力滅亡，連同該勢力所有殘餘武將一併清算收編
+      if (factionEliminated) {
+        for (const g of Object.values(state.generals)) {
+          if (g.owner === prevOwner) candidateSet.add(g.id);
         }
       }
 
-      // 檢查舊主人若城池歸零則淘汰
-      if (prevOwner !== 'neutral' && getFactionCities(state, prevOwner).length === 0) {
+      for (const candidateId of candidateSet) {
+        const gState = state.generals[candidateId];
+        if (!gState || gState.owner === fac) continue;
+        const gName = GENERALS[candidateId].name;
+        const isNeutralWild = prevOwner === 'neutral';
+        const guaranteed = isNeutralWild || factionEliminated;
+        let chance = guaranteed ? 1.0 : 0.50;
+        if (!guaranteed) {
+          if (hasGeneral(state, fac, 'caocao')) chance += 0.20;
+          if (hasLv3City(state, fac, 'kuaiji')) chance += 0.20;
+          chance = Math.min(1.0, chance);
+        }
+        const roll = Math.random();
+        if (roll <= chance) {
+          gState.owner = fac;
+          gState.cityId = targetCity.id;
+          state.stats.generalsRecruited += 1;
+          const reasonNote = factionEliminated ? '勢力覆滅歸心' : `成功率 ${Math.round(chance * 100)}%`;
+          lines.push(`【招賢成功】名將「${gName}」感佩主公威名，正式歸降麾下！（${reasonNote}）`);
+        } else {
+          // 招降失敗且舊勢力尚有城池 → 確實撤退至該勢力最核心的剩餘城池！
+          const retreatCity = prevRemainingCities[0];
+          gState.cityId = retreatCity.id;
+          lines.push(`【突圍撤退】名將「${gName}」趁亂突圍，退守【${retreatCity.name}】！（招降率 ${Math.round(chance * 100)}%，未命中）`);
+        }
+      }
+
+      if (factionEliminated) {
         lines.push(`【勢力滅亡】「${FACTIONS[prevOwner].name}」城池盡失，已正式滅亡！`);
       }
     } else {

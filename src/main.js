@@ -21,6 +21,7 @@ import {
   createNewGame,
   getFactionCities,
   getFactionGenerals,
+  sanitizeGenerals,
   getCityGridDims,
   getCityTotalBuildingLevels,
   getCityTroopCap,
@@ -200,7 +201,10 @@ function saveGame() {
 
 function loadSavedGame() {
   const saved = Platform.loadData(SAVE_KEY, null);
-  if (saved && saved.cities && saved.treasuries && !saved.gameOver) return saved;
+  if (saved && saved.cities && saved.treasuries && !saved.gameOver) {
+    sanitizeGenerals(saved);
+    return saved;
+  }
   return null;
 }
 
@@ -1188,6 +1192,7 @@ function startAttackPrep(targetCityId, originOptions, skipApConfirm = false) {
     squads: buildDefaultPlayerSquads(st, originCityId),
     pendingAiLogs: [],
   };
+  applyPresetFormation(app.prep, 'wedge');
   app.screen = 'prep';
   render();
 }
@@ -1225,13 +1230,171 @@ function startDefensePrep(pendingDefense, aiLogs) {
     squads: buildDefaultPlayerSquads(st, pendingDefense.targetCityId),
     pendingAiLogs: aiLogs || [],
   };
+  applyPresetFormation(app.prep, 'square');
   app.screen = 'prep';
   render();
+}
+
+function applyPresetFormation(prep, formKey) {
+  prep.formation = formKey;
+  prep.isCustomFormation = false;
+  const preset = FORMATIONS[formKey]?.gridSlots || [
+    { col: 2, row: 1 }, { col: 0, row: 0 }, { col: 0, row: 2 }, { col: 1, row: 1 },
+  ];
+  prep.customSlots = {};
+  prep.squads.forEach((sq, idx) => {
+    const sl = preset[idx % preset.length];
+    prep.customSlots[sq.generalId] = { col: sl.col, row: sl.row };
+  });
+}
+
+function syncPrepSlots(prep) {
+  if (!prep.customSlots) {
+    applyPresetFormation(prep, prep.formation || 'wedge');
+    return;
+  }
+  const activeIds = new Set(prep.squads.map((s) => s.generalId));
+  for (const gid of Object.keys(prep.customSlots)) {
+    if (!activeIds.has(gid)) delete prep.customSlots[gid];
+  }
+  const usedKey = new Set(
+    Object.values(prep.customSlots).map((sl) => `${sl.col},${sl.row}`)
+  );
+  const preset = FORMATIONS[prep.formation]?.gridSlots || [
+    { col: 2, row: 1 }, { col: 0, row: 0 }, { col: 0, row: 2 }, { col: 1, row: 1 },
+  ];
+  const allCells = [
+    ...preset,
+    { col: 2, row: 0 }, { col: 2, row: 1 }, { col: 2, row: 2 },
+    { col: 1, row: 0 }, { col: 1, row: 1 }, { col: 1, row: 2 },
+    { col: 0, row: 0 }, { col: 0, row: 1 }, { col: 0, row: 2 },
+  ];
+  for (const sq of prep.squads) {
+    if (!prep.customSlots[sq.generalId]) {
+      const free = allCells.find((c) => !usedKey.has(`${c.col},${c.row}`)) || { col: 1, row: 1 };
+      prep.customSlots[sq.generalId] = { col: free.col, row: free.row };
+      usedKey.add(`${free.col},${free.row}`);
+    }
+  }
+}
+
+function openFormationModal() {
+  const p = app.prep;
+  if (!p) return;
+  syncPrepSlots(p);
+  let selectedGid = p.squads[0]?.generalId || null;
+
+  const renderFormModal = () => {
+    const rowLabels = ['上路', '中路', '下路'];
+    const cellAt = (col, row) => {
+      for (const sq of p.squads) {
+        const sl = p.customSlots[sq.generalId];
+        if (sl && sl.col === col && sl.row === row) return sq;
+      }
+      return null;
+    };
+
+    const gridCells = [];
+    for (let row = 0; row < 3; row++) {
+      for (let col = 0; col < 3; col++) {
+        const sq = cellAt(col, row);
+        if (sq) {
+          const g = GENERALS[sq.generalId];
+          const ut = UNIT_TYPES[sq.unitType];
+          const isSel = selectedGid === sq.generalId;
+          gridCells.push(`
+            <button type="button" class="form-cell occupied ${isSel ? 'selected' : ''}" data-fcol="${col}" data-frow="${row}" data-fgid="${sq.generalId}">
+              <img class="form-cell-avatar" src="${g.avatarImg}" alt="${esc(g.name)}" />
+              <div class="form-cell-name">${esc(g.name)}</div>
+              <div class="form-cell-unit">${esc(ut.badge)}・${sq.troops}</div>
+            </button>
+          `);
+        } else {
+          gridCells.push(`
+            <button type="button" class="form-cell" data-fcol="${col}" data-frow="${row}">
+              <div class="form-cell-empty">${rowLabels[row]}</div>
+            </button>
+          `);
+        }
+      }
+    }
+
+    const presetBtns = Object.values(FORMATIONS).map((f) => `
+      <button type="button" class="btn btn-sm ${!p.isCustomFormation && p.formation === f.id ? 'btn-gold' : ''}" data-fpreset="${f.id}">${esc(f.name)}</button>
+    `).join('');
+
+    openModal({
+      title: `手動排陣（${p.isCustomFormation ? '自訂陣型' : FORMATIONS[p.formation].name}）`,
+      bodyHtml: `
+        <div class="form-modal-hint">點選武將後，再點擊任意空格移動或與其他武將互換位置；右側為朝向敵軍的前軍防線。</div>
+        <div class="form-preset-bar">${presetBtns}</div>
+        <div class="form-col-headers">
+          <span>後軍（遠程）</span>
+          <span>中軍（策應）</span>
+          <span>前軍 ➔ 敵陣</span>
+        </div>
+        <div class="form-grid">${gridCells.join('')}</div>
+      `,
+      actions: [{
+        label: '確認陣型',
+        className: 'btn-gold',
+        onClick: () => {
+          closeModal();
+          renderPrep();
+        },
+      }],
+    });
+
+    $modalBox.querySelectorAll('[data-fpreset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        SFX.click();
+        applyPresetFormation(p, btn.dataset.fpreset);
+        renderFormModal();
+      });
+    });
+
+    $modalBox.querySelectorAll('.form-cell').forEach((cell) => {
+      cell.addEventListener('click', () => {
+        SFX.click();
+        const col = parseInt(cell.dataset.fcol, 10);
+        const row = parseInt(cell.dataset.frow, 10);
+        const targetGid = cell.dataset.fgid || null;
+
+        if (!selectedGid) {
+          if (targetGid) {
+            selectedGid = targetGid;
+            renderFormModal();
+          }
+          return;
+        }
+        if (targetGid === selectedGid) {
+          selectedGid = null;
+          renderFormModal();
+          return;
+        }
+        const prevSlot = { ...p.customSlots[selectedGid] };
+        if (targetGid) {
+          // 互換位置
+          p.customSlots[selectedGid] = { col, row };
+          p.customSlots[targetGid] = prevSlot;
+        } else {
+          // 移動至空格
+          p.customSlots[selectedGid] = { col, row };
+        }
+        p.isCustomFormation = true;
+        selectedGid = null;
+        renderFormModal();
+      });
+    });
+  };
+
+  renderFormModal();
 }
 
 function renderPrep() {
   const st = app.state;
   const p = app.prep;
+  syncPrepSlots(p);
   const fac = st.playerFaction;
   const tr = st.treasuries[fac];
   const isAttack = p.mode === 'attack';
@@ -1262,7 +1425,7 @@ function renderPrep() {
     : '';
 
   const formHtml = Object.values(FORMATIONS).map((f) => `
-    <button type="button" class="form-btn ${p.formation === f.id ? 'active' : ''}" data-form="${f.id}">
+    <button type="button" class="form-btn ${!p.isCustomFormation && p.formation === f.id ? 'active' : ''}" data-form="${f.id}">
       <div style="font-weight:800">${esc(f.name)}</div>
       <div style="font-size:10px;opacity:0.85;margin-top:2px">${esc(f.desc)}</div>
     </button>
@@ -1334,7 +1497,10 @@ function renderPrep() {
       ${originSelectHtml}
 
       <div class="wood-card">
-        <div class="wood-card-title"><span>${icon('flag', 13)} 選擇軍陣</span></div>
+        <div class="wood-card-title">
+          <span>${icon('flag', 13)} 選擇軍陣${p.isCustomFormation ? '（目前：自訂陣型）' : ''}</span>
+          <button type="button" class="btn btn-sm btn-gold" id="btn-manual-formation">手動佈陣</button>
+        </div>
         <div class="formation-row">${formHtml}</div>
       </div>
 
@@ -1373,13 +1539,19 @@ function renderPrep() {
   $root.querySelector('#prep-origin')?.addEventListener('change', (e) => {
     p.originCityId = e.target.value;
     p.squads = buildDefaultPlayerSquads(st, p.originCityId);
+    applyPresetFormation(p, p.formation);
     renderPrep();
+  });
+
+  $root.querySelector('#btn-manual-formation')?.addEventListener('click', () => {
+    SFX.click();
+    openFormationModal();
   });
 
   $root.querySelectorAll('[data-form]').forEach((btn) => {
     btn.addEventListener('click', () => {
       SFX.click();
-      p.formation = btn.dataset.form;
+      applyPresetFormation(p, btn.dataset.form);
       renderPrep();
     });
   });
@@ -1442,7 +1614,7 @@ function renderPrep() {
       targetCityId: p.targetCityId,
       enemyFaction: p.enemyFaction,
       enemyOriginCityId: p.enemyOriginCityId,
-      playerSquads: p.squads.map((s) => ({ ...s })),
+      playerSquads: p.squads.map((s) => ({ ...s, slot: p.customSlots?.[s.generalId] ? { ...p.customSlots[s.generalId] } : null })),
       enemySquads: p.enemySquads.map((s) => ({ ...s })),
       playerFormation: p.formation,
       enemyFormation: isAttack ? 'square' : 'wedge',

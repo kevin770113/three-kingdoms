@@ -297,52 +297,33 @@ export const UNIT_TYPES = {
   },
 };
 
-// 預設三陣型（2D 平面相對站位）
+// 預設三陣型（3×3 九宮格戰陣：col 0=後軍, 1=中軍, 2=前軍；row 0=上路, 1=中路, 2=下路）
 export const FORMATIONS = {
   wedge: {
     id: 'wedge', name: '鋒矢陣', desc: '前 1 後 2・單點突穿（適重步/虎衛頂前）',
-    // attacker offsets from anchor (x=220, y=300)
-    attackerOffsets: [
-      { dx: 70, dy: 0 },
-      { dx: -40, dy: -95 },
-      { dx: -40, dy: 95 },
-      { dx: -110, dy: 0 },
-    ],
-    defenderOffsets: [
-      { dx: -70, dy: 0 },
-      { dx: 40, dy: -95 },
-      { dx: 40, dy: 95 },
-      { dx: 110, dy: 0 },
+    gridSlots: [
+      { col: 2, row: 1 },
+      { col: 0, row: 0 },
+      { col: 0, row: 2 },
+      { col: 1, row: 1 },
     ],
   },
   crane: {
     id: 'crane', name: '鶴翼陣', desc: '前 2 後 1・雙翼包抄（適騎兵兩翼切入）',
-    attackerOffsets: [
-      { dx: 55, dy: -85 },
-      { dx: 55, dy: 85 },
-      { dx: -55, dy: 0 },
-      { dx: -115, dy: -45 },
-    ],
-    defenderOffsets: [
-      { dx: -55, dy: -85 },
-      { dx: -55, dy: 85 },
-      { dx: 55, dy: 0 },
-      { dx: 115, dy: 45 },
+    gridSlots: [
+      { col: 2, row: 0 },
+      { col: 2, row: 2 },
+      { col: 0, row: 1 },
+      { col: 1, row: 1 },
     ],
   },
   square: {
     id: 'square', name: '方圓陣', desc: '緊密護核・守城穩防（弓兵居中齊射）',
-    attackerOffsets: [
-      { dx: 45, dy: -55 },
-      { dx: 45, dy: 55 },
-      { dx: -35, dy: -45 },
-      { dx: -35, dy: 45 },
-    ],
-    defenderOffsets: [
-      { dx: -45, dy: -55 },
-      { dx: -45, dy: 55 },
-      { dx: 35, dy: -45 },
-      { dx: 35, dy: 45 },
+    gridSlots: [
+      { col: 2, row: 1 },
+      { col: 1, row: 0 },
+      { col: 1, row: 2 },
+      { col: 0, row: 1 },
     ],
   },
 };
