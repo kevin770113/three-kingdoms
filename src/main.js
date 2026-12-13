@@ -531,7 +531,7 @@ function renderWorldMap() {
   const attackableMap = getAttackableTargets(g);
   const attackableSet = new Set(Object.keys(attackableMap));
 
-  // 繪製城際道路 SVG
+  // 繪製雙層水墨官道 SVG（純 0..100 數值座標，避免 % 與 viewBox 衝突）
   const drawnPairs = new Set();
   const roadLines = [];
   for (const cMeta of CITIES) {
@@ -541,28 +541,42 @@ function renderWorldMap() {
       drawnPairs.add(pairKey);
       const nb = CITIES.find((x) => x.id === nbId);
       if (!nb) continue;
+      const x1 = (cMeta.x * 100).toFixed(2);
+      const y1 = (cMeta.y * 100).toFixed(2);
+      const x2 = (nb.x * 100).toFixed(2);
+      const y2 = (nb.y * 100).toFixed(2);
+      const isSea = (cMeta.seaLinks && cMeta.seaLinks.includes(nb.id)) || (nb.seaLinks && nb.seaLinks.includes(cMeta.id));
       const highlight = (cMeta.id === selCity.id || nb.id === selCity.id);
+      const cA = g.cities[cMeta.id];
+      const cB = g.cities[nb.id];
+      const isAttackRoad = highlight && (cA.owner !== cB.owner) && (cA.owner === fac || cB.owner === fac);
+
       roadLines.push(`
-        <line x1="${(cMeta.x * 100).toFixed(2)}%" y1="${(cMeta.y * 100).toFixed(2)}%" x2="${(nb.x * 100).toFixed(2)}%" y2="${(nb.y * 100).toFixed(2)}%"
-          stroke="${highlight ? 'rgba(253, 224, 71, 0.85)' : 'rgba(66, 44, 24, 0.65)'}"
-          stroke-width="${highlight ? '2.4' : '1.6'}" stroke-dasharray="5 4" />
+        <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"
+          stroke="rgba(246, 232, 198, ${highlight ? '0.65' : '0.42'})"
+          stroke-width="${highlight ? '1.35' : '0.95'}" stroke-linecap="round" />
+        <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"
+          stroke="${isAttackRoad ? '#ef4444' : highlight ? '#fde047' : isSea ? '#3b82f6' : 'rgba(42, 27, 15, 0.85)'}"
+          stroke-width="${highlight ? '0.75' : '0.52'}" stroke-dasharray="${isSea ? '1.2 1.2' : '2.2 1.4'}" stroke-linecap="round" />
       `);
     }
   }
 
-  // 12 名城圖釘
+  // 12 名城古風城徽印記＋兩字銘牌
   const pinsHtml = CITIES.map((cMeta) => {
     const c = g.cities[cMeta.id];
-    const ownerColor = FACTIONS[c.owner]?.color || '#94a3b8';
+    const ownerColor = FACTIONS[c.owner]?.color || '#64748b';
     const isSel = c.id === selCity.id;
     const isAtk = attackableSet.has(c.id);
+    const isCap = c.id === FACTIONS[c.owner]?.capitalId;
     return `
       <div class="city-pin ${isSel ? 'selected' : ''} ${isAtk ? 'attackable' : ''}"
            data-city="${c.id}" style="left:${(cMeta.x * 100).toFixed(2)}%; top:${(cMeta.y * 100).toFixed(2)}%;">
-        <div class="city-pin-dot" style="background:${ownerColor};">
-          ${cityPinSvg(ownerColor, c.id === FACTIONS[c.owner]?.capitalId, c.isBoss)}
+        <div class="city-pin-crest">
+          ${cityPinSvg(ownerColor, isCap, c.id === 'luoyang')}
+          <span class="city-pin-lv">${c.level}</span>
         </div>
-        <div class="city-pin-tag">${c.name} Lv.${c.level}</div>
+        <div class="city-pin-tag">${c.name}</div>
       </div>
     `;
   }).join('');
@@ -1124,13 +1138,14 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
   let currentTargetId = targets.includes(targetCityId) ? targetCityId : targets[0];
   let selectedFormation = 'wedge';
 
-  // 預設編組（不足出戰上限補 D 級 NPC 守城校尉）
+  // 依可用兵力自動決定預設隊數（每隊至少 100 兵，1 ～ 出戰上限自由增減）
   const presetSlots = FORMATIONS[selectedFormation].gridSlots;
   const maxTroopsPool = isAttack ? origin.troops : (origin.troops + (origin.wounded || 0));
-  const perSquadDefault = Math.max(80, Math.min(260, Math.floor(maxTroopsPool / deployLimit / 10) * 10));
+  const initialCount = Math.min(deployLimit, Math.max(1, Math.floor(maxTroopsPool / 100)));
+  const perSquadDefault = Math.max(100, Math.min(260, Math.floor(maxTroopsPool / initialCount / 10) * 10));
 
   const squads = [];
-  for (let i = 0; i < deployLimit; i++) {
+  for (let i = 0; i < initialCount; i++) {
     const gen = availGens[i];
     const gid = gen ? gen.id : NPC_LIEUTENANT_IDS[i % NPC_LIEUTENANT_IDS.length];
     const gm = getGeneralMeta(gid);
@@ -1149,8 +1164,9 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
     const foodCost = calcBattleFoodCost(g, originCityId, squads, isAttack);
     const totalUsed = squads.reduce((s, q) => s + q.troops, 0);
 
+    if (activeSquadIdx >= squads.length) activeSquadIdx = Math.max(0, squads.length - 1);
     const slotMap = new Map();
-    squads.forEach((sq, idx) => slotMap.set(`${sq.slot.r},${sq.slot.c}`, idx));
+    squads.forEach((sq, idx) => slotMap.set(`${sq.slot.row},${sq.slot.col}`, idx));
 
     let gridHtml = '';
     for (let r = 0; r < 3; r++) {
@@ -1163,14 +1179,13 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
         gridHtml += `
           <button class="form-slot ${isOcc ? 'occupied' : ''}" data-slot="${r},${c}"
             style="${isSel ? 'box-shadow:0 0 0 2px #fde047;' : ''}">
-            ${isOcc ? `<strong>${gm.name}</strong><small>${UNIT_TYPES[sq.unitType]?.name || ''}</small>` : `<span style="color:var(--ink-muted);">${c === 2 ? '前排' : c === 1 ? '中軍' : '後排'}</span>`}
+            ${isOcc ? `<strong>#${occIdx + 1} ${gm.name}</strong><small>${UNIT_TYPES[sq.unitType]?.name || ''}</small>` : `<span style="color:var(--ink-muted);">${c === 2 ? '前排' : c === 1 ? '中軍' : '後排'}</span>`}
           </button>
         `;
       }
     }
 
     const squadRowsHtml = squads.map((sq, idx) => {
-      const gm = getGeneralMeta(sq.generalId);
       const genOptions = [
         ...availGens.map((ag) => `<option value="${ag.id}" ${sq.generalId === ag.id ? 'selected' : ''}>${getGeneralMeta(ag.id).name} Lv.${ag.level}</option>`),
         ...NPC_LIEUTENANT_IDS.map((nid, ni) => `<option value="${nid}" ${sq.generalId === nid ? 'selected' : ''}>守城校尉 ${ni + 1} (NPC)</option>`),
@@ -1179,12 +1194,13 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
 
       return `
         <div class="sidebar-card" data-sq-card="${idx}" style="cursor:pointer; ${idx === activeSquadIdx ? 'border-color:var(--gold-bright);' : ''}">
-          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+          <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
             <span class="pill pill-gold">#${idx + 1}</span>
             <select class="sq-gen" data-idx="${idx}" style="background:#1c140e;color:#fff;border:1px solid var(--border-gold);padding:4px;border-radius:6px;font-size:12px;">${genOptions}</select>
             <select class="sq-unit" data-idx="${idx}" style="background:#1c140e;color:#fff;border:1px solid var(--border-gold);padding:4px;border-radius:6px;font-size:12px;">${unitOptions}</select>
-            <input class="sq-troops" data-idx="${idx}" type="number" min="40" max="500" step="20" value="${sq.troops}" style="width:68px;background:#1c140e;color:#fff;border:1px solid var(--border-gold);padding:4px;border-radius:6px;font-size:12px;" />
+            <input class="sq-troops" data-idx="${idx}" type="number" min="100" max="500" step="20" value="${sq.troops}" style="width:62px;background:#1c140e;color:#fff;border:1px solid var(--border-gold);padding:4px;border-radius:6px;font-size:12px;" />
             <span style="font-size:11px;color:var(--ink-muted);">兵</span>
+            ${squads.length > 1 ? `<button class="btn-ghost" data-remove-sq="${idx}" style="margin-left:auto;padding:3px 7px;font-size:11px;color:#fca5a5;border-color:rgba(239,68,68,0.45);">撤下</button>` : ''}
           </div>
         </div>
       `;
@@ -1209,7 +1225,10 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
 
       <div style="display:grid; grid-template-columns:1.25fr 0.95fr; gap:10px;">
         <div style="display:flex; flex-direction:column; gap:6px;">
-          <div style="font-size:12px; font-weight:800; color:var(--gold-soft);">出戰編組（總計 ${totalUsed} / ${maxTroopsPool} 兵）</div>
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span style="font-size:12px; font-weight:800; color:var(--gold-soft);">出戰編組（${squads.length}/${deployLimit} 隊・總計 ${totalUsed}/${maxTroopsPool} 兵）</span>
+            ${squads.length < deployLimit ? '<button id="btn-add-squad" class="btn-ghost" style="padding:2px 8px; font-size:11px; border-color:var(--gold-bright); color:var(--gold-bright);">＋新增編組</button>' : ''}
+          </div>
           ${squadRowsHtml}
         </div>
         <div>
@@ -1239,10 +1258,50 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
     });
 
     modalBox.querySelectorAll('[data-sq-card]').forEach((c) => {
-      c.addEventListener('click', () => {
+      c.addEventListener('click', (e) => {
+        if (e.target.closest('select, input, button')) return;
         activeSquadIdx = parseInt(c.dataset.sqCard, 10);
         renderDeployBody();
       });
+    });
+
+    modalBox.querySelectorAll('[data-remove-sq]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (squads.length <= 1) return;
+        const idx = parseInt(btn.dataset.removeSq, 10);
+        squads.splice(idx, 1);
+        activeSquadIdx = Math.min(activeSquadIdx, squads.length - 1);
+        SFX.click();
+        renderDeployBody();
+      });
+    });
+
+    document.getElementById('btn-add-squad')?.addEventListener('click', () => {
+      if (squads.length >= deployLimit) return;
+      const usedGens = new Set(squads.map((s) => s.generalId));
+      const freeGen = availGens.find((ag) => !usedGens.has(ag.id));
+      const freeNpc = NPC_LIEUTENANT_IDS.find((nid) => !usedGens.has(nid)) || NPC_LIEUTENANT_IDS[squads.length % NPC_LIEUTENANT_IDS.length];
+      const gid = freeGen ? freeGen.id : freeNpc;
+      const gm = getGeneralMeta(gid);
+      const usedSlots = new Set(squads.map((s) => `${s.slot.row},${s.slot.col}`));
+      let freeSlot = FORMATIONS[selectedFormation].gridSlots.find((sl) => !usedSlots.has(`${sl.row},${sl.col}`));
+      if (!freeSlot) {
+        for (let r = 0; r < 3 && !freeSlot; r++) {
+          for (let c = 0; c < 3 && !freeSlot; c++) {
+            if (!usedSlots.has(`${r},${c}`)) freeSlot = { row: r, col: c };
+          }
+        }
+      }
+      squads.push({
+        generalId: gid,
+        unitType: gm.defaultUnit || 'infantry',
+        troops: 100,
+        slot: freeSlot ? { ...freeSlot } : { row: 1, col: 1 },
+      });
+      activeSquadIdx = squads.length - 1;
+      SFX.click();
+      renderDeployBody();
     });
 
     modalBox.querySelectorAll('.sq-gen').forEach((sel) => {
@@ -1340,6 +1399,8 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
         enemyOriginCityId: isAttack ? null : defenseInfo.originCityId,
         targetCityId: isAttack ? currentTargetId : originCityId,
         playerSquads: squads,
+        foodCost: val.foodCost,
+        isBlitzFromUnpacified: Boolean(isAttack && origin.unpacified),
       };
 
       closeModal();
@@ -1454,17 +1515,17 @@ function launchBattle(stateRef, config, battleContext) {
   ultWrap.innerHTML = playerHeroUnits.map((u) => {
     const gm = getGeneralMeta(u.generalId);
     return `
-      <button class="ult-card" data-ult-uid="${u.uid}">
+      <button class="ult-card" data-ult-gid="${u.generalId}">
         <img src="${gm.avatarImg || gm.cardImg || './assets/avatars/caocao.webp'}" alt="${u.name}" />
         <div class="ult-card-name">${u.name}</div>
       </button>
     `;
   }).join('');
 
-  ultWrap.querySelectorAll('[data-ult-uid]').forEach((btn) => {
+  ultWrap.querySelectorAll('[data-ult-gid]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const uid = btn.dataset.ultUid;
-      const res = engine.castUltimate(uid);
+      const gid = btn.dataset.ultGid;
+      const res = engine.castUltimate(gid);
       if (res && res.general) {
         SFX.ult();
         playUltCutin(res.general, res.desc);
@@ -1510,8 +1571,8 @@ function launchBattle(stateRef, config, battleContext) {
       txtCharge.textContent = '全軍衝鋒';
     }
 
-    ultWrap.querySelectorAll('[data-ult-uid]').forEach((btn) => {
-      const u = engine.units.find((x) => x.uid === btn.dataset.ultUid);
+    ultWrap.querySelectorAll('[data-ult-gid]').forEach((btn) => {
+      const u = engine.units.find((x) => x.isPlayer && x.generalId === btn.dataset.ultGid);
       const canCast = Boolean(u && u.alive && engine.gauge >= 100);
       btn.disabled = !canCast;
       btn.classList.toggle('ready', canCast);

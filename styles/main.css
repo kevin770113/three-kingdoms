@@ -509,49 +509,70 @@ button {
   gap: 2px;
   cursor: pointer;
   z-index: 10;
-  transition: transform 0.14s ease;
+  transition: transform 0.14s ease, filter 0.14s ease;
 }
 
 .city-pin.selected {
   z-index: 25;
-  transform: translate(-50%, -50%) scale(1.12);
+  transform: translate(-50%, -50%) scale(1.16);
 }
 
-.city-pin-dot {
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  display: flex;
+.city-pin-crest {
+  position: relative;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 2px solid #fff;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.7);
-  position: relative;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.72));
 }
 
-.city-pin.selected .city-pin-dot {
-  box-shadow: 0 0 0 3px rgba(253, 224, 71, 0.9), 0 4px 14px rgba(0, 0, 0, 0.8);
+.city-pin.selected .city-pin-crest {
+  filter: drop-shadow(0 0 8px rgba(253, 224, 71, 0.92));
+}
+
+.city-pin.attackable .city-pin-crest {
+  animation: pulseAttackSeal 1.4s ease-in-out infinite;
+}
+
+@keyframes pulseAttackSeal {
+  0%, 100% { filter: drop-shadow(0 0 3px rgba(239, 68, 68, 0.75)); }
+  50% { filter: drop-shadow(0 0 10px rgba(248, 113, 113, 0.95)); }
+}
+
+.city-pin-lv {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  min-width: 13px;
+  height: 13px;
+  padding: 0 2px;
+  border-radius: 3px;
+  background: #8f1d14;
+  border: 1px solid #f6d57a;
+  color: #fff6dc;
+  font-size: 9px;
+  font-weight: 900;
+  line-height: 11px;
+  text-align: center;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
 }
 
 .city-pin-tag {
-  background: rgba(18, 12, 8, 0.92);
-  border: 1px solid var(--border-gold);
-  color: #fff6dc;
-  font-size: 11px;
+  background: rgba(24, 17, 11, 0.86);
+  border: 1px solid rgba(212, 168, 83, 0.55);
+  color: #f9eed2;
+  font-size: 10.5px;
   font-weight: 800;
-  padding: 1px 6px;
-  border-radius: 5px;
+  letter-spacing: 0.04em;
+  padding: 1px 5px;
+  border-radius: 4px;
   white-space: nowrap;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.6);
 }
 
-.city-pin.attackable .city-pin-dot {
-  animation: pulseAttack 1.3s ease-in-out infinite;
-}
-
-@keyframes pulseAttack {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.85); }
-  50% { box-shadow: 0 0 0 7px rgba(239, 68, 68, 0); }
+.city-pin.selected .city-pin-tag {
+  border-color: var(--gold-bright);
+  color: var(--gold-bright);
+  background: rgba(28, 19, 12, 0.96);
 }
 
 .map-zoom-bar {

@@ -409,12 +409,13 @@ export function createBattleEngine(state, config) {
       return true;
     },
 
-    castUltimate(generalId) {
+    castUltimate(idOrUid) {
       if (this.finished || this.gauge < 100) return null;
-      const caster = this.units.find((u) => u.isPlayer && u.alive && u.generalId === generalId);
+      const caster = this.units.find((u) => u.isPlayer && u.alive && (u.generalId === idOrUid || u.uid === idOrUid));
       if (!caster || caster.isNpc || !GENERALS[caster.generalId]?.ultSkill) return null;
 
       this.gauge = 0;
+      const generalId = caster.generalId;
       const g = GENERALS[generalId];
       const evo = caster.ultEvo;
       const allies = this.units.filter((u) => u.side === caster.side && u.alive);

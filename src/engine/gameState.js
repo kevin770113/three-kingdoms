@@ -714,6 +714,24 @@ export function buildEnemyDefenderSquads(state, targetCityId) {
         { generalId: 'npc_deputy_1', unitType: 'infantry', troops: Math.max(100, totalTroops - Math.round(totalTroops * 0.55)) },
       ];
     }
+    if (totalTroops >= 400) {
+      const p1 = Math.round(totalTroops * 0.38);
+      const p2 = Math.round(totalTroops * 0.32);
+      const p3 = Math.max(100, totalTroops - p1 - p2);
+      return [
+        { generalId: 'npc_deputy_1', unitType: 'infantry', troops: p1 },
+        { generalId: 'npc_deputy_2', unitType: 'cavalry', troops: p2 },
+        { generalId: 'npc_deputy_3', unitType: 'archer', troops: p3 },
+      ];
+    }
+    if (totalTroops >= 250) {
+      const p1 = Math.round(totalTroops * 0.55);
+      const p2 = Math.max(100, totalTroops - p1);
+      return [
+        { generalId: 'npc_deputy_1', unitType: 'infantry', troops: p1 },
+        { generalId: 'npc_deputy_2', unitType: 'archer', troops: p2 },
+      ];
+    }
     return [{ generalId: 'npc_deputy_1', unitType: 'infantry', troops: totalTroops }];
   }
 

@@ -52,21 +52,16 @@ export function icon(name, size = 15) {
  * 大地圖專用：極簡古風城樓圖騰 SVG（依勢力著色，無白框、無文字雜訊）
  */
 export function cityPinSvg(fillColor, isCapital = false, isBoss = false) {
-  const rim = isBoss ? '#fde047' : isCapital ? '#f6d57a' : '#e7d3a8';
-  const size = isBoss ? 34 : isCapital ? 30 : 26;
+  const rim = isBoss ? '#fde047' : isCapital ? '#f6d57a' : '#d4a853';
+  const size = isBoss ? 28 : isCapital ? 26 : 22;
   return `
-    <svg class="city-pin-svg" width="${size}" height="${size}" viewBox="0 0 36 36" aria-hidden="true">
-      <defs>
-        <filter id="pinShadow" x="-20%" y="-20%" width="140%" height="140%">
-          <feDropShadow dx="0" dy="2" stdDeviation="1.6" flood-color="#000" flood-opacity="0.65"/>
-        </filter>
-      </defs>
-      <g filter="url(#pinShadow)">
-        <circle cx="18" cy="18" r="14" fill="${fillColor}" stroke="${rim}" stroke-width="${isBoss || isCapital ? 2.4 : 1.8}"/>
-        <path d="M9 16.5L18 10.5L27 16.5H24.5V24.5H11.5V16.5H9Z" fill="#1c130d" fill-opacity="0.88" stroke="${rim}" stroke-width="1.3" stroke-linejoin="round"/>
-        <rect x="15.5" y="19" width="5" height="5.5" fill="${rim}"/>
-        ${isBoss ? '<circle cx="18" cy="7.5" r="2.2" fill="#fde047"/>' : ''}
-      </g>
+    <svg class="city-pin-svg" width="${size}" height="${size}" viewBox="0 0 32 32" aria-hidden="true">
+      <polygon points="10,3 22,3 29,10 29,22 22,29 10,29 3,22 3,10"
+        fill="${fillColor}" fill-opacity="0.92" stroke="${rim}" stroke-width="${isBoss || isCapital ? 2.1 : 1.5}" />
+      <polygon points="11.5,6 20.5,6 26,11.5 26,20.5 20.5,26 11.5,26 6,20.5 6,11.5"
+        fill="none" stroke="rgba(255,246,220,0.35)" stroke-width="0.9" />
+      <path d="M10 21V13l6-4 6 4v8h-4v-4h-4v4h-4Z" fill="#fff6dc" fill-opacity="0.92" />
+      ${isBoss ? '<path d="M16 1l2.2 3.5h-4.4L16 1Z" fill="#fde047"/>' : isCapital ? '<circle cx="16" cy="4.2" r="1.6" fill="#fde047"/>' : ''}
     </svg>
   `;
 }
