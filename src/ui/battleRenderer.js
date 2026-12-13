@@ -297,28 +297,7 @@ export function createBattleRenderer(canvas) {
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, W, H);
 
-    // 12. 頂部主動技持續效果狀態橫幅（3.2s）
-    if (engine.activeUltBanner) {
-      const b = engine.activeUltBanner;
-      const bw = Math.min(W * 0.62, 420);
-      const bx = (W - bw) / 2;
-      ctx.save();
-      ctx.fillStyle = 'rgba(20, 12, 7, 0.90)';
-      ctx.strokeStyle = b.color;
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.roundRect(bx, 12, bw, 42, 8);
-      ctx.fill();
-      ctx.stroke();
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#fde047';
-      ctx.font = '800 12px -apple-system, "Noto Sans TC", sans-serif';
-      ctx.fillText(`${b.title} 發動！`, W / 2, 29);
-      ctx.fillStyle = '#f5f5f4';
-      ctx.font = '600 10.5px -apple-system, "Noto Sans TC", sans-serif';
-      ctx.fillText(b.desc, W / 2, 45);
-      ctx.restore();
-    }
+    // 12. 主動技持續效果改由左上角 HUD Buff 膠囊顯示（不遮擋倒數時限）
 
     ctx.restore();
   }

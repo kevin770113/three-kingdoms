@@ -246,6 +246,10 @@ export function getCityTroopCap(city) {
       }
     }
   }
+  if (city.owner === 'neutral') {
+    const cMeta = CITIES.find((x) => x.id === city.id);
+    if (cMeta?.initTroops) cap = Math.max(cap, cMeta.initTroops);
+  }
   return cap;
 }
 
@@ -371,14 +375,8 @@ export function computeCityOutputs(state, city) {
     goldMult *= (1 + (state.activeEffects.goldYieldBonus || 0));
   }
 
-  // 強行閃擊懲罰：未安撫城出征本季 0 錢 0 糧
-  if (city.blitzYieldBlocked) {
-    gold = 0;
-    food = 0;
-  } else {
-    gold = Math.max(0, Math.round(gold * goldMult));
-    food = Math.max(0, Math.round(food * foodMult));
-  }
+  gold = Math.max(0, Math.round(gold * goldMult));
+  food = Math.max(0, Math.round(food * foodMult));
   troops = Math.max(0, Math.round(troops * troopsMult));
 
   return {
@@ -638,7 +636,6 @@ export function calcBattleFoodCost(state, originCityId, squads, isAttack) {
     total *= seasonEff.atkFoodMult;
     const origin = state.cities[originCityId];
     if (origin?.terrainTalent?.marchFoodMult) total *= origin.terrainTalent.marchFoodMult;
-    if (origin?.unpacified) total *= 1.50; // 未安撫強行閃擊：出征耗糧 +50%
   }
   return Math.round(total);
 }
@@ -801,10 +798,6 @@ export function resolveBattleResult(state, battleContext, outcome) {
 
   if (isAttack) {
     originCity.troops = Math.max(0, originCity.troops - playerCommonDeployed);
-    if (battleContext.isBlitzFromUnpacified) {
-      originCity.blitzYieldBlocked = true;
-      lines.push(`強行閃擊懲罰：${originCity.name}本季不產銅錢與糧草`);
-    }
     lines.push(`出征耗糧：-${battleContext.foodCost} 糧草`);
     lines.push(`我軍戰損：陣亡 ${playerCommonLost}，${playerWounded} 名轉入傷兵營（隔季康復）｜永久損失 ${playerPermLost}`);
 
@@ -814,7 +807,7 @@ export function resolveBattleResult(state, battleContext, outcome) {
       const prevOwner = targetCity.owner;
 
       targetCity.owner = fac;
-      targetCity.unpacified = true;
+      targetCity.unpacified = false;
       targetCity.fortHp = Math.round(getCityMaxFortHp(state, targetCity) * 0.50);
 
       // 存活兵力進駐新城，傷兵留於新城休養（或溢回原城）

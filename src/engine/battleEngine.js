@@ -335,6 +335,7 @@ export function createBattleEngine(state, config) {
     ultSpotlightTimer: 0,
     ultSpotlightColor: '#fde047',
     activeUltBanner: null,
+    activeBuffBanners: [],
     forts: {
       attacker: {
         x: ATT_FORT_POS.x, y: ATT_FORT_POS.y,
@@ -427,12 +428,31 @@ export function createBattleEngine(state, config) {
       this.screenShake = Math.max(this.screenShake, 0.42);
       this.ultSpotlightTimer = 0.65;
       this.ultSpotlightColor = g.accent || '#fde047';
+      const ultDesc = evo && g.ultSkill.evoDesc ? g.ultSkill.evoDesc : g.ultSkill.desc;
+      const durMap = {
+        caocao: evo ? 6.5 : 5.0,
+        liubei: evo ? 6.0 : 4.0,
+        sunquan: evo ? 6.5 : 5.0,
+        lubu: evo ? 6.5 : 5.0,
+        zhaoyun: 2.5,
+        huangyueying: 2.5,
+      };
+      const bannerDur = durMap[generalId] || 3.2;
       this.activeUltBanner = {
         title: `${g.name}【${g.ultSkill.name}】${evo ? '・進化' : ''}`,
-        desc: evo && g.ultSkill.evoDesc ? g.ultSkill.evoDesc : g.ultSkill.desc,
+        desc: ultDesc,
         color: g.accent || '#fde047',
-        life: 3.2,
+        life: bannerDur,
       };
+      this.activeBuffBanners = this.activeBuffBanners.filter((b) => b.gid !== generalId);
+      this.activeBuffBanners.push({
+        gid: generalId,
+        title: `${g.name}【${g.ultSkill.name}】`,
+        desc: ultDesc,
+        color: g.accent || '#fde047',
+        life: bannerDur,
+        maxLife: bannerDur,
+      });
 
       // 半屏壓場招牌特效
       this.fx.ultBeams.push({
@@ -552,6 +572,10 @@ export function createBattleEngine(state, config) {
       if (this.activeUltBanner) {
         this.activeUltBanner.life -= rawDt;
         if (this.activeUltBanner.life <= 0) this.activeUltBanner = null;
+      }
+      if (this.activeBuffBanners.length) {
+        for (const b of this.activeBuffBanners) b.life -= dt;
+        this.activeBuffBanners = this.activeBuffBanners.filter((b) => b.life > 0);
       }
 
       // 0.6s 列陣展示期（不扣軍糧）

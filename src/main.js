@@ -634,9 +634,8 @@ function renderWorldMap() {
       <div class="city-pin ${isSel ? 'selected' : ''} ${isAtk ? 'attackable' : ''} ${isCap ? 'is-capital' : ''} ${isBoss ? 'is-boss' : ''}"
            data-city="${c.id}" style="left:${(cMeta.x * 100).toFixed(2)}%; top:${(cMeta.y * 100).toFixed(2)}%;">
         <div class="city-pin-model">
+          <span class="city-pin-aura" style="background:radial-gradient(ellipse at center, ${ownerColor} 0%, rgba(0,0,0,0) 72%);"></span>
           <img class="city-pin-sprite" src="${spriteSrc}" alt="${c.name}" />
-          <span class="city-pin-flag" style="background:${ownerColor};"></span>
-          <span class="city-pin-lv">${c.level}</span>
         </div>
         <div class="city-pin-tag">${c.name}</div>
       </div>
@@ -683,24 +682,37 @@ function renderWorldMap() {
 
           <div style="display:flex; flex-wrap:wrap; gap:4px;">
             ${selCity.terrainTalent ? `<span class="pill pill-gold">${selCity.terrainTalent.name}</span>` : ''}
-            ${selCity.unpacified ? `<span class="pill pill-danger">未安撫（下季解除）</span>` : ''}
-            ${selCity.wounded > 0 ? `<span class="pill pill-danger">傷兵 ${selCity.wounded}（僅防守）</span>` : ''}
+            ${isMine && selCity.wounded > 0 ? `<span class="pill pill-danger">傷兵 ${selCity.wounded}（僅防守）</span>` : ''}
           </div>
           ${selCity.terrainTalent ? `<div style="font-size:11px; color:var(--ink-muted);">${selCity.terrainTalent.desc}</div>` : ''}
 
-          <div class="sidebar-card">
-            <div class="sidebar-kv"><span>可出擊兵力</span><strong>${selCity.troops} / ${cap}</strong></div>
-            <div class="sidebar-kv"><span>城防耐久</span><strong>${selCity.fortHp} / ${maxFort}</strong></div>
-            <div class="sidebar-kv"><span>每季產出</span><strong style="color:#86efac;">+${out.gold}錢 / +${out.food}糧 / +${out.troops}兵</strong></div>
-            ${spec ? `<div style="font-size:11px; color:var(--gold-soft);">Lv.3 專屬：${spec.name}（${spec.desc}）</div>` : ''}
-          </div>
-
-          <div class="sidebar-card">
-            <div class="sidebar-kv"><span>駐守太守／武將</span><span>${stationed.length} 人</span></div>
-            <div style="font-size:11.5px; color:var(--ink-text);">
-              ${stationed.length ? stationed.map((s) => `${getGeneralMeta(s.id).name} Lv.${s.level}`).join('、') : '<span style="color:var(--ink-muted);">暫無駐守武將</span>'}
+          ${isMine ? `
+            <div class="sidebar-card">
+              <div class="sidebar-kv"><span>可出擊兵力</span><strong>${selCity.troops} / ${cap}</strong></div>
+              <div class="sidebar-kv"><span>城防耐久</span><strong>${selCity.fortHp} / ${maxFort}</strong></div>
+              <div class="sidebar-kv"><span>每季產出</span><strong style="color:#86efac;">+${out.gold}錢 / +${out.food}糧 / +${out.troops}兵</strong></div>
+              ${spec ? `<div style="font-size:11px; color:var(--gold-soft);">Lv.3 專屬：${spec.name}（${spec.desc}）</div>` : ''}
             </div>
-          </div>
+
+            <div class="sidebar-card">
+              <div class="sidebar-kv"><span>駐守太守／武將</span><span>${stationed.length} 人</span></div>
+              <div style="font-size:11.5px; color:var(--ink-text);">
+                ${stationed.length ? stationed.map((s) => `${getGeneralMeta(s.id).name} Lv.${s.level}`).join('、') : '<span style="color:var(--ink-muted);">暫無駐守武將</span>'}
+              </div>
+            </div>
+          ` : `
+            <div class="sidebar-card sidebar-fog-card">
+              <span class="fog-badge">戰場迷霧・情報未明</span>
+              <div class="sidebar-kv"><span>可出擊兵力</span><strong class="fog-val">？？？ / ？？？</strong></div>
+              <div class="sidebar-kv"><span>城防耐久</span><strong class="fog-val">？？？ / ？？？</strong></div>
+              <div class="sidebar-kv"><span>每季產出</span><strong class="fog-val">+？錢 / +？糧 / +？兵</strong></div>
+            </div>
+
+            <div class="sidebar-card sidebar-fog-card">
+              <div class="sidebar-kv"><span>駐守太守／武將</span><strong class="fog-val">？？？ 人</strong></div>
+              <div style="font-size:11.5px; color:#94a3b8;">情報未明（攻城或偵查後方可知）</div>
+            </div>
+          `}
         </div>
 
         <div class="sidebar-actions">
@@ -1028,18 +1040,30 @@ function openTransferModal(fromCityId) {
   const otherCities = getFactionCities(g, fac).filter((c) => c.id !== fromCityId);
   const myGens = getFactionGenerals(g, fac);
   let targetId = otherCities[0]?.id || null;
-  let transferAmt = Math.min(200, Math.max(50, fromCity.troops - 100));
+  let transferAmt = 200;
 
   function renderTransfer() {
     const maxMovable = Math.max(0, fromCity.troops - 100);
-    if (transferAmt > maxMovable) transferAmt = maxMovable;
+    const targetCity = targetId ? g.cities[targetId] : null;
+    const targetRoom = targetCity ? Math.max(0, getCityTroopCap(targetCity) - targetCity.troops) : 0;
+    const effectiveMax = Math.min(maxMovable, targetRoom);
+    if (effectiveMax <= 0) {
+      transferAmt = 0;
+    } else {
+      if (transferAmt <= 0) transferAmt = Math.min(200, effectiveMax);
+      if (transferAmt > effectiveMax) transferAmt = effectiveMax;
+    }
+    const canMinus = transferAmt - 50 >= 1 && transferAmt > 50;
+    const canPlus = transferAmt + 50 <= effectiveMax;
+    const canMax = effectiveMax > 0 && transferAmt < effectiveMax;
+
     openModal(`
       <div class="modal-header">
         <div class="modal-title">${icon('repeat', 16)} ${fromCity.name} 調兵與駐將</div>
         <button class="btn-ghost" id="btn-close-modal">關閉</button>
       </div>
       <div class="sidebar-card" style="margin-bottom:10px;">
-        <div class="sidebar-kv"><strong>跨城調兵（0 AP）</strong><span>本城可調兵力：${maxMovable}（須留守 100）</span></div>
+        <div class="sidebar-kv"><strong>跨城調兵（0 AP）</strong><span>本城可調：${maxMovable}｜目標空位：${targetRoom}</span></div>
         ${otherCities.length === 0 ? '<div style="font-size:12px;color:var(--ink-muted);">目前僅有 1 座城池，攻下更多城池後即可跨城調兵。</div>' : `
           <div style="display:flex; flex-wrap:wrap; gap:5px; margin-top:4px;">
             ${otherCities.map((c) => `
@@ -1049,14 +1073,14 @@ function openTransferModal(fromCityId) {
             `).join('')}
           </div>
           <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:8px;">
-            <span style="font-size:12px;">調派數量：</span>
+            <span style="font-size:12px;">調派數量（上限 ${effectiveMax}）：</span>
             <div class="stepper-group">
-              <button class="step-btn" id="btn-tr-minus">-50</button>
+              <button class="step-btn" id="btn-tr-minus" ${!canMinus ? 'disabled' : ''}>-50</button>
               <span class="step-val">${transferAmt}</span>
-              <button class="step-btn" id="btn-tr-plus">+50</button>
-              <button class="step-btn" id="btn-tr-max">最大</button>
+              <button class="step-btn" id="btn-tr-plus" ${!canPlus ? 'disabled' : ''}>+50</button>
+              <button class="step-btn" id="btn-tr-max" ${!canMax ? 'disabled' : ''}>最大</button>
             </div>
-            <button id="btn-do-transfer" class="btn-primary" ${maxMovable < 50 ? 'disabled' : ''}>執行調兵</button>
+            <button id="btn-do-transfer" class="btn-primary" ${effectiveMax <= 0 || transferAmt <= 0 ? 'disabled' : ''}>執行調兵</button>
           </div>
         `}
       </div>
@@ -1079,17 +1103,20 @@ function openTransferModal(fromCityId) {
       b.addEventListener('click', () => { targetId = b.dataset.trCity; SFX.click(); renderTransfer(); });
     });
     document.getElementById('btn-tr-minus')?.addEventListener('click', () => {
+      if (transferAmt <= 50) return;
       transferAmt = Math.max(50, transferAmt - 50);
       SFX.click();
       renderTransfer();
     });
     document.getElementById('btn-tr-plus')?.addEventListener('click', () => {
-      transferAmt = Math.min(maxMovable, transferAmt + 50);
+      if (transferAmt + 50 > effectiveMax) return;
+      transferAmt += 50;
       SFX.click();
       renderTransfer();
     });
     document.getElementById('btn-tr-max')?.addEventListener('click', () => {
-      transferAmt = maxMovable;
+      if (effectiveMax <= 0) return;
+      transferAmt = effectiveMax;
       SFX.click();
       renderTransfer();
     });
@@ -1231,35 +1258,6 @@ function openLogsModal() {
 
 // ================= 6. 出兵、未安撫閃擊確認、3×3 手動布陣 =================
 function initiateAttackFlow(originCityId, targetCityId) {
-  const g = appState.game;
-  const origin = g.cities[originCityId];
-  if (origin.unpacified) {
-    openModal(`
-      <div class="modal-header">
-        <div class="modal-title" style="color:#fca5a5;">${icon('flame', 16)} 未安撫城池・強制閃擊確認</div>
-        <button class="btn-ghost" id="btn-close-modal">取消</button>
-      </div>
-      <p style="font-size:13px; line-height:1.6;">
-        <strong>${origin.name}</strong> 剛被攻下尚未安撫。若於本季立即從此城發動閃擊出征，將觸發以下懲罰：
-      </p>
-      <ul style="margin:8px 0 12px 18px; font-size:12.5px; color:#fde68a; line-height:1.6;">
-        <li>本場出征行軍糧耗 <strong>+50%</strong></li>
-        <li>我軍本場全軍攻擊力 <strong>-15%</strong></li>
-        <li>${origin.name} 本季結算時將 <strong>停止產出銅錢與糧草</strong></li>
-      </ul>
-      <div class="modal-footer">
-        <button id="btn-cancel-blitz" class="btn-ghost">等待下季安撫</button>
-        <button id="btn-confirm-blitz" class="btn-danger">仍要強制閃擊出征</button>
-      </div>
-    `);
-    document.getElementById('btn-close-modal')?.addEventListener('click', closeModal);
-    document.getElementById('btn-cancel-blitz')?.addEventListener('click', closeModal);
-    document.getElementById('btn-confirm-blitz')?.addEventListener('click', () => {
-      closeModal();
-      openDeployModal({ isAttack: true, originCityId, targetCityId });
-    });
-    return;
-  }
   openDeployModal({ isAttack: true, originCityId, targetCityId });
 }
 
@@ -1346,6 +1344,7 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
     const targetCity = g.cities[currentTargetId];
     const foodCost = calcBattleFoodCost(g, originCityId, squads, isAttack);
     const totalUsed = squads.reduce((s, q) => s + q.troops, 0);
+    const remainingPool = Math.max(0, maxTroopsPool - totalUsed);
 
     const slotMap = new Map();
     squads.forEach((sq, idx) => slotMap.set(`${sq.slot.row},${sq.slot.col}`, idx));
@@ -1389,9 +1388,9 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
               ${gm.name}${genObj ? ` Lv.${genObj.level}` : ' (NPC)'} ▾
             </button>
             <div class="stepper-group">
-              <button class="step-btn" data-sq-step="${idx}:-50">-50</button>
+              <button class="step-btn" data-sq-step="${idx}:-50" ${sq.troops <= 100 ? 'disabled' : ''}>-50</button>
               <span class="step-val">${sq.troops}</span>
-              <button class="step-btn" data-sq-step="${idx}:50">+50</button>
+              <button class="step-btn" data-sq-step="${idx}:50" ${remainingPool < 50 || sq.troops + 50 > 500 ? 'disabled' : ''}>+50</button>
             </div>
             ${squads.length > 1 ? `<button class="btn-ghost" data-remove-sq="${idx}" style="margin-left:auto;padding:3px 7px;font-size:11px;color:#fca5a5;border-color:rgba(239,68,68,0.45);">撤下</button>` : ''}
           </div>
@@ -1410,40 +1409,41 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
       </div>
 
       ${isAttack ? `
-        <div style="display:flex; gap:6px; align-items:center; margin-bottom:8px; flex-wrap:wrap;">
+        <div style="display:flex; gap:6px; align-items:center; margin-bottom:6px; flex-wrap:wrap;">
           <span style="font-size:12px;">目標：</span>
           ${targets.map((tid) => `
             <button class="unit-choice-btn ${tid === currentTargetId ? 'active' : ''}" data-atk-target="${tid}">
-              ${g.cities[tid].name}（Lv.${g.cities[tid].level}・守軍 ${g.cities[tid].troops}）
+              ${g.cities[tid].name}（Lv.${g.cities[tid].level}・守軍 ？？？）
             </button>
           `).join('')}
           <span class="pill" style="margin-left:auto;">耗糧 ${foodCost}</span>
         </div>
-      ` : `<div style="margin-bottom:8px; font-size:12.5px; color:#fde68a;">敵軍自 <strong>${g.cities[defenseInfo.originCityId]?.name}</strong> 進犯！可用守軍（含傷兵）：<strong>${maxTroopsPool}</strong></div>`}
+      ` : `<div style="margin-bottom:6px; font-size:12.5px; color:#fde68a;">敵軍自 <strong>${g.cities[defenseInfo.originCityId]?.name}</strong> 進犯！可用守軍（含傷兵）：<strong>${maxTroopsPool}</strong></div>`}
 
-      <div style="display:grid; grid-template-columns:1.3fr 0.9fr; gap:10px;">
+      <div style="display:grid; grid-template-columns:1.32fr 0.88fr; gap:10px; align-items:stretch;">
         <div style="display:flex; flex-direction:column; gap:5px;">
           <div style="display:flex; justify-content:space-between; align-items:center;">
             <span style="font-size:12px; font-weight:800; color:var(--gold-soft);">出戰編組（${squads.length}/${deployLimit} 隊・總計 ${totalUsed}/${maxTroopsPool} 兵）</span>
-            ${squads.length < deployLimit ? '<button id="btn-add-squad" class="btn-ghost" style="padding:2px 8px; font-size:11px; border-color:var(--gold-bright); color:var(--gold-bright);">＋新增編組</button>' : ''}
+            ${squads.length < deployLimit ? `<button id="btn-add-squad" class="btn-ghost" ${remainingPool < 100 ? 'disabled' : ''} style="padding:2px 8px; font-size:11px; border-color:var(--gold-bright); color:var(--gold-bright);">＋新增編組</button>` : ''}
           </div>
           ${squadRowsHtml}
         </div>
-        <div>
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:4px;">
-            <span style="font-size:12px; font-weight:800; color:var(--gold-soft);">3×3 手動布陣</span>
-            <div style="display:flex; gap:4px;">
-              ${Object.values(FORMATIONS).map((fm) => `<button class="btn-ghost" data-fm="${fm.id}" style="padding:2px 6px; font-size:11px; ${selectedFormation === fm.id ? 'border-color:var(--gold-bright);color:var(--gold-bright);' : ''}">${fm.name}</button>`).join('')}
+        <div class="deploy-right-col">
+          <div>
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:4px;">
+              <span style="font-size:12px; font-weight:800; color:var(--gold-soft);">3×3 手動布陣</span>
+              <div style="display:flex; gap:4px;">
+                ${Object.values(FORMATIONS).map((fm) => `<button class="btn-ghost" data-fm="${fm.id}" style="padding:2px 6px; font-size:11px; ${selectedFormation === fm.id ? 'border-color:var(--gold-bright);color:var(--gold-bright);' : ''}">${fm.name}</button>`).join('')}
+              </div>
             </div>
+            <div style="font-size:10.5px; color:var(--ink-muted); margin-top:2px;">先點左側編組，再點格子移動或互換位置</div>
+            <div class="formation-grid-3x3">${gridHtml}</div>
           </div>
-          <div style="font-size:10.5px; color:var(--ink-muted); margin-top:2px;">先點左側編組，再點格子移動或互換位置</div>
-          <div class="formation-grid-3x3">${gridHtml}</div>
+          <div class="deploy-actions-inline">
+            ${isAttack ? '<button id="btn-deploy-cancel" class="btn-ghost">返回地圖</button>' : ''}
+            <button id="btn-launch-battle" class="btn-danger">${icon('swords', 14)} 鳴鼓開戰！</button>
+          </div>
         </div>
-      </div>
-
-      <div class="modal-footer">
-        ${isAttack ? '<button id="btn-deploy-cancel" class="btn-ghost">返回地圖</button>' : ''}
-        <button id="btn-launch-battle" class="btn-danger">${icon('swords', 14)} 鳴鼓開戰！</button>
       </div>
     `, { closeOnBackdrop: isAttack });
 
@@ -1491,7 +1491,13 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
         const [idxStr, deltaStr] = btn.dataset.sqStep.split(':');
         const idx = parseInt(idxStr, 10);
         const delta = parseInt(deltaStr, 10);
-        squads[idx].troops = Math.max(100, Math.min(500, squads[idx].troops + delta));
+        if (delta > 0) {
+          if (remainingPool < delta || squads[idx].troops + delta > 500) return;
+          squads[idx].troops += delta;
+        } else {
+          if (squads[idx].troops <= 100) return;
+          squads[idx].troops = Math.max(100, squads[idx].troops + delta);
+        }
         SFX.click();
         renderDeployBody();
       });
@@ -1510,7 +1516,7 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
     });
 
     document.getElementById('btn-add-squad')?.addEventListener('click', () => {
-      if (squads.length >= deployLimit) return;
+      if (squads.length >= deployLimit || remainingPool < 100) return;
       const usedGens = new Set(squads.map((s) => s.generalId));
       const freeGen = availGens.find((ag) => !usedGens.has(ag.id));
       const freeNpc = NPC_LIEUTENANT_IDS.find((nid) => !usedGens.has(nid)) || NPC_LIEUTENANT_IDS[squads.length % NPC_LIEUTENANT_IDS.length];
@@ -1569,7 +1575,6 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
       if (isAttack) {
         g.ap = Math.max(0, g.ap - 1);
         g.treasuries[fac].food = Math.max(0, g.treasuries[fac].food - val.foodCost);
-        if (origin.unpacified) origin.blitzYieldBlocked = true;
       }
 
       const enemySquads = isAttack
@@ -1586,7 +1591,6 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
         enemyFormation: 'square',
         playerSquads: squads,
         enemySquads,
-        isBlitzPenalty: origin.unpacified,
       } : {
         mode: 'defense',
         originCityId: defenseInfo.originCityId,
@@ -1607,7 +1611,7 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
         targetCityId: isAttack ? currentTargetId : originCityId,
         playerSquads: squads,
         foodCost: val.foodCost,
-        isBlitzFromUnpacified: Boolean(isAttack && origin.unpacified),
+        isBlitzFromUnpacified: false,
       };
 
       closeModal();
@@ -1633,14 +1637,17 @@ function launchBattle(stateRef, config, battleContext) {
       <canvas id="battle-canvas" class="battle-canvas"></canvas>
 
       <div class="battle-top-hud">
-        <div class="battle-fort-card">
-          <div class="fort-bar-wrap">
-            <div class="fort-bar-label">
-              <span>${config.mode === 'attack' ? '我方大營' : '敵軍攻營'}</span>
-              <span id="hud-att-hp">${Math.round(engine.forts.attacker.hp)}</span>
+        <div class="battle-left-col">
+          <div class="battle-fort-card">
+            <div class="fort-bar-wrap">
+              <div class="fort-bar-label">
+                <span>${config.mode === 'attack' ? '我方大營' : '敵軍攻營'}</span>
+                <span id="hud-att-hp">${Math.round(engine.forts.attacker.hp)}</span>
+              </div>
+              <div class="fort-bar-track"><div id="hud-att-bar" class="fort-bar-fill" style="width:100%; background:#3b82f6;"></div></div>
             </div>
-            <div class="fort-bar-track"><div id="hud-att-bar" class="fort-bar-fill" style="width:100%; background:#3b82f6;"></div></div>
           </div>
+          <div id="hud-battle-buffs" class="battle-buff-list"></div>
         </div>
 
         <div class="battle-timer-pill">
@@ -1736,6 +1743,8 @@ function launchBattle(stateRef, config, battleContext) {
   const timeEl = document.getElementById('hud-battle-time');
   const gaugeFill = document.getElementById('hud-gauge-fill');
   const gaugeVal = document.getElementById('hud-gauge-val');
+  const buffsEl = document.getElementById('hud-battle-buffs');
+  let lastBuffHtml = '';
 
   appState.battleLastTs = 0;
 
@@ -1758,6 +1767,20 @@ function launchBattle(stateRef, config, battleContext) {
     const gPct = Math.min(100, Math.round(engine.gauge));
     gaugeFill.style.width = `${gPct}%`;
     gaugeVal.textContent = `${gPct}%`;
+
+    if (buffsEl) {
+      const nextBuffHtml = (engine.activeBuffBanners || []).map((b) => `
+        <div class="battle-buff-pill" style="border-left-color:${b.color};">
+          <strong>${b.title}</strong>
+          <span>${b.desc}</span>
+          <span class="battle-buff-time">${Math.max(0, b.life).toFixed(1)}s</span>
+        </div>
+      `).join('');
+      if (nextBuffHtml !== lastBuffHtml) {
+        lastBuffHtml = nextBuffHtml;
+        buffsEl.innerHTML = nextBuffHtml;
+      }
+    }
 
 
 
