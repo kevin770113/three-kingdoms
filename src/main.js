@@ -183,11 +183,11 @@ function playInkTransition(badge, title, sub, durationMs = 1150) {
 }
 
 function playUltCutin(general, effectDesc) {
-  cutinImg.src = general.portrait || './assets/generals/caocao.webp';
+  cutinImg.src = general.cardImg || './assets/generals/caocao.webp';
   cutinName.textContent = `${general.name}・墨甲主將`;
-  cutinSkill.textContent = general.ultName || '無雙大絕';
-  cutinEffect.textContent = effectDesc || general.ultDesc || '';
-  cutinQuote.textContent = general.ultQuote ? `「${general.ultQuote}」` : '';
+  cutinSkill.textContent = general.ultSkill?.name || '無雙大絕';
+  cutinEffect.textContent = effectDesc || general.ultSkill?.desc || '';
+  cutinQuote.textContent = general.ultSkill?.quote ? `「${general.ultSkill.quote}」` : '';
   cutinLayer.classList.remove('hidden');
   setTimeout(() => {
     cutinLayer.classList.add('hidden');
@@ -274,17 +274,17 @@ function renderTitleScreen() {
 
   const facKey = appState.selectedFaction || 'wei';
   const fac = FACTIONS[facKey];
-  const leader = GENERALS[fac.leaderId];
+  const leader = GENERALS[fac.monarchId];
   const saved = loadSavedGame();
   const hof = getHallOfFame();
   const freeUnlocked = isFreeModeUnlocked();
 
   const factionCardsHtml = ['wei', 'shu', 'wu'].map((k) => {
     const f = FACTIONS[k];
-    const g = GENERALS[f.leaderId];
+    const g = GENERALS[f.monarchId];
     return `
       <div class="faction-card ${k === facKey ? 'selected' : ''}" data-fac="${k}">
-        <img class="faction-card-img" src="${g.portrait}" alt="${g.name}" />
+        <img class="faction-card-img" src="${g.cardImg}" alt="${g.name}" />
         <div class="faction-card-meta">
           <div class="faction-card-name" style="color:${f.color}">${f.name}</div>
           <div class="faction-card-leader">${g.name} 領軍</div>
@@ -314,13 +314,13 @@ function renderTitleScreen() {
         <div>
           <div class="faction-detail-head">
             <div class="faction-detail-title">${fac.name}・主帥 ${leader.name}</div>
-            <span class="pill">起家：${CITIES.find((c) => c.id === fac.startCity)?.name || ''}</span>
+            <span class="pill">起家：${CITIES.find((c) => c.id === fac.capitalId)?.name || ''}</span>
           </div>
           <div class="faction-detail-list" style="margin-top:8px;">
-            <div class="faction-detail-row"><strong>勢力特性：</strong>${fac.trait}</div>
-            <div class="faction-detail-row"><strong>主將內政：</strong>${leader.domesticDesc}</div>
-            <div class="faction-detail-row"><strong>自動戰法：</strong>${leader.skillName} — ${leader.skillDesc}</div>
-            <div class="faction-detail-row"><strong>無雙大絕：</strong>${leader.ultName} — ${leader.ultDesc}</div>
+            <div class="faction-detail-row"><strong>勢力特性：</strong>${fac.desc}</div>
+            <div class="faction-detail-row"><strong>主將內政：</strong>${leader.govDesc || leader.passive?.desc || ''}</div>
+            <div class="faction-detail-row"><strong>自動戰法：</strong>${leader.autoSkill?.name || ''} — ${leader.autoSkill?.desc || ''}</div>
+            <div class="faction-detail-row"><strong>無雙大絕：</strong>${leader.ultSkill?.name || ''} — ${leader.ultSkill?.desc || ''}</div>
           </div>
         </div>
 
@@ -346,7 +346,7 @@ function renderTitleScreen() {
 
   screenRoot.querySelectorAll('.faction-card').forEach((card) => {
     card.addEventListener('click', () => {
-      SFX.playClick();
+      SFX.click();
       appState.selectedFaction = card.dataset.fac;
       renderTitleScreen();
     });
@@ -360,9 +360,9 @@ function renderTitleScreen() {
 
   document.getElementById('btn-start-new')?.addEventListener('click', () => {
     SFX.unlockAndPlay();
-    SFX.playClick();
+    SFX.click();
     appState.game = createNewGame(facKey, { freeMode: false });
-    appState.selectedCityId = FACTIONS[facKey].startCity;
+    appState.selectedCityId = FACTIONS[facKey].capitalId;
     appState.mapZoom = 1.0;
     appState.mapPanX = 0;
     appState.mapPanY = 0;
@@ -373,9 +373,9 @@ function renderTitleScreen() {
 
   document.getElementById('btn-start-free')?.addEventListener('click', () => {
     SFX.unlockAndPlay();
-    SFX.playClick();
+    SFX.click();
     appState.game = createNewGame(facKey, { freeMode: true });
-    appState.selectedCityId = FACTIONS[facKey].startCity;
+    appState.selectedCityId = FACTIONS[facKey].capitalId;
     saveGame();
     showToast('自由模式已開啟：全三國名將已歸入麾下！');
     renderWorldMap();
@@ -383,7 +383,7 @@ function renderTitleScreen() {
 
   document.getElementById('btn-continue')?.addEventListener('click', () => {
     SFX.unlockAndPlay();
-    SFX.playClick();
+    SFX.click();
     if (!saved) return;
     appState.game = saved;
     const myCities = getFactionCities(saved, saved.playerFaction);
@@ -397,7 +397,7 @@ function renderTitleScreen() {
   });
 
   document.getElementById('btn-hof')?.addEventListener('click', () => {
-    SFX.playClick();
+    SFX.click();
     openHallOfFameHistoryModal();
   });
 }
@@ -430,10 +430,12 @@ function openHallOfFameHistoryModal() {
 function startColdOpen() {
   appState.coldOpenActive = true;
   const demoState = createNewGame('wei', { freeMode: true });
-  demoState.generals.lvbu.owner = 'wei';
-  demoState.generals.lvbu.level = 5;
-  demoState.generals.zhangliao.owner = 'wei';
-  demoState.generals.zhangliao.level = 3;
+  demoState.generals.lubu.owner = 'wei';
+  demoState.generals.lubu.level = 5;
+  demoState.generals.zhaoyun.owner = 'wei';
+  demoState.generals.zhaoyun.level = 3;
+  demoState.generals.caocao.owner = 'wei';
+  demoState.generals.caocao.level = 3;
 
   const config = {
     isColdOpen: true,
@@ -445,14 +447,14 @@ function startColdOpen() {
     playerFormation: 'wedge',
     enemyFormation: 'square',
     playerSquads: [
-      { generalId: 'lvbu', unitType: 'tiger_cavalry', troops: 280, slot: { r: 1, c: 2 } },
-      { generalId: 'zhangliao', unitType: 'cavalry', troops: 220, slot: { r: 0, c: 1 } },
-      { generalId: 'xiaohoudun', unitType: 'infantry', troops: 220, slot: { r: 2, c: 1 } },
+      { generalId: 'lubu', unitType: 'tiger_cavalry', troops: 280, slot: { row: 1, col: 2 } },
+      { generalId: 'zhaoyun', unitType: 'cavalry', troops: 220, slot: { row: 0, col: 1 } },
+      { generalId: 'caocao', unitType: 'infantry', troops: 220, slot: { row: 2, col: 1 } },
     ],
     enemySquads: [
-      { generalId: 'npc_deputy_1', unitType: 'infantry', troops: 140, slot: { r: 1, c: 0 } },
-      { generalId: 'npc_deputy_2', unitType: 'archer', troops: 120, slot: { r: 0, c: 1 } },
-      { generalId: 'npc_deputy_3', unitType: 'infantry', troops: 140, slot: { r: 2, c: 0 } },
+      { generalId: 'npc_deputy_1', unitType: 'infantry', troops: 140, slot: { row: 1, col: 0 } },
+      { generalId: 'npc_deputy_2', unitType: 'archer', troops: 120, slot: { row: 0, col: 1 } },
+      { generalId: 'npc_deputy_3', unitType: 'infantry', troops: 140, slot: { row: 2, col: 0 } },
     ],
   };
 
@@ -497,8 +499,8 @@ function renderTopHudHtml(extraLeftHtml = '') {
 }
 
 function bindTopHudEvents() {
-  document.getElementById('hud-roster')?.addEventListener('click', () => { SFX.playClick(); openRosterModal(); });
-  document.getElementById('hud-logs')?.addEventListener('click', () => { SFX.playClick(); openLogsModal(); });
+  document.getElementById('hud-roster')?.addEventListener('click', () => { SFX.click(); openRosterModal(); });
+  document.getElementById('hud-logs')?.addEventListener('click', () => { SFX.click(); openLogsModal(); });
   document.getElementById('hud-fs')?.addEventListener('click', toggleFullscreen);
   document.getElementById('hud-mute')?.addEventListener('click', () => {
     SFX.toggleMute();
@@ -506,7 +508,7 @@ function bindTopHudEvents() {
     else if (appState.screen === 'domestic') renderDomesticScreen();
   });
   document.getElementById('hud-home')?.addEventListener('click', () => {
-    SFX.playClick();
+    SFX.click();
     saveGame();
     renderTitleScreen();
   });
@@ -541,7 +543,7 @@ function renderWorldMap() {
       if (!nb) continue;
       const highlight = (cMeta.id === selCity.id || nb.id === selCity.id);
       roadLines.push(`
-        <line x1="${cMeta.x}%" y1="${cMeta.y}%" x2="${nb.x}%" y2="${nb.y}%"
+        <line x1="${(cMeta.x * 100).toFixed(2)}%" y1="${(cMeta.y * 100).toFixed(2)}%" x2="${(nb.x * 100).toFixed(2)}%" y2="${(nb.y * 100).toFixed(2)}%"
           stroke="${highlight ? 'rgba(253, 224, 71, 0.85)' : 'rgba(66, 44, 24, 0.65)'}"
           stroke-width="${highlight ? '2.4' : '1.6'}" stroke-dasharray="5 4" />
       `);
@@ -556,9 +558,9 @@ function renderWorldMap() {
     const isAtk = attackableSet.has(c.id);
     return `
       <div class="city-pin ${isSel ? 'selected' : ''} ${isAtk ? 'attackable' : ''}"
-           data-city="${c.id}" style="left:${cMeta.x}%; top:${cMeta.y}%;">
+           data-city="${c.id}" style="left:${(cMeta.x * 100).toFixed(2)}%; top:${(cMeta.y * 100).toFixed(2)}%;">
         <div class="city-pin-dot" style="background:${ownerColor};">
-          ${cityPinSvg(ownerColor, c.id === FACTIONS[c.owner]?.startCity, c.isBoss)}
+          ${cityPinSvg(ownerColor, c.id === FACTIONS[c.owner]?.capitalId, c.isBoss)}
         </div>
         <div class="city-pin-tag">${c.name} Lv.${c.level}</div>
       </div>
@@ -579,7 +581,7 @@ function renderWorldMap() {
     <div class="map-layout">
       <div id="map-viewport" class="map-viewport">
         <div class="map-season-badge">
-          <strong>${seasonEff.name}：</strong>${seasonEff.desc}
+          <strong>${seasonEff.name}・${seasonEff.role}：</strong>${seasonEff.shortDesc}
         </div>
         <div id="map-stage" class="map-stage">
           <div class="map-canvas-box">
@@ -620,7 +622,7 @@ function renderWorldMap() {
           <div class="sidebar-card">
             <div class="sidebar-kv"><span>駐守太守／武將</span><span>${stationed.length} 人</span></div>
             <div style="font-size:11.5px; color:var(--ink-text);">
-              ${stationed.length ? stationed.map((s) => `${s.name} Lv.${s.level}`).join('、') : '<span style="color:var(--ink-muted);">暫無駐守武將</span>'}
+              ${stationed.length ? stationed.map((s) => `${getGeneralMeta(s.id).name} Lv.${s.level}`).join('、') : '<span style="color:var(--ink-muted);">暫無駐守武將</span>'}
             </div>
           </div>
         </div>
@@ -641,25 +643,25 @@ function renderWorldMap() {
   screenRoot.querySelectorAll('.city-pin').forEach((pin) => {
     pin.addEventListener('click', (e) => {
       e.stopPropagation();
-      SFX.playClick();
+      SFX.click();
       appState.selectedCityId = pin.dataset.city;
       renderWorldMap();
     });
   });
 
   document.getElementById('btn-enter-domestic')?.addEventListener('click', () => {
-    SFX.playClick();
+    SFX.click();
     appState.selectedTile = null;
     renderDomesticScreen();
   });
 
   document.getElementById('btn-transfer')?.addEventListener('click', () => {
-    SFX.playClick();
+    SFX.click();
     openTransferModal(selCity.id);
   });
 
   document.getElementById('btn-attack')?.addEventListener('click', () => {
-    SFX.playClick();
+    SFX.click();
     if (canAttackSelected) {
       const origins = attackableMap[selCity.id] || [];
       if (origins.length > 0) initiateAttackFlow(origins[0], selCity.id);
@@ -670,7 +672,7 @@ function renderWorldMap() {
   });
 
   document.getElementById('btn-end-season')?.addEventListener('click', () => {
-    SFX.playClick();
+    SFX.click();
     handleEndSeason();
   });
 
@@ -774,7 +776,7 @@ function renderDomesticScreen() {
       return `
         <button class="build-item" data-build="${b.id}" ${!canAfford ? 'disabled' : ''}>
           <div class="build-item-name">${b.name}（${cost}錢）</div>
-          <div class="build-item-meta">${b.desc}</div>
+          <div class="build-item-meta">+${b.outputs[0]} ${b.unitLabel}｜${b.adjText}</div>
         </button>
       `;
     }).join('');
@@ -798,8 +800,8 @@ function renderDomesticScreen() {
     const canAffordUp = canUp && g.treasuries[fac].gold >= uCost && g.ap >= 1;
     tilePanelHtml = `
       <div class="sidebar-card">
-        <div class="sidebar-kv"><strong>${bMeta.name} Lv.${selCell.level}</strong><span class="pill">${bMeta.role || ''}</span></div>
-        <div style="font-size:11.5px; color:var(--ink-muted);">${bMeta.desc}</div>
+        <div class="sidebar-kv"><strong>${bMeta.name} Lv.${selCell.level}</strong><span class="pill">+${bMeta.outputs[selCell.level - 1]} ${bMeta.unitLabel}</span></div>
+        <div style="font-size:11.5px; color:var(--ink-muted);">${bMeta.adjText}</div>
         <div style="display:flex; gap:6px; margin-top:4px;">
           ${canUp
             ? `<button id="btn-tile-upgrade" class="btn-primary" style="flex:1;" ${!canAffordUp ? 'disabled' : ''}>升級至 Lv.${selCell.level + 1}（${uCost}錢・1 AP）</button>`
@@ -817,7 +819,7 @@ function renderDomesticScreen() {
         <canvas id="iso-city-canvas" class="iso-canvas"></canvas>
         <div class="domestic-stage-hud">
           <span class="pill pill-gold">${city.name} Lv.${city.level}（${getCityGridDims(city.level).rows}×${getCityGridDims(city.level).cols}）</span>
-          <span class="pill">${seasonEff.name}：${seasonEff.desc}</span>
+          <span class="pill">${seasonEff.name}・${seasonEff.role}：${seasonEff.shortDesc}</span>
         </div>
       </div>
 
@@ -864,21 +866,21 @@ function renderDomesticScreen() {
     const rect = canvas.getBoundingClientRect();
     const hit = iso.screenToGrid(e.clientX - rect.left, e.clientY - rect.top);
     if (hit) {
-      SFX.playClick();
+      SFX.click();
       appState.selectedTile = hit;
       renderDomesticScreen();
     }
   });
 
   document.getElementById('btn-back-map')?.addEventListener('click', () => {
-    SFX.playClick();
+    SFX.click();
     renderWorldMap();
   });
 
   document.getElementById('btn-upgrade-city')?.addEventListener('click', () => {
     const res = upgradeCity(g, city.id);
     if (!res.ok) return showToast(res.error);
-    SFX.playBuild();
+    SFX.build();
     showToast(res.toast || '升城成功！');
     saveGame();
     renderDomesticScreen();
@@ -887,7 +889,7 @@ function renderDomesticScreen() {
   document.getElementById('btn-recruit')?.addEventListener('click', () => {
     const res = emergencyRecruit(g, city.id);
     if (!res.ok) return showToast(res.error);
-    SFX.playClick();
+    SFX.click();
     showToast(res.toast || '緊急徵兵完成！');
     saveGame();
     renderDomesticScreen();
@@ -896,7 +898,7 @@ function renderDomesticScreen() {
   document.getElementById('btn-disband')?.addEventListener('click', () => {
     const res = disbandTroops(g, city.id, 100);
     if (!res.ok) return showToast(res.error);
-    SFX.playClick();
+    SFX.click();
     showToast(res.toast || '已遣散 100 名士兵');
     saveGame();
     renderDomesticScreen();
@@ -908,7 +910,7 @@ function renderDomesticScreen() {
       const bId = btn.dataset.build;
       const res = buildBuilding(g, city.id, selTile.r, selTile.c, bId);
       if (!res.ok) return showToast(res.error);
-      SFX.playBuild();
+      SFX.build();
       showToast(res.toast || `已建造 ${BUILDINGS[bId].name}`);
       saveGame();
       renderDomesticScreen();
@@ -922,7 +924,7 @@ function renderDomesticScreen() {
     if (!selTile) return;
     const res = upgradeBuilding(g, city.id, selTile.r, selTile.c);
     if (!res.ok) return showToast(res.error);
-    SFX.playBuild();
+    SFX.build();
     showToast(res.toast || '建築升級成功！');
     saveGame();
     renderDomesticScreen();
@@ -935,7 +937,7 @@ function renderDomesticScreen() {
     if (!selTile) return;
     const res = demolishBuilding(g, city.id, selTile.r, selTile.c);
     if (!res.ok) return showToast(res.error);
-    SFX.playClick();
+    SFX.click();
     showToast(res.toast || '已拆除建築');
     saveGame();
     renderDomesticScreen();
@@ -987,7 +989,7 @@ function openTransferModal(fromCityId) {
     const amt = parseInt(document.getElementById('inp-transfer-amt')?.value || '0', 10);
     const res = transferTroops(g, fromCityId, toId, amt);
     if (!res.ok) return showToast(res.error);
-    SFX.playClick();
+    SFX.click();
     showToast(res.toast || '調兵完成！');
     saveGame();
     closeModal();
@@ -997,7 +999,7 @@ function openTransferModal(fromCityId) {
     btn.addEventListener('click', () => {
       const res = assignGeneral(g, btn.dataset.assignGen, fromCityId);
       if (!res.ok) return showToast(res.error);
-      SFX.playClick();
+      SFX.click();
       showToast(res.toast || '已指派駐守武將');
       saveGame();
       openTransferModal(fromCityId);
@@ -1017,18 +1019,18 @@ function openRosterModal() {
     const nextXp = gs.level < GENERAL_MAX_LEVEL ? GENERAL_XP_CURVE[gs.level + 1] : null;
     return `
       <div class="roster-card">
-        <img class="roster-avatar" src="${gm.portrait}" alt="${gm.name}" />
+        <img class="roster-avatar" src="${gm.avatarImg || gm.cardImg || './assets/avatars/caocao.webp'}" alt="${gm.name}" />
         <div style="flex:1; min-width:0;">
           <div style="display:flex; justify-content:space-between; align-items:center;">
             <strong style="color:var(--gold-soft);">${gm.name} <small>Lv.${gs.level}</small></strong>
-            <span class="pill" style="font-size:10px;">${gm.govRole === 'econ' ? '內政型' : gm.govRole === 'mil' ? '軍事型' : '統帥型'}</span>
+            <span class="pill" style="font-size:10px;">${gm.govRole === 'econ' ? '商貿型' : gm.govRole === 'agro' ? '農政型' : gm.govRole === 'military' ? '軍事型' : '全才型'}</span>
           </div>
           <div style="font-size:11px; color:var(--ink-muted);">
             功勳 ${gs.xp}${nextXp ? `/${nextXp}` : '（滿級）'}｜+${Math.round(bonus.atkBonus * 100)}% 攻防
             ${gs.defeatedThisSeason ? '｜<span style="color:#fca5a5;">本季戰敗休養中</span>' : ''}
           </div>
           <div style="font-size:11px; margin-top:2px;">
-            ${bonus.skillEvo ? '<span style="color:#86efac;">[戰法進化]</span> ' : ''}${gm.skillName} ／ ${bonus.ultEvo ? '<span style="color:#fde047;">[大絕進化]</span> ' : ''}${gm.ultName}
+            ${bonus.skillEvo ? '<span style="color:#86efac;">[戰法進化]</span> ' : ''}${gm.autoSkill?.name || ''} ／ ${bonus.ultEvo ? '<span style="color:#fde047;">[大絕進化]</span> ' : ''}${gm.ultSkill?.name || ''}
           </div>
           <div style="margin-top:4px; display:flex; align-items:center; gap:6px;">
             <span style="font-size:11px; color:var(--ink-muted);">駐守：</span>
@@ -1053,7 +1055,7 @@ function openRosterModal() {
   modalBox.querySelectorAll('.sel-gen-city').forEach((sel) => {
     sel.addEventListener('change', () => {
       assignGeneral(g, sel.dataset.gid, sel.value);
-      SFX.playClick();
+      SFX.click();
       showToast('已調整太守駐守城池');
       saveGame();
       if (appState.screen === 'map') renderWorldMap();
@@ -1123,7 +1125,7 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
   let selectedFormation = 'wedge';
 
   // 預設編組（不足出戰上限補 D 級 NPC 守城校尉）
-  const presetSlots = FORMATIONS[selectedFormation].slots;
+  const presetSlots = FORMATIONS[selectedFormation].gridSlots;
   const maxTroopsPool = isAttack ? origin.troops : (origin.troops + (origin.wounded || 0));
   const perSquadDefault = Math.max(80, Math.min(260, Math.floor(maxTroopsPool / deployLimit / 10) * 10));
 
@@ -1270,7 +1272,7 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
     modalBox.querySelectorAll('[data-fm]').forEach((btn) => {
       btn.addEventListener('click', () => {
         selectedFormation = btn.dataset.fm;
-        const slots = FORMATIONS[selectedFormation].slots;
+        const slots = FORMATIONS[selectedFormation].gridSlots;
         squads.forEach((sq, i) => { sq.slot = { ...slots[i % slots.length] }; });
         renderDeployBody();
       });
@@ -1279,15 +1281,15 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
     modalBox.querySelectorAll('[data-slot]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const [r, c] = btn.dataset.slot.split(',').map(Number);
-        const existingIdx = squads.findIndex((sq) => sq.slot.r === r && sq.slot.c === c);
+        const existingIdx = squads.findIndex((sq) => sq.slot.row === r && sq.slot.col === c);
         if (existingIdx !== -1 && existingIdx !== activeSquadIdx) {
           const tmp = { ...squads[activeSquadIdx].slot };
-          squads[activeSquadIdx].slot = { r, c };
+          squads[activeSquadIdx].slot = { row: r, col: c };
           squads[existingIdx].slot = tmp;
         } else {
-          squads[activeSquadIdx].slot = { r, c };
+          squads[activeSquadIdx].slot = { row: r, col: c };
         }
-        SFX.playClick();
+        SFX.click();
         renderDeployBody();
       });
     });
@@ -1423,7 +1425,7 @@ function launchBattle(stateRef, config, battleContext) {
   btnSpeed?.addEventListener('click', () => {
     engine.speed = engine.speed === 1 ? 2 : 1;
     btnSpeed.textContent = `${engine.speed}x`;
-    SFX.playClick();
+    SFX.click();
   });
 
   document.getElementById('btn-battle-mute')?.addEventListener('click', () => {
@@ -1441,7 +1443,7 @@ function launchBattle(stateRef, config, battleContext) {
   const txtCharge = document.getElementById('txt-charge-label');
   btnCharge?.addEventListener('click', () => {
     if (engine.triggerAllCharge()) {
-      SFX.playCharge();
+      SFX.charge();
       showToast('全軍衝鋒！移速與攻擊力大幅提升！');
     }
   });
@@ -1453,7 +1455,7 @@ function launchBattle(stateRef, config, battleContext) {
     const gm = getGeneralMeta(u.generalId);
     return `
       <button class="ult-card" data-ult-uid="${u.uid}">
-        <img src="${gm.portrait}" alt="${u.name}" />
+        <img src="${gm.avatarImg || gm.cardImg || './assets/avatars/caocao.webp'}" alt="${u.name}" />
         <div class="ult-card-name">${u.name}</div>
       </button>
     `;
@@ -1464,7 +1466,7 @@ function launchBattle(stateRef, config, battleContext) {
       const uid = btn.dataset.ultUid;
       const res = engine.castUltimate(uid);
       if (res && res.general) {
-        SFX.playUlt();
+        SFX.ult();
         playUltCutin(res.general, res.desc);
       }
     });
@@ -1525,6 +1527,7 @@ function launchBattle(stateRef, config, battleContext) {
     appState.battleRaf = requestAnimationFrame(frame);
   }
 
+  updateLandscapeGate();
   appState.battleRaf = requestAnimationFrame(frame);
 }
 
@@ -1539,8 +1542,8 @@ function onBattleFinished(outcome) {
   const report = resolveBattleResult(g, ctx, outcome);
   saveGame();
 
-  if (outcome.playerWon) SFX.playVictory();
-  else SFX.playDefeat();
+  if (outcome.playerWon) SFX.win();
+  else SFX.lose();
 
   const lines = (report.lines || []).map((m) => `<li style="margin-bottom:4px;">${m}</li>`).join('');
 
@@ -1622,7 +1625,7 @@ function handleSeasonStepResult(step) {
   playInkTransition(
     FACTIONS[g.playerFaction].name,
     getSeasonLabel(g.season),
-    `${eff.name}：${eff.desc}`,
+    `${eff.name}・${eff.role}：${eff.shortDesc}`,
     1150,
   );
   renderWorldMap();
@@ -1639,7 +1642,7 @@ function openDynamicEventModal(ev) {
       ${ev.choices.map((ch, idx) => `
         <button class="build-item" data-ev-choice="${idx}" style="width:100%; padding:10px 12px;">
           <div class="build-item-name">${idx + 1}. ${ch.label}</div>
-          <div class="build-item-meta">${ch.desc}</div>
+          
         </button>
       `).join('')}
     </div>
@@ -1650,7 +1653,7 @@ function openDynamicEventModal(ev) {
       const idx = parseInt(btn.dataset.evChoice, 10);
       const res = applyDynamicEventChoice(g, ev.id, idx);
       if (!res.ok) return showToast(res.error);
-      SFX.playClick();
+      SFX.click();
       showToast(res.toast);
       saveGame();
       closeModal();
@@ -1665,9 +1668,9 @@ function openGameOverModal() {
   const summary = computeHallOfFameSummary(g);
   if (summary.unified) {
     recordHallOfFame(summary);
-    SFX.playVictory();
+    SFX.win();
   } else {
-    SFX.playDefeat();
+    SFX.lose();
   }
 
   openModal(`
@@ -1697,14 +1700,19 @@ function openGameOverModal() {
 
 // ================= 啟動初始化 =================
 async function boot() {
-  await Platform.init();
-  updateLandscapeGate();
-  const coldDone = (() => {
-    try { return localStorage.getItem(COLD_OPEN_KEY) === '1'; } catch { return true; }
-  })();
-  if (!coldDone && !loadSavedGame()) {
-    startColdOpen();
-  } else {
+  try {
+    await Platform.init();
+    updateLandscapeGate();
+    const coldDone = (() => {
+      try { return localStorage.getItem(COLD_OPEN_KEY) === '1'; } catch { return true; }
+    })();
+    if (!coldDone && !loadSavedGame()) {
+      startColdOpen();
+    } else {
+      renderTitleScreen();
+    }
+  } catch (err) {
+    console.error('[墨甲三國] boot error:', err);
     renderTitleScreen();
   }
 }
