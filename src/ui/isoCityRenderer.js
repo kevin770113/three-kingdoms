@@ -1,6 +1,6 @@
 /**
- * 《墨甲三國》2.5D 斜俯視角（Isometric）城鎮全景 Canvas 渲染器（v1.2 四季獨立全景底圖＋四季飄落粒子）
- * 結合春／夏／秋／冬 4 張對齊水墨全景底圖 + 9 座去背 2.5D 等距古建築素材 + 即時季節環境粒子
+ * 《墨甲三國》v3.1 橫向 2.5D 斜俯視角城鎮全景 Canvas 渲染器
+ * 結合 4:3 橫向春／夏／秋／冬四張對齊水墨全景底圖 + 9 座去背古建築 + 四季飄落粒子 + 建造落地煙塵與漂浮產出字
  */
 import { BUILDINGS, FACTIONS, SPECIAL_BUILDINGS } from '../config/data.js';
 import { getCityGridDims } from '../engine/gameState.js';
@@ -25,14 +25,20 @@ const SEASON_BG_PATHS = [
 ];
 
 export function createIsoCityRenderer(canvas) {
-  let layout = { originX: 0, originY: 0, tw: 74, th: 38, rows: 3, cols: 3 };
+  let layout = { originX: 0, originY: 0, tw: 92, th: 50, rows: 3, cols: 3 };
   let lastCity = null;
   let lastSeason = 1;
+  let lastSelected = null;
   let rafId = null;
   let lastTs = 0;
+  let elapsed = 0;
 
-  // 四季環境飄落粒子池（26 顆，極輕量不耗效能）
-  const particles = Array.from({ length: 26 }, (_, i) => ({
+  // 建造落地煙塵與漂浮文字效果
+  const buildDusts = [];
+  const floatLabels = [];
+
+  // 四季環境飄落粒子池（28 顆）
+  const particles = Array.from({ length: 28 }, (_, i) => ({
     x: (i * 0.137) % 1,
     y: (i * 0.291) % 1,
     size: 2.5 + (i % 4) * 1.1,
@@ -48,7 +54,7 @@ export function createIsoCityRenderer(canvas) {
     if (!imgCache.has(key)) {
       const im = new Image();
       im.onload = () => {
-        if (lastCity) renderFrame(lastCity, lastSeason, 0);
+        if (lastCity) renderFrame(lastCity, lastSeason, lastSelected, 0);
       };
       im.src = src;
       imgCache.set(key, im);
@@ -78,6 +84,32 @@ export function createIsoCityRenderer(canvas) {
     return null;
   }
 
+  function triggerBuildFx(r, c, label = '') {
+    const pt = isoToScreen(r, c);
+    for (let i = 0; i < 12; i++) {
+      const ang = (Math.PI * 2 * i) / 12 + (Math.random() - 0.5) * 0.3;
+      const spd = 28 + Math.random() * 44;
+      buildDusts.push({
+        x: pt.x + (Math.random() - 0.5) * 14,
+        y: pt.y + (Math.random() - 0.5) * 8,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd * 0.55 - 12,
+        r: 4 + Math.random() * 5,
+        t: 0,
+        dur: 0.55,
+      });
+    }
+    if (label) {
+      floatLabels.push({
+        x: pt.x,
+        y: pt.y - layout.th * 0.65,
+        text: label,
+        t: 0,
+        dur: 1.15,
+      });
+    }
+  }
+
   function drawDiamond(ctx, cx, cy, tw, th, fill, stroke, lineW = 1.4) {
     ctx.beginPath();
     ctx.moveTo(cx, cy - th / 2);
@@ -91,12 +123,12 @@ export function createIsoCityRenderer(canvas) {
 
   function drawLevelBadge(ctx, cx, cy, text, accentColor = '#d4a853') {
     ctx.save();
-    ctx.font = 'bold 10px -apple-system, "Noto Sans TC", sans-serif';
-    const w = Math.max(30, ctx.measureText(text).width + 10);
-    const h = 16;
+    ctx.font = 'bold 11px -apple-system, "Noto Sans TC", sans-serif';
+    const w = Math.max(36, ctx.measureText(text).width + 12);
+    const h = 18;
     const x = cx - w / 2;
     const y = cy - h / 2;
-    ctx.fillStyle = 'rgba(22, 14, 9, 0.88)';
+    ctx.fillStyle = 'rgba(20, 13, 8, 0.90)';
     ctx.strokeStyle = accentColor;
     ctx.lineWidth = 1.1;
     ctx.beginPath();
@@ -118,12 +150,10 @@ export function createIsoCityRenderer(canvas) {
         p.phase += dt * 2.1;
         p.rot += dt * 1.4;
         if (seasonIdx === 1) {
-          // 夏：柔和上浮螢火／暖金光點
           p.y -= p.vy * 0.45 * dt;
           p.x += Math.sin(p.phase) * 0.012 * dt;
           if (p.y < -0.05) { p.y = 1.05; p.x = Math.random(); }
         } else {
-          // 春花瓣 / 秋楓葉 / 冬細雪：飄落
           const speedMult = seasonIdx === 3 ? 0.85 : 1.0;
           p.y += p.vy * speedMult * dt;
           p.x += (p.vx + Math.sin(p.phase) * 0.02) * dt;
@@ -137,7 +167,6 @@ export function createIsoCityRenderer(canvas) {
       const py = p.y * H;
 
       if (seasonIdx === 0) {
-        // 春：淡粉桃花瓣
         ctx.save();
         ctx.translate(px, py);
         ctx.rotate(p.rot);
@@ -147,14 +176,12 @@ export function createIsoCityRenderer(canvas) {
         ctx.fill();
         ctx.restore();
       } else if (seasonIdx === 1) {
-        // 夏：暖金微光光點
         const alpha = 0.25 + 0.45 * (0.5 + 0.5 * Math.sin(p.phase * 1.8));
         ctx.fillStyle = `rgba(253, 230, 138, ${alpha.toFixed(2)})`;
         ctx.beginPath();
         ctx.arc(px, py, p.size * 0.65, 0, Math.PI * 2);
         ctx.fill();
       } else if (seasonIdx === 2) {
-        // 秋：赤金楓葉
         ctx.save();
         ctx.translate(px, py);
         ctx.rotate(p.rot);
@@ -168,7 +195,6 @@ export function createIsoCityRenderer(canvas) {
         ctx.fill();
         ctx.restore();
       } else {
-        // 冬：潔白細雪
         ctx.fillStyle = 'rgba(244, 250, 255, 0.86)';
         ctx.beginPath();
         ctx.arc(px, py, p.size * 0.58, 0, Math.PI * 2);
@@ -178,15 +204,16 @@ export function createIsoCityRenderer(canvas) {
     ctx.restore();
   }
 
-  function renderFrame(city, season, dt) {
+  function renderFrame(city, season, selectedTile, dt) {
     if (!city) return;
+    elapsed += dt;
     const seasonIdx = ((season || 1) - 1) % 4;
     const seasonInfo = SEASON_BG_PATHS[seasonIdx] || SEASON_BG_PATHS[0];
 
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const rect = canvas.getBoundingClientRect();
-    const W = Math.max(300, Math.round(rect.width));
-    const H = Math.max(260, Math.round(rect.height));
+    const W = Math.max(360, Math.round(rect.width));
+    const H = Math.max(240, Math.round(rect.height));
     if (canvas.width !== W * dpr || canvas.height !== H * dpr) {
       canvas.width = W * dpr;
       canvas.height = H * dpr;
@@ -195,21 +222,24 @@ export function createIsoCityRenderer(canvas) {
     const ctx = canvas.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
+    // 橫屏 4:3 中央石磚庭院對齊計算
     const dims = getCityGridDims(city.level);
-    const span = Math.max(dims.rows, dims.cols);
-    const tw = Math.min(98, Math.floor((W * 0.88) / span));
-    const th = Math.round(tw * 0.58);
+    const span = dims.rows + dims.cols; // 6 for 3x3, 7 for 4x3, 8 for 4x4
+    const maxTwByW = (W * 0.78) / (span / 2);
+    const maxTwByH = (H * 0.66) / ((span / 2) * 0.54);
+    const tw = Math.max(56, Math.min(118, Math.floor(Math.min(maxTwByW, maxTwByH))));
+    const th = Math.round(tw * 0.54);
 
     layout = {
-      originX: W / 2 + (dims.rows - dims.cols) * (tw / 4),
-      originY: H * 0.55 - ((dims.rows + dims.cols - 2) * th) / 4,
+      originX: W * 0.5 + (dims.rows - dims.cols) * (tw / 4),
+      originY: H * 0.57 - ((dims.rows + dims.cols - 2) * th) / 4,
       tw,
       th,
       rows: dims.rows,
       cols: dims.cols,
     };
 
-    // 1. 繪製當前季節獨立城郊 2.5D 水墨全景底圖（cover 模式）
+    // 1. 繪製當前季節 4:3 橫向水墨全景底圖（cover 模式）
     const bgImg = loadAsset(seasonInfo.key, seasonInfo.src);
     if (bgImg) {
       const ir = bgImg.naturalWidth / bgImg.naturalHeight;
@@ -223,12 +253,11 @@ export function createIsoCityRenderer(canvas) {
         dx = (W - dw) / 2;
       }
       ctx.drawImage(bgImg, dx, dy, dw, dh);
-      // 季節環境光暈＋柔和暗角
       ctx.fillStyle = seasonInfo.tint;
       ctx.fillRect(0, 0, W, H);
-      const vig = ctx.createRadialGradient(W / 2, H * 0.55, W * 0.2, W / 2, H * 0.55, Math.max(W, H) * 0.7);
-      vig.addColorStop(0, 'rgba(20, 14, 9, 0.03)');
-      vig.addColorStop(1, 'rgba(16, 11, 7, 0.36)');
+      const vig = ctx.createRadialGradient(W / 2, H * 0.55, W * 0.22, W / 2, H * 0.55, Math.max(W, H) * 0.72);
+      vig.addColorStop(0, 'rgba(20, 14, 9, 0.02)');
+      vig.addColorStop(1, 'rgba(14, 9, 6, 0.40)');
       ctx.fillStyle = vig;
       ctx.fillRect(0, 0, W, H);
     } else {
@@ -239,7 +268,7 @@ export function createIsoCityRenderer(canvas) {
       ctx.fillRect(0, 0, W, H);
     }
 
-    // 2. 繪製城內可建區輕量青石邊框
+    // 2. 城內可建區青石邊框
     const pTop = isoToScreen(-0.52, -0.52);
     const pRight = isoToScreen(-0.52, dims.cols - 0.48);
     const pBot = isoToScreen(dims.rows - 0.48, dims.cols - 0.48);
@@ -252,30 +281,35 @@ export function createIsoCityRenderer(canvas) {
     ctx.lineTo(pBot.x, pBot.y);
     ctx.lineTo(pLeft.x, pLeft.y);
     ctx.closePath();
-    ctx.fillStyle = seasonIdx === 3 ? 'rgba(34, 42, 50, 0.34)' : 'rgba(42, 34, 24, 0.36)';
+    ctx.fillStyle = seasonIdx === 3 ? 'rgba(28, 36, 44, 0.34)' : 'rgba(38, 30, 20, 0.34)';
     ctx.fill();
-    ctx.strokeStyle = seasonIdx === 3 ? 'rgba(203, 224, 240, 0.7)' : 'rgba(212, 168, 83, 0.68)';
-    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = seasonIdx === 3 ? 'rgba(203, 224, 240, 0.72)' : 'rgba(212, 168, 83, 0.72)';
+    ctx.lineWidth = 2.2;
     ctx.stroke();
     ctx.restore();
 
-    // 3. 繪製菱形地塊
+    // 3. 繪製菱形地塊與選取高亮
     for (let r = 0; r < dims.rows; r++) {
       for (let c = 0; c < dims.cols; c++) {
         const pt = isoToScreen(r, c);
-        const cell = city.grid[`${r},${c}`];
-        const fill = cell
-          ? 'rgba(54, 43, 31, 0.46)'
-          : 'rgba(244, 231, 203, 0.14)';
-        const stroke = cell
-          ? 'rgba(212, 168, 83, 0.45)'
-          : 'rgba(244, 231, 203, 0.42)';
-        drawDiamond(ctx, pt.x, pt.y, tw - 10, th - 6, fill, stroke, 1.3);
+        const cell = city.grid[r]?.[c];
+        const isSel = selectedTile && selectedTile.r === r && selectedTile.c === c;
+        const fill = isSel
+          ? 'rgba(246, 213, 122, 0.28)'
+          : cell
+            ? 'rgba(54, 43, 31, 0.44)'
+            : 'rgba(244, 231, 203, 0.16)';
+        const stroke = isSel
+          ? '#fde047'
+          : cell
+            ? 'rgba(212, 168, 83, 0.45)'
+            : 'rgba(244, 231, 203, 0.46)';
+        drawDiamond(ctx, pt.x, pt.y, tw - 10, th - 6, fill, stroke, isSel ? 2.4 : 1.3);
 
         if (!cell) {
           ctx.save();
-          ctx.strokeStyle = 'rgba(246, 213, 122, 0.7)';
-          ctx.lineWidth = 1.6;
+          ctx.strokeStyle = isSel ? '#fde047' : 'rgba(246, 213, 122, 0.75)';
+          ctx.lineWidth = isSel ? 2.1 : 1.5;
           ctx.beginPath();
           ctx.moveTo(pt.x - 5, pt.y);
           ctx.lineTo(pt.x + 5, pt.y);
@@ -287,7 +321,7 @@ export function createIsoCityRenderer(canvas) {
       }
     }
 
-    // 4. 由後往前繪製 2.5D 古建築精細素材
+    // 4. 由後往前繪製 2.5D 古建築素材
     const facColor = FACTIONS[city.owner]?.color || '#d4a853';
     const badgesToDraw = [];
 
@@ -295,14 +329,15 @@ export function createIsoCityRenderer(canvas) {
       for (let r = 0; r < dims.rows; r++) {
         const c = sum - r;
         if (c < 0 || c >= dims.cols) continue;
-        const cell = city.grid[`${r},${c}`];
+        const cell = city.grid[r]?.[c];
         if (!cell) continue;
         const pt = isoToScreen(r, c);
 
+        // 貼地接觸陰影
         ctx.save();
-        ctx.fillStyle = 'rgba(15, 10, 6, 0.36)';
+        ctx.fillStyle = 'rgba(12, 8, 5, 0.42)';
         ctx.beginPath();
-        ctx.ellipse(pt.x, pt.y + th * 0.1, tw * 0.34, th * 0.28, 0, 0, Math.PI * 2);
+        ctx.ellipse(pt.x, pt.y + th * 0.08, tw * 0.34, th * 0.28, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
 
@@ -310,12 +345,12 @@ export function createIsoCityRenderer(canvas) {
         const sprKey = isHall ? 'hall' : cell.type;
         const spr = loadAsset(sprKey, BLD_SPRITE_PATHS[sprKey]);
 
-        const scaleMult = isHall ? 0.98 : (0.78 + (cell.level - 1) * 0.04);
+        const scaleMult = isHall ? 0.96 : (0.76 + (cell.level - 1) * 0.04);
         const drawSize = tw * scaleMult;
 
         if (spr) {
           const sx = pt.x - drawSize / 2;
-          const sy = pt.y + th * 0.42 - drawSize;
+          const sy = pt.y + th * 0.40 - drawSize;
           ctx.drawImage(spr, sx, sy, drawSize, drawSize);
         } else {
           drawDiamond(ctx, pt.x, pt.y - 6, tw * 0.6, th * 0.6, isHall ? facColor : '#8c6b2d', '#f6d57a', 1.4);
@@ -350,7 +385,48 @@ export function createIsoCityRenderer(canvas) {
       drawLevelBadge(ctx, W / 2, H - 18, `名城專屬：${spec.name}`, '#fde047');
     }
 
-    // 6. 四季飄落環境粒子（花瓣／微光／楓葉／細雪）
+    // 6. 建造落地煙塵與綠色漂浮字
+    for (let i = buildDusts.length - 1; i >= 0; i--) {
+      const d = buildDusts[i];
+      d.t += dt;
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      if (d.t >= d.dur) {
+        buildDusts.splice(i, 1);
+        continue;
+      }
+      const p = d.t / d.dur;
+      ctx.save();
+      ctx.globalAlpha = (1 - p) * 0.65;
+      ctx.fillStyle = '#e7d6b4';
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, d.r * (0.6 + p * 0.9), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    for (let i = floatLabels.length - 1; i >= 0; i--) {
+      const fl = floatLabels[i];
+      fl.t += dt;
+      fl.y -= 26 * dt;
+      if (fl.t >= fl.dur) {
+        floatLabels.splice(i, 1);
+        continue;
+      }
+      const p = fl.t / fl.dur;
+      ctx.save();
+      ctx.globalAlpha = p < 0.7 ? 1 : Math.max(0, (1 - p) / 0.3);
+      ctx.font = '900 14px -apple-system, "Noto Sans TC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.strokeStyle = 'rgba(15, 10, 6, 0.92)';
+      ctx.lineWidth = 3.2;
+      ctx.strokeText(fl.text, fl.x, fl.y);
+      ctx.fillStyle = '#86efac';
+      ctx.fillText(fl.text, fl.x, fl.y);
+      ctx.restore();
+    }
+
+    // 7. 四季飄落環境粒子
     drawSeasonParticles(ctx, W, H, seasonIdx, dt);
   }
 
@@ -365,7 +441,7 @@ export function createIsoCityRenderer(canvas) {
       if (!lastTs) lastTs = ts;
       const dt = Math.min(0.05, (ts - lastTs) / 1000);
       lastTs = ts;
-      renderFrame(lastCity, lastSeason, dt);
+      renderFrame(lastCity, lastSeason, lastSelected, dt);
       rafId = requestAnimationFrame(tick);
     };
     rafId = requestAnimationFrame(tick);
@@ -378,12 +454,13 @@ export function createIsoCityRenderer(canvas) {
     rafId = null;
   }
 
-  function render(city, season = 1) {
+  function render(city, season = 1, selectedTile = null) {
     lastCity = city;
     lastSeason = season;
-    renderFrame(city, season, 0);
+    lastSelected = selectedTile;
+    renderFrame(city, season, selectedTile, 0);
     startLoop();
   }
 
-  return { render, screenToGrid, stop };
+  return { render, screenToGrid, triggerBuildFx, stop };
 }

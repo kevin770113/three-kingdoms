@@ -1,57 +1,56 @@
 /**
- * 《墨甲三國》GDD v1.5 完整靜態數值設定表
+ * 《墨甲三國》v3.1 完整靜態數值與設定表（無時限精神時光屋＋橫屏 16:9 史詩攻城）
  */
 
-export const MAX_SEASONS = 16;
+export const GAME_VERSION = 'v3.1';
 export const SEASON_NAMES = ['春', '夏', '秋', '冬'];
+
+export const SEASON_EFFECTS = {
+  0: {
+    id: 'spring', name: '春', role: '耕作季', color: '#f472b6',
+    shortDesc: '良田糧 +20%｜建造升級費 -10%',
+    farmMult: 1.20, buildCostMult: 0.90, barracksMult: 1.0, taxMult: 1.0,
+    atkFoodMult: 1.0, defFortArrowMult: 1.0, woundedBoost: false,
+  },
+  1: {
+    id: 'summer', name: '夏', role: '練兵季', color: '#4ade80',
+    shortDesc: '兵營產兵 +20%｜傷兵加速康復',
+    farmMult: 1.0, buildCostMult: 1.0, barracksMult: 1.20, taxMult: 1.0,
+    atkFoodMult: 1.0, defFortArrowMult: 1.0, woundedBoost: true,
+  },
+  2: {
+    id: 'autumn', name: '秋', role: '豐收征伐季', color: '#fb923c',
+    shortDesc: '糧產 +25%、錢稅 +15%｜出征耗糧 -20%',
+    farmMult: 1.25, buildCostMult: 1.0, barracksMult: 1.0, taxMult: 1.15,
+    atkFoodMult: 0.80, defFortArrowMult: 1.0, woundedBoost: false,
+  },
+  3: {
+    id: 'winter', name: '冬', role: '嚴寒休養季', color: '#93c5fd',
+    shortDesc: '出征耗糧 +40%｜守城主堡箭雨 +15%',
+    farmMult: 1.0, buildCostMult: 1.0, barracksMult: 1.0, taxMult: 1.0,
+    atkFoodMult: 1.40, defFortArrowMult: 1.15, woundedBoost: false,
+  },
+};
 
 export const FACTIONS = {
   wei: {
-    id: 'wei',
-    name: '魏國',
-    short: '魏',
-    monarchId: 'caocao',
-    capitalId: 'xuchang',
-    color: '#3b82f6',
-    dark: '#1e3a8a',
-    light: '#93c5fd',
-    backyard: ['ye', 'guandu'],
+    id: 'wei', name: '魏國', short: '魏', monarchId: 'caocao', capitalId: 'xuchang',
+    color: '#3b82f6', dark: '#1e3a8a', light: '#93c5fd', backyard: ['ye', 'guandu'],
     desc: '霸道精兵｜曹操「唯才是舉」發掘招降 +20%，許昌 Lv.3 解鎖虎衛玄甲軍',
   },
   shu: {
-    id: 'shu',
-    name: '蜀國',
-    short: '蜀',
-    monarchId: 'liubei',
-    capitalId: 'chengdu',
-    color: '#22c55e',
-    dark: '#14532d',
-    light: '#86efac',
-    backyard: ['hanzhong', 'zitong'],
-    desc: '仁政種田｜劉備「仁政愛民」農民相鄰 +20%，成都 Lv.3 全國糧產 +30% 兼軍糧 +6s',
+    id: 'shu', name: '蜀國', short: '蜀', monarchId: 'liubei', capitalId: 'chengdu',
+    color: '#22c55e', dark: '#14532d', light: '#86efac', backyard: ['hanzhong', 'zitong'],
+    desc: '仁政種田｜劉備「仁政愛民」良田／民居相鄰 +20%，成都 Lv.3 全國糧產 +30%',
   },
   wu: {
-    id: 'wu',
-    name: '吳國',
-    short: '吳',
-    monarchId: 'sunquan',
-    capitalId: 'jianye',
-    color: '#ef4444',
-    dark: '#7f1d1d',
-    light: '#fca5a5',
-    backyard: ['chibi', 'kuaiji'],
+    id: 'wu', name: '吳國', short: '吳', monarchId: 'sunquan', capitalId: 'jianye',
+    color: '#ef4444', dark: '#7f1d1d', light: '#fca5a5', backyard: ['chibi', 'kuaiji'],
     desc: '江東富商｜孫權「江東商貿」市集銅錢 +25%，建業 Lv.3 解鎖錦帆神弩衛',
   },
   neutral: {
-    id: 'neutral',
-    name: '在野',
-    short: '野',
-    monarchId: null,
-    capitalId: null,
-    color: '#a8a29e',
-    dark: '#44403c',
-    light: '#e7e5e4',
-    backyard: [],
+    id: 'neutral', name: '在野', short: '野', monarchId: null, capitalId: null,
+    color: '#a8a29e', dark: '#44403c', light: '#e7e5e4', backyard: [],
     desc: '中立勢力',
   },
 };
@@ -65,276 +64,272 @@ export const APTITUDE_LABELS = {
   5: { grade: 'S+', bonus: 0.25, text: 'S+ (+25%)' },
 };
 
+export const GENERAL_MAX_LEVEL = 10;
+export const GENERAL_XP_CURVE = [0, 0, 100, 220, 380, 580, 820, 1100, 1450, 1850, 2300];
+
 export const CITY_LEVEL_CONFIG = {
   1: { rows: 3, cols: 3, usableSlots: 8, fortHp: 1000, baseTroopCap: 800, upgradeReqLevels: 0, goldCost: 0, foodCost: 0 },
   2: { rows: 4, cols: 3, usableSlots: 11, fortHp: 1500, baseTroopCap: 1400, upgradeReqLevels: 5, goldCost: 400, foodCost: 200 },
   3: { rows: 4, cols: 4, usableSlots: 15, fortHp: 2400, baseTroopCap: 2200, upgradeReqLevels: 12, goldCost: 900, foodCost: 450 },
 };
 
-// 12 名城 Lv.3 專屬特殊建築（v1.5 定案）
 export const SPECIAL_BUILDINGS = {
   luoyang: { id: 'luoyang_spec', name: '虎豹鐵騎營', tag: '特殊騎兵', desc: '解鎖特殊騎兵「虎豹騎」(2:1 轉換，極速衝鋒爆發)' },
   xuchang: { id: 'xuchang_spec', name: '虎衛玄甲營', tag: '特殊步兵', desc: '解鎖特殊步兵「虎衛玄甲軍」(2:1 轉換，重甲格擋盾)' },
   jianye: { id: 'jianye_spec', name: '錦帆神弩營', tag: '特殊弓兵', desc: '解鎖特殊弓兵「錦帆神弩衛」(2:1 轉換，320射程 0.85s連矢)' },
   chengdu: { id: 'chengdu_spec', name: '天府大司農屯署', tag: '軍糧續航', desc: '全國每季糧產 +30%，出征軍糧戰鬥時限 +6 秒' },
   changan: { id: 'changan_spec', name: '西涼鑄甲鍛造司', tag: '全軍攻守', desc: '我方全軍所有出戰單位 HP +12%、DEF +12%' },
-  ye: { id: 'ye_spec', name: '銅雀演武大校場', tag: '出戰上限', desc: '單場出戰武將人數上限 +1（升至 4 名）' },
+  ye: { id: 'ye_spec', name: '銅雀演武大校場', tag: '出戰上限', desc: '提前解鎖出戰武將人數上限 +1（硬上限 5 名）' },
   guandu: { id: 'guandu_spec', name: '烏巢軍需轉運站', tag: '遠征補兵', desc: '派兵攻打相鄰城池時，額外附帶 +15% 免費先鋒兵力' },
-  xiangyang: { id: 'xiangyang_spec', name: '隆中軍令觀星台', tag: '軍令氣條', desc: '戰鬥中軍令氣條自然速度與激戰充能效率 +25%' },
+  xiangyang: { id: 'xiangyang_spec', name: '隆中軍令觀星台', tag: '軍令氣條', desc: '戰鬥中軍令氣條充能效率 +25%（總加成上限 +50%）' },
   hanzhong: { id: 'hanzhong_spec', name: '劍閣磐石守備營', tag: '守城主堡', desc: '我方所有城池主堡血量 +35%' },
   chibi: { id: 'chibi_spec', name: '連環火計兵法閣', tag: '武將技能', desc: '我方全體武將自動技能冷卻 -15%，技能傷害 +15%' },
   zitong: { id: 'zitong_spec', name: '蜀錦黃金商會', tag: '經濟擴張', desc: '全國每季銅錢稅收 +25%' },
   kuaiji: { id: 'kuaiji_spec', name: '蓬萊招賢酒館', tag: '招降戰功', desc: '戰後發掘／招降武將機率 +20%' },
 };
 
-// 12 座名城精確座標（對齊 assets/world-map.webp 3:4 水墨山川底圖）與連線
+// 12 座名城精確座標（對齊新繪 4:3 橫向水墨古地圖 assets/world-map.webp）＋專屬地形天賦
 export const CITIES = [
   {
     id: 'xuchang', name: '許昌', initialOwner: 'wei', homeFaction: 'wei', tier: 'capital',
-    x: 0.59, y: 0.33, neighbors: ['ye', 'guandu'],
+    x: 0.62, y: 0.44, neighbors: ['ye', 'guandu'],
     initTroops: 600, initFortHp: 1000, discoverGeneral: 'caocao', mvpFirstCaptureBonus: false,
+    terrainTalent: { name: '中原兵樞', desc: '本城兵營產兵 +15%', barracksMult: 1.15 },
   },
   {
     id: 'ye', name: '鄴城', initialOwner: 'neutral', homeFaction: 'wei', tier: 'outer',
-    x: 0.63, y: 0.13, neighbors: ['xuchang', 'guandu', 'changan'],
+    x: 0.62, y: 0.28, neighbors: ['xuchang', 'guandu', 'changan'],
     initTroops: 450, initFortHp: 800, discoverGeneral: null, futureGeneral: '夏侯惇', mvpFirstCaptureBonus: true,
+    terrainTalent: { name: '河北重鎮', desc: '本城兵營與鍛造坊效果 +15%', barracksMult: 1.15, forgeMult: 1.15 },
   },
   {
     id: 'guandu', name: '官渡', initialOwner: 'neutral', homeFaction: 'wei', tier: 'outer',
-    x: 0.80, y: 0.26, neighbors: ['xuchang', 'ye', 'luoyang', 'kuaiji'], seaLinks: ['kuaiji'],
+    x: 0.72, y: 0.37, neighbors: ['xuchang', 'ye', 'luoyang', 'kuaiji'], seaLinks: ['kuaiji'],
     initTroops: 450, initFortHp: 800, discoverGeneral: null, futureGeneral: '張遼', mvpFirstCaptureBonus: true,
+    terrainTalent: { name: '轉運要衝', desc: '自本城出征耗糧 -15%', marchFoodMult: 0.85 },
   },
   {
     id: 'chengdu', name: '成都', initialOwner: 'shu', homeFaction: 'shu', tier: 'capital',
-    x: 0.16, y: 0.70, neighbors: ['hanzhong', 'zitong'],
+    x: 0.35, y: 0.58, neighbors: ['hanzhong', 'zitong'],
     initTroops: 600, initFortHp: 1000, discoverGeneral: 'liubei', mvpFirstCaptureBonus: false,
+    terrainTalent: { name: '天府之國', desc: '本城良田產糧 +30%', farmMult: 1.30 },
   },
   {
     id: 'hanzhong', name: '漢中', initialOwner: 'neutral', homeFaction: 'shu', tier: 'outer',
-    x: 0.20, y: 0.47, neighbors: ['chengdu', 'zitong', 'changan'],
+    x: 0.42, y: 0.47, neighbors: ['chengdu', 'zitong', 'changan'],
     initTroops: 450, initFortHp: 800, discoverGeneral: null, futureGeneral: '關羽', mvpFirstCaptureBonus: true,
+    terrainTalent: { name: '天險關隘', desc: '本城主堡血量 +20%', fortHpMult: 1.20 },
   },
   {
     id: 'zitong', name: '梓潼', initialOwner: 'neutral', homeFaction: 'shu', tier: 'outer',
-    x: 0.34, y: 0.78, neighbors: ['chengdu', 'hanzhong', 'xiangyang'],
+    x: 0.44, y: 0.65, neighbors: ['chengdu', 'hanzhong', 'xiangyang'],
     initTroops: 450, initFortHp: 800, discoverGeneral: null, futureGeneral: '諸葛亮', mvpFirstCaptureBonus: true,
+    terrainTalent: { name: '蜀道商埠', desc: '本城市集銅錢 +20%', marketMult: 1.20 },
   },
   {
     id: 'jianye', name: '建業', initialOwner: 'wu', homeFaction: 'wu', tier: 'capital',
-    x: 0.84, y: 0.54, neighbors: ['chibi', 'kuaiji'],
+    x: 0.77, y: 0.51, neighbors: ['chibi', 'kuaiji'],
     initTroops: 600, initFortHp: 1000, discoverGeneral: 'sunquan', mvpFirstCaptureBonus: false,
+    terrainTalent: { name: '江東商港', desc: '本城市集銅錢 +30%', marketMult: 1.30 },
   },
   {
     id: 'chibi', name: '赤壁', initialOwner: 'neutral', homeFaction: 'wu', tier: 'outer',
-    x: 0.62, y: 0.72, neighbors: ['jianye', 'kuaiji', 'xiangyang', 'luoyang'],
+    x: 0.64, y: 0.60, neighbors: ['jianye', 'kuaiji', 'xiangyang', 'luoyang'],
     initTroops: 450, initFortHp: 800, discoverGeneral: null, futureGeneral: '周瑜', mvpFirstCaptureBonus: true,
+    terrainTalent: { name: '長江水寨', desc: '自本城出征氣條起跳 +15%', startGaugeBonus: 15 },
   },
   {
     id: 'kuaiji', name: '會稽', initialOwner: 'neutral', homeFaction: 'wu', tier: 'outer',
-    x: 0.81, y: 0.81, neighbors: ['jianye', 'chibi', 'guandu'], seaLinks: ['guandu'],
+    x: 0.80, y: 0.62, neighbors: ['jianye', 'chibi', 'guandu'], seaLinks: ['guandu'],
     initTroops: 450, initFortHp: 800, discoverGeneral: null, futureGeneral: '孫尚香', mvpFirstCaptureBonus: true,
+    terrainTalent: { name: '東南富庶', desc: '本城民居銅錢與兵力上限 +15%', houseMult: 1.15 },
   },
   {
     id: 'luoyang', name: '洛陽', initialOwner: 'neutral', homeFaction: 'neutral', tier: 'boss',
-    x: 0.45, y: 0.43, neighbors: ['guandu', 'chibi', 'changan', 'xiangyang'],
+    x: 0.55, y: 0.40, neighbors: ['guandu', 'chibi', 'changan', 'xiangyang'],
     initTroops: 1800, initFortHp: 2200, discoverGeneral: 'lubu', mvpFirstCaptureBonus: false,
+    terrainTalent: { name: '天下帝都', desc: '本城全資源產出 +15%', allYieldMult: 1.15 },
   },
   {
     id: 'changan', name: '長安', initialOwner: 'neutral', homeFaction: 'neutral', tier: 'mid',
-    x: 0.28, y: 0.24, neighbors: ['ye', 'hanzhong', 'luoyang', 'xiangyang'],
+    x: 0.46, y: 0.36, neighbors: ['ye', 'hanzhong', 'luoyang', 'xiangyang'],
     initTroops: 1100, initFortHp: 1500, discoverGeneral: 'zhaoyun', mvpFirstCaptureBonus: false,
+    terrainTalent: { name: '關中兵府', desc: '本城兵營 +20%、鍛造坊 +15%', barracksMult: 1.20, forgeMult: 1.15 },
   },
   {
     id: 'xiangyang', name: '襄陽', initialOwner: 'neutral', homeFaction: 'neutral', tier: 'mid',
-    x: 0.47, y: 0.61, neighbors: ['zitong', 'chibi', 'luoyang', 'changan'],
+    x: 0.55, y: 0.54, neighbors: ['zitong', 'chibi', 'luoyang', 'changan'],
     initTroops: 1100, initFortHp: 1500, discoverGeneral: 'huangyueying', mvpFirstCaptureBonus: false,
+    terrainTalent: { name: '荊襄沃野', desc: '本城良田 +20%、軍糧倉 +15%', farmMult: 1.20, granaryMult: 1.15 },
   },
 ];
 
-// 6 位 Phase 1A MVP 墨甲武將（含精確數值技能與內政被動）
+// 6 位首發墨甲武將（支援 Lv.1->Lv.10 成長、Lv.4/Lv.7 技能進化與太守專精）
 export const GENERALS = {
   caocao: {
     id: 'caocao', name: '曹操', courtesy: '孟德', faction: 'wei',
-    weapon: '倚天青釭雙劍', accent: '#3b82f6',
-    cardImg: './assets/generals/caocao.webp',
-    avatarImg: './assets/avatars/caocao.webp',
+    weapon: '倚天青釭雙劍', accent: '#3b82f6', govRole: 'military', govDesc: '駐守太守：本城兵營產兵 +12%',
+    cardImg: './assets/generals/caocao.webp', avatarImg: './assets/avatars/caocao.webp',
     aptitude: { infantry: 4, cavalry: 4, archer: 3 },
-    autoSkill: { name: '挾令突擊', cd: 7, desc: '自身與最近 1 名友軍攻速 +15%（持續 4s）' },
-    ultSkill: { name: '霸業號令', quote: '寧教我負天下人——全軍聽令，破陣！', desc: '全軍 ATK +20%、移速 +15%（持續 5s）' },
+    autoSkill: { name: '挾令突擊', cd: 7, desc: '自身與最近 1 名友軍攻速 +15%（持續 4s）', evoDesc: 'Lv.4 強化：攻速 +22%、持續 5s' },
+    ultSkill: { name: '霸業號令', quote: '寧教我負天下人——全軍聽令，破陣！', desc: '全軍 ATK +20%、移速 +15%（持續 5s）', evoDesc: 'Lv.7 強化：ATK +28%、移速 +22%（6.5s）' },
     passive: { name: '唯才是舉', desc: '攻城後發掘／招降武將機率 +20%' },
   },
   liubei: {
     id: 'liubei', name: '劉備', courtesy: '玄德', faction: 'shu',
-    weapon: '雙股雌雄長劍', accent: '#22c55e',
-    cardImg: './assets/generals/liubei.webp',
-    avatarImg: './assets/avatars/liubei.webp',
+    weapon: '雙股雌雄長劍', accent: '#22c55e', govRole: 'agro', govDesc: '駐守太守：本城良田產糧 +15%',
+    cardImg: './assets/generals/liubei.webp', avatarImg: './assets/avatars/liubei.webp',
     aptitude: { infantry: 4, cavalry: 3, archer: 4 },
-    autoSkill: { name: '仁德鼓舞', cd: 8, desc: '回復自身與血量最低友軍各 6% 最大 HP' },
-    ultSkill: { name: '桃園結義', quote: '不求同年同月生，但求同心破強敵！', desc: '全軍回復 10% 最大 HP，4s 內免疫擊退與減速' },
-    passive: { name: '仁政愛民', desc: '全國農田／民居相鄰加成 +20%' },
+    autoSkill: { name: '仁德鼓舞', cd: 8, desc: '回復自身與血量最低友軍各 6% 最大 HP', evoDesc: 'Lv.4 強化：回復提升至 9% 最大 HP' },
+    ultSkill: { name: '桃園結義', quote: '不求同年同月生，但求同心破強敵！', desc: '全軍回復 10% 最大 HP，4s 內免疫擊退與減速', evoDesc: 'Lv.7 強化：全軍回復 16% HP、免疫 6s' },
+    passive: { name: '仁政愛民', desc: '全國良田／民居相鄰加成 +20%' },
   },
   sunquan: {
     id: 'sunquan', name: '孫權', courtesy: '仲謀', faction: 'wu',
-    weapon: '赤虎古錠佩劍', accent: '#ef4444',
-    cardImg: './assets/generals/sunquan.webp',
-    avatarImg: './assets/avatars/sunquan.webp',
+    weapon: '赤虎古錠佩劍', accent: '#ef4444', govRole: 'commerce', govDesc: '駐守太守：本城市集銅錢 +15%',
+    cardImg: './assets/generals/sunquan.webp', avatarImg: './assets/avatars/sunquan.webp',
     aptitude: { infantry: 3, cavalry: 3, archer: 4 },
-    autoSkill: { name: '江東齊射', cd: 7, desc: '對 280 內最近敵軍追加 1 箭 120% ATK，我方弓兵 3s 攻速 +12%' },
-    ultSkill: { name: '制衡天下', quote: '江東兒郎何在？萬箭齊發，退敵千里！', desc: '全軍獲 8% 最大 HP 護盾（5s），遠程攻速 +20%（5s）' },
+    autoSkill: { name: '江東齊射', cd: 7, desc: '對 280 內最近敵軍追加 1 箭 120% ATK，弓兵攻速 +12%', evoDesc: 'Lv.4 強化：箭傷 155%、弓兵攻速 +18%' },
+    ultSkill: { name: '制衡天下', quote: '江東兒郎何在？萬箭齊發，退敵千里！', desc: '全軍獲 8% 最大 HP 護盾（5s），遠程攻速 +20%', evoDesc: 'Lv.7 強化：護盾 13%、遠程攻速 +30%（6.5s）' },
     passive: { name: '江東商貿', desc: '全國市集每季銅錢產出 +25%' },
   },
   zhaoyun: {
     id: 'zhaoyun', name: '趙雲', courtesy: '子龍', faction: 'neutral',
-    weapon: '龍膽亮銀長槍', accent: '#60a5fa',
-    cardImg: './assets/generals/zhaoyun.webp',
-    avatarImg: './assets/avatars/zhaoyun.webp',
+    weapon: '龍膽亮銀長槍', accent: '#60a5fa', govRole: 'military', govDesc: '駐守太守：本城兵營產兵 +12%',
+    cardImg: './assets/generals/zhaoyun.webp', avatarImg: './assets/avatars/zhaoyun.webp',
     aptitude: { infantry: 4, cavalry: 5, archer: 2 },
-    autoSkill: { name: '銀龍七進', cd: 6, desc: '面前長 100×寬 80 內敵軍受 125% ATK 並自回 4% 最大 HP' },
-    ultSkill: { name: '單騎救主', quote: '吾乃常山趙子龍，誰敢擋我銀槍！', desc: '朝敵陣突進 120，終點 R=80 造成 145% ATK 並為全軍回 6% HP' },
+    autoSkill: { name: '銀龍七進', cd: 6, desc: '面前敵軍受 125% ATK 並自回 4% 最大 HP', evoDesc: 'Lv.4 強化：傷害 160%、自回 7% HP' },
+    ultSkill: { name: '單騎救主', quote: '吾乃常山趙子龍，誰敢擋我銀槍！', desc: '突進 120，終點造成 145% ATK 並為全軍回 6% HP', evoDesc: 'Lv.7 強化：終點 190% ATK、全軍回 11% HP' },
     passive: { name: '常勝神速', desc: '攻城戰場剩餘軍糧時限 +4 秒' },
   },
   lubu: {
     id: 'lubu', name: '呂布', courtesy: '奉先', faction: 'neutral',
-    weapon: '巨型方天畫戟', accent: '#dc2626',
-    cardImg: './assets/generals/lubu.webp',
-    avatarImg: './assets/avatars/lubu.webp',
+    weapon: '巨型方天畫戟', accent: '#dc2626', govRole: 'military', govDesc: '駐守太守：本城守城主堡箭雨 +12%',
+    cardImg: './assets/generals/lubu.webp', avatarImg: './assets/avatars/lubu.webp',
     aptitude: { infantry: 4, cavalry: 5, archer: 3 },
-    autoSkill: { name: '無雙橫掃', cd: 6, desc: '面前半徑 R=100 內敵軍受 135% ATK（附帶穿甲 15%）' },
-    ultSkill: { name: '天下無雙', quote: '方天畫戟所指，爾等土雞瓦狗皆為齏粉！', desc: '5s 內自身 ATK +25%、普攻吸血 12%' },
+    autoSkill: { name: '無雙橫掃', cd: 6, desc: '面前 R=100 敵軍受 135% ATK（穿甲 15%）', evoDesc: 'Lv.4 強化：傷害 175%、穿甲 25%' },
+    ultSkill: { name: '天下無雙', quote: '人中呂布，馬中赤兔——擋我者死！', desc: '5s 內自身 ATK +25%、普攻吸血 12%', evoDesc: 'Lv.7 強化：6.5s 內 ATK +38%、吸血 18%' },
     passive: { name: '霸王掠奪', desc: '破城直接掠奪雙倍糧草與銅錢' },
   },
   huangyueying: {
-    id: 'huangyueying', name: '黃月英', courtesy: '巧匠', faction: 'neutral',
-    weapon: '齒輪機關重連弩', accent: '#d97706',
-    cardImg: './assets/generals/huangyueying.webp',
-    avatarImg: './assets/avatars/huangyueying.webp',
+    id: 'huangyueying', name: '黃月英', courtesy: '婉貞', faction: 'neutral',
+    weapon: '齒輪機關重連弩', accent: '#d97706', govRole: 'commerce', govDesc: '駐守太守：本城全資源產出 +10%',
+    cardImg: './assets/generals/huangyueying.webp', avatarImg: './assets/avatars/huangyueying.webp',
     aptitude: { infantry: 2, cavalry: 1, archer: 5 },
-    autoSkill: { name: '機關破城弩', cd: 8, desc: '280 內優先鎖定敵主堡（否則打最近敵軍），造成 140% ATK' },
-    ultSkill: { name: '木牛流馬砲陣', quote: '齒輪上膛、軍糧補給——見識機關術的威力吧！', desc: '立即補充 3 秒軍糧，對 280 內前線／主堡連射 3 發 60% ATK 巨箭' },
+    autoSkill: { name: '機關破城弩', cd: 8, desc: '優先鎖定敵主堡造成 140% ATK 巨箭傷害', evoDesc: 'Lv.4 強化：巨箭傷害提升至 185% ATK' },
+    ultSkill: { name: '木牛流馬砲陣', quote: '機關已成！三矢連發，直破敵城！', desc: '立即補 3 秒軍糧，連射 3 發 60% ATK 巨箭', evoDesc: 'Lv.7 強化：補 5 秒軍糧、連射 4 發 80% 巨箭' },
     passive: { name: '巧匠天工', desc: '全國城池升級與建造費用 -20%' },
-  },
-  deputy: {
-    id: 'deputy', name: '守城校尉', courtesy: '守將', faction: 'neutral', isNpc: true,
-    weapon: '制式長戟', accent: '#78716c',
-    cardImg: './assets/generals/deputy.webp', avatarImg: './assets/avatars/deputy.webp',
-    aptitude: { infantry: 0, cavalry: 0, archer: 0 },
-    autoSkill: { name: '堅守陣線', cd: 10, desc: '自身獲得 3% 最大 HP 護盾（2.5s）' },
-    ultSkill: null,
-    passive: { name: '無', desc: '一般守城校尉（無內政加成）' },
-  },
-  npc_vanguard: {
-    id: 'npc_vanguard', name: '先鋒偏將', courtesy: '校尉', faction: 'neutral', isNpc: true,
-    weapon: '制式長戟', accent: '#78716c',
-    cardImg: './assets/generals/deputy.webp', avatarImg: './assets/avatars/deputy.webp',
-    aptitude: { infantry: 0, cavalry: 0, archer: 0 },
-    autoSkill: { name: '穩守陣型', cd: 10, desc: '自身獲得 3% 最大 HP 護盾（2.5s）' },
-    ultSkill: null,
-    passive: { name: '無', desc: '軍中偏將（全兵種 D 適性，供填補出戰席位）' },
-  },
-  npc_left: {
-    id: 'npc_left', name: '左營偏將', courtesy: '校尉', faction: 'neutral', isNpc: true,
-    weapon: '制式長戟', accent: '#78716c',
-    cardImg: './assets/generals/deputy.webp', avatarImg: './assets/avatars/deputy.webp',
-    aptitude: { infantry: 0, cavalry: 0, archer: 0 },
-    autoSkill: { name: '穩守陣型', cd: 10, desc: '自身獲得 3% 最大 HP 護盾（2.5s）' },
-    ultSkill: null,
-    passive: { name: '無', desc: '軍中偏將（全兵種 D 適性，供填補出戰席位）' },
-  },
-  npc_right: {
-    id: 'npc_right', name: '右營偏將', courtesy: '校尉', faction: 'neutral', isNpc: true,
-    weapon: '制式長戟', accent: '#78716c',
-    cardImg: './assets/generals/deputy.webp', avatarImg: './assets/avatars/deputy.webp',
-    aptitude: { infantry: 0, cavalry: 0, archer: 0 },
-    autoSkill: { name: '穩守陣型', cd: 10, desc: '自身獲得 3% 最大 HP 護盾（2.5s）' },
-    ultSkill: null,
-    passive: { name: '無', desc: '軍中偏將（全兵種 D 適性，供填補出戰席位）' },
   },
 };
 
-export const MVP_GENERAL_IDS = ['caocao', 'liubei', 'sunquan', 'zhaoyun', 'lubu', 'huangyueying'];
-export const NPC_LIEUTENANT_IDS = ['npc_vanguard', 'npc_left', 'npc_right'];
+export const NPC_LIEUTENANT_IDS = ['npc_deputy_1', 'npc_deputy_2', 'npc_deputy_3', 'npc_deputy_4'];
 
-// 三基礎兵種 + 三大 Lv.3 解鎖特殊兵種（v1.5 10.1 & 10.4）
+export const NPC_LIEUTENANT_TEMPLATE = {
+  id: 'deputy',
+  name: '守城校尉',
+  courtesy: '偏將',
+  faction: 'neutral',
+  isNpc: true,
+  weapon: '制式環首刀',
+  accent: '#94a3b8',
+  cardImg: './assets/generals/deputy.webp',
+  avatarImg: './assets/avatars/deputy.webp',
+  aptitude: { infantry: 0, cavalry: 0, archer: 0 },
+  autoSkill: null,
+  ultSkill: null,
+  passive: { name: '制式偏將', desc: '全兵種 D 級適性（-20%），無主動大絕；可供名將不足時填補編隊上限' },
+};
+
+export function isNpcGeneralId(id) {
+  return typeof id === 'string' && (id.startsWith('npc_deputy') || id === 'deputy' || id.startsWith('garrison_'));
+}
+
+export function getGeneralMeta(id) {
+  if (GENERALS[id]) return GENERALS[id];
+  const idx = NPC_LIEUTENANT_IDS.indexOf(id);
+  const label = idx === 0 ? '先鋒偏將' : idx === 1 ? '中軍偏將' : idx === 2 ? '後衛偏將' : idx === 3 ? '遊騎偏將' : '守城校尉';
+  return { ...NPC_LIEUTENANT_TEMPLATE, id, name: label };
+}
+
 export const UNIT_TYPES = {
   infantry: {
     id: 'infantry', name: '步兵', baseClass: 'infantry', isSpecial: false, ratio: 1,
-    hpPer100: 140, atkPer100: 16, def: 45, spd: 55, rng: 80, atkInterval: 1.0,
-    counters: 'archer', attackFoodPer100: 10, defenseFoodPer100: 5,
-    color: '#60a5fa', badge: '步', desc: '高防前排・剋弓兵 (+25%)',
+    hp100: 140, atk100: 16, def: 45, spd: 55, rng: 85, aspd: 1.0,
+    counters: 'archer', counterText: '剋弓兵 +25%',
+    atkFoodPer100: 10, defFoodPer100: 5, badge: '步',
+    spriteImg: './assets/units/infantry.webp',
   },
   cavalry: {
     id: 'cavalry', name: '騎兵', baseClass: 'cavalry', isSpecial: false, ratio: 1,
-    hpPer100: 110, atkPer100: 24, def: 25, spd: 95, rng: 80, atkInterval: 1.0,
-    counters: 'infantry', attackFoodPer100: 10, defenseFoodPer100: 5,
-    color: '#f59e0b', badge: '騎', desc: '高速破陣・剋步兵 (+25%)',
+    hp100: 110, atk100: 24, def: 25, spd: 95, rng: 85, aspd: 1.0,
+    counters: 'infantry', counterText: '剋步兵 +25%',
+    atkFoodPer100: 10, defFoodPer100: 5, badge: '騎',
+    spriteImg: './assets/units/cavalry.webp',
   },
   archer: {
     id: 'archer', name: '弓兵', baseClass: 'archer', isSpecial: false, ratio: 1,
-    hpPer100: 85, atkPer100: 22, def: 15, spd: 65, rng: 280, atkInterval: 1.0,
-    counters: 'cavalry', attackFoodPer100: 10, defenseFoodPer100: 5,
-    color: '#34d399', badge: '弓', desc: '280 遠程・剋騎兵 (+25%)',
+    hp100: 85, atk100: 22, def: 15, spd: 65, rng: 290, aspd: 1.0,
+    counters: 'cavalry', counterText: '剋騎兵 +25%',
+    atkFoodPer100: 10, defFoodPer100: 5, badge: '弓',
+    spriteImg: './assets/units/archer.webp',
   },
   tiger_guard: {
-    id: 'tiger_guard', name: '虎衛玄甲軍', baseClass: 'infantry', isSpecial: true, ratio: 2,
-    unlockCity: 'xuchang',
-    hpPer100: 320, atkPer100: 35, def: 65, spd: 55, rng: 80, atkInterval: 1.0,
-    counters: 'archer', attackFoodPer100: 30, defenseFoodPer100: 15,
-    color: '#38bdf8', badge: '精步', desc: '許昌 Lv.3 精銳 (2:1)・重鎧金藍格擋盾',
+    id: 'tiger_guard', name: '虎衛玄甲軍', baseClass: 'infantry', isSpecial: true, ratio: 2, unlockCity: 'xuchang',
+    hp100: 320, atk100: 35, def: 65, spd: 55, rng: 88, aspd: 1.0,
+    counters: 'archer', counterText: '精銳步兵｜剋弓兵 +25%',
+    atkFoodPer100: 30, defFoodPer100: 15, badge: '玄',
+    spriteImg: './assets/units/tiger_guard.webp',
   },
   tiger_cavalry: {
-    id: 'tiger_cavalry', name: '虎豹騎', baseClass: 'cavalry', isSpecial: true, ratio: 2,
-    unlockCity: 'luoyang',
-    hpPer100: 245, atkPer100: 58, def: 30, spd: 115, rng: 80, atkInterval: 1.0,
-    counters: 'infantry', attackFoodPer100: 30, defenseFoodPer100: 15,
-    color: '#fb7185', badge: '精騎', desc: '洛陽 Lv.3 精銳 (2:1)・115 極速赤金衝鋒',
+    id: 'tiger_cavalry', name: '虎豹騎', baseClass: 'cavalry', isSpecial: true, ratio: 2, unlockCity: 'luoyang',
+    hp100: 245, atk100: 58, def: 30, spd: 115, rng: 88, aspd: 1.0,
+    counters: 'infantry', counterText: '精銳騎兵｜剋步兵 +25%',
+    atkFoodPer100: 30, defFoodPer100: 15, badge: '豹',
+    spriteImg: './assets/units/tiger_cavalry.webp',
   },
   brocade_crossbow: {
-    id: 'brocade_crossbow', name: '錦帆神弩衛', baseClass: 'archer', isSpecial: true, ratio: 2,
-    unlockCity: 'jianye',
-    hpPer100: 190, atkPer100: 46, def: 20, spd: 65, rng: 320, atkInterval: 0.85,
-    counters: 'cavalry', attackFoodPer100: 30, defenseFoodPer100: 15,
-    color: '#fbbf24', badge: '精弩', desc: '建業 Lv.3 精銳 (2:1)・320 射程 0.85s 連矢',
+    id: 'brocade_crossbow', name: '錦帆神弩衛', baseClass: 'archer', isSpecial: true, ratio: 2, unlockCity: 'jianye',
+    hp100: 190, atk100: 46, def: 20, spd: 65, rng: 330, aspd: 0.85,
+    counters: 'cavalry', counterText: '精銳弓兵｜剋騎兵 +25%',
+    atkFoodPer100: 30, defFoodPer100: 15, badge: '弩',
+    spriteImg: './assets/units/brocade_crossbow.webp',
   },
 };
 
-// 預設三陣型（3×3 九宮格戰陣：col 0=後軍, 1=中軍, 2=前軍；row 0=上路, 1=中路, 2=下路）
 export const FORMATIONS = {
   wedge: {
-    id: 'wedge', name: '鋒矢陣', desc: '前 1 後 2・單點突穿（適重步/虎衛頂前）',
-    gridSlots: [
-      { col: 2, row: 1 },
-      { col: 0, row: 0 },
-      { col: 0, row: 2 },
-      { col: 1, row: 1 },
+    id: 'wedge', name: '鋒矢陣', desc: '前 1 尖刀破陣、後翼雙側包夾，適合高速強攻',
+    slots: [
+      { dx: 120, dy: 0 }, { dx: 45, dy: -90 }, { dx: 45, dy: 90 },
+      { dx: -25, dy: -135 }, { dx: -25, dy: 135 },
     ],
+    gridSlots: [{ row: 1, col: 2 }, { row: 0, col: 1 }, { row: 2, col: 1 }, { row: 0, col: 0 }, { row: 2, col: 0 }],
   },
   crane: {
-    id: 'crane', name: '鶴翼陣', desc: '前 2 後 1・雙翼包抄（適騎兵兩翼切入）',
-    gridSlots: [
-      { col: 2, row: 0 },
-      { col: 2, row: 2 },
-      { col: 0, row: 1 },
-      { col: 1, row: 1 },
+    id: 'crane', name: '鶴翼陣', desc: '前 2 寬翼壓陣、中後火力支援，正面覆蓋最廣',
+    slots: [
+      { dx: 110, dy: -82 }, { dx: 110, dy: 82 }, { dx: 25, dy: 0 },
+      { dx: -30, dy: -115 }, { dx: -30, dy: 115 },
     ],
+    gridSlots: [{ row: 0, col: 2 }, { row: 2, col: 2 }, { row: 1, col: 1 }, { row: 0, col: 0 }, { row: 2, col: 0 }],
   },
   square: {
-    id: 'square', name: '方圓陣', desc: '緊密護核・守城穩防（弓兵居中齊射）',
-    gridSlots: [
-      { col: 2, row: 1 },
-      { col: 1, row: 0 },
-      { col: 1, row: 2 },
-      { col: 0, row: 1 },
+    id: 'square', name: '方圓陣', desc: '緊密護核防禦，保護後排弓弩持續齊射',
+    slots: [
+      { dx: 95, dy: 0 }, { dx: 35, dy: -72 }, { dx: 35, dy: 72 },
+      { dx: -25, dy: -45 }, { dx: -25, dy: 45 },
     ],
+    gridSlots: [{ row: 1, col: 2 }, { row: 0, col: 1 }, { row: 2, col: 1 }, { row: 0, col: 0 }, { row: 2, col: 0 }],
   },
 };
 
-// 8 種通用種田建築卡（v1.5 單向去重規則）
+// 8 種通用種田建築（v3.1：良田僅相鄰水車 +25%，移除良田互疊）
 export const BUILDINGS = {
   farm: {
     id: 'farm', name: '良田', category: 'agro', img: './assets/buildings/farm.webp', baseCost: 100,
     color: '#84cc16', roof: '#ca8a04',
     outputs: [80, 140, 220], unitLabel: '糧草/季',
-    adjText: '每相鄰 1 座水車或良田，本格糧產 +25%',
+    adjText: '每相鄰 1 座水車，本格糧產 +25%（最多 4 面）',
   },
   waterwheel: {
     id: 'waterwheel', name: '水車', category: 'agro', img: './assets/buildings/waterwheel.webp', baseCost: 150,
@@ -375,25 +370,77 @@ export const BUILDINGS = {
   beacon: {
     id: 'beacon', name: '烽火校場', category: 'mil', img: './assets/buildings/beacon.webp', baseCost: 180,
     color: '#dc2626', roof: '#7f1d1d',
-    outputs: [15, 28, 40], unitLabel: '% 主堡血量',
-    adjText: '守城氣條 +10%；每相鄰 1 座兵營，本城守城 DEF +8%',
+    outputs: [15, 28, 40], unitLabel: '% 主堡HP',
+    adjText: '本城守城氣條 +10%；每相鄰 1 座兵營守城 DEF +8%',
   },
 };
 
 export const BUILDING_LIST = Object.values(BUILDINGS);
 
-// 12 個換季三國事件（偶數季 2,4,6,8,10,12,14 不重複直接生效）
-export const SEASON_EVENTS = [
-  { id: 'E01', good: true, name: '江南風調雨順', desc: '本季全國糧產 +30%' },
-  { id: 'E02', good: true, name: '商旅雲集', desc: '立即獲得 350 銅錢，且本季市集產出 +20%' },
-  { id: 'E03', good: true, name: '流民慕名投奔', desc: '隨機 1 座我方城池免費獲得 +300 通用兵力' },
-  { id: 'E04', good: true, name: '西域馬商獻寶', desc: '本季與下季我方出戰騎兵移速與 ATK +12%' },
-  { id: 'E05', good: true, name: '工匠改良連弩', desc: '本季與下季我方出戰弓兵 ATK +12%' },
-  { id: 'E06', good: true, name: '名士獻策', desc: '獲得免費建築券 1 張（本季建造任一建築免銅錢）' },
-  { id: 'E07', good: true, name: '捷報振奮軍心', desc: '下一場戰鬥開局軍令氣條直接從 35% 起跳' },
-  { id: 'E08', good: false, name: '中原蝗災', desc: '本季全國糧產 -25%' },
-  { id: 'E09', good: false, name: '軍中疫病流言', desc: '兵力最多之我方城池損失 10% 兵力' },
-  { id: 'E10', good: false, name: '山賊劫掠商道', desc: '國庫損失 200 銅錢（不足則歸零）' },
-  { id: 'E11', good: false, name: '連日暴雨泥濘', desc: '本季出征攻城戰場剩餘軍糧時限 -4 秒（守城不受影響）' },
-  { id: 'E12', good: false, name: '敵國細作縱火', desc: '國庫損失 200 糧草（不足扣至 0）＋隨機 1 座前線城池本季禁止升階擴地' },
+// Stage 3：三國動態二選一抉擇事件（每 2–3 季隨機觸發）
+export const DYNAMIC_EVENTS = [
+  {
+    id: 'D01', title: '關中蝗災預警',
+    desc: '斥候來報，鄰近郡縣出現蝗蟲過境跡象，若不及早處置恐重創本季收成。',
+    choices: [
+      { label: '撥款捕蝗賑災（-180 銅錢，本季糧產 +15%）', effect: { gold: -180, foodYieldBonus: 0.15 } },
+      { label: '節省國庫開支（本季全國糧產 -20%）', effect: { foodYieldBonus: -0.20 } },
+    ],
+  },
+  {
+    id: 'D02', title: '流民慕名來投',
+    desc: '戰亂四起，數百戶中原流民攜家帶口湧向我軍治下城池尋求庇護。',
+    choices: [
+      { label: '開倉安置屯田（-150 糧草，隨機城池 +350 通用兵）', effect: { food: -150, randomCityTroops: 350 } },
+      { label: '就地徵收安家稅（+260 銅錢，無新增兵力）', effect: { gold: 260 } },
+    ],
+  },
+  {
+    id: 'D03', title: '西域良駒商隊',
+    desc: '一批來自西域的駿馬商隊途經我境，願以優惠價出售戰馬給軍府。',
+    choices: [
+      { label: '重金採購戰馬（-220 銅錢，連兩季騎兵 ATK/移速 +15%）', effect: { gold: -220, cavBuffSeasons: 2 } },
+      { label: '徵收過境商稅（+180 銅錢）', effect: { gold: 180 } },
+    ],
+  },
+  {
+    id: 'D04', title: '墨家機關名匠來訪',
+    desc: '一位隱世機關巧匠登門拜訪，願為我軍改良連弩與攻城器械。',
+    choices: [
+      { label: '禮聘改良軍械（-200 銅錢，連兩季弓兵 ATK +15% 且下場氣條 +35%）', effect: { gold: -200, arcBuffSeasons: 2, nextBattleGaugeStart: 35 } },
+      { label: '請其協助民用營建（本季免費建造券 +1）', effect: { freeBuildTickets: 1 } },
+    ],
+  },
+  {
+    id: 'D05', title: '江南豪族獻糧',
+    desc: '地方大族願捐獻大批軍糧，但暗示希望朝廷減免本季商稅。',
+    choices: [
+      { label: '欣然收糧備戰（+350 糧草，本季市集銅錢 -15%）', effect: { food: 350, goldYieldBonus: -0.15 } },
+      { label: '婉拒並嚴格徵稅（+240 銅錢）', effect: { gold: 240 } },
+    ],
+  },
+  {
+    id: 'D06', title: '軍營大演武',
+    desc: '諸將請命舉辦全軍大演武，提升士氣並磨練麾下武將實戰經驗。',
+    choices: [
+      { label: '大擺宴席犒軍（-160 糧草，全體武將功勳 +80、下場氣條 +30%）', effect: { food: -160, allGeneralXp: 80, nextBattleGaugeStart: 30 } },
+      { label: '低調操練節流（全體武將功勳 +35）', effect: { allGeneralXp: 35 } },
+    ],
+  },
+  {
+    id: 'D07', title: '商道山賊出沒',
+    desc: '山賊趁亂劫掠商隊，導致各地商旅觀望不前。',
+    choices: [
+      { label: '派兵清剿匪患（兵最多城池 -80 兵，繳獲 +320 銅錢＋全將功勳 +50）', effect: { maxCityTroopsDelta: -80, gold: 320, allGeneralXp: 50 } },
+      { label: '暫時改道避讓（損失 150 銅錢，保存兵力）', effect: { gold: -150 } },
+    ],
+  },
+  {
+    id: 'D08', title: '醫館名醫義診',
+    desc: '名醫華佗弟子途經我境，願為各城傷兵義診療傷。',
+    choices: [
+      { label: '厚禮留醫助陣（-120 銅錢，全國所有傷兵立即 100% 康復）', effect: { gold: -120, healAllWounded: true } },
+      { label: '贈糧結緣（-100 糧草，獲得免費建築券 +1）', effect: { food: -100, freeBuildTickets: 1 } },
+    ],
+  },
 ];
