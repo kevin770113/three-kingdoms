@@ -7,6 +7,7 @@ import {
   FACTIONS,
   CITIES,
   GENERALS,
+  APTITUDE_LABELS,
   UNIT_TYPES,
   FORMATIONS,
   BUILDINGS,
@@ -172,7 +173,10 @@ function closeModal() {
   modalBox.innerHTML = '';
 }
 
+let isTransitioning = false;
+
 function playInkTransition(badge, title, sub, durationMs = 1150) {
+  seasonInkLayer.classList.remove('quick-wipe');
   seasonInkBadge.textContent = badge;
   seasonInkTitle.textContent = title;
   seasonInkSub.textContent = sub;
@@ -180,6 +184,50 @@ function playInkTransition(badge, title, sub, durationMs = 1150) {
   setTimeout(() => {
     seasonInkLayer.classList.add('hidden');
   }, durationMs);
+}
+
+function runInkTransition(badge, title, sub, onSwitch) {
+  if (isTransitioning) return;
+  isTransitioning = true;
+  seasonInkLayer.classList.remove('quick-wipe');
+  void seasonInkLayer.offsetWidth;
+  seasonInkLayer.classList.add('quick-wipe');
+  seasonInkBadge.textContent = badge || '墨甲三國';
+  seasonInkTitle.textContent = title || '';
+  seasonInkSub.textContent = sub || '';
+  seasonInkLayer.classList.remove('hidden');
+
+  setTimeout(() => {
+    try { onSwitch(); } catch (err) { console.error('[墨甲三國] transition error:', err); }
+  }, 165);
+
+  setTimeout(() => {
+    seasonInkLayer.classList.add('hidden');
+    seasonInkLayer.classList.remove('quick-wipe');
+    isTransitioning = false;
+  }, 460);
+}
+
+function getAptClass(lv) {
+  if (lv >= 5) return 'apt-splus';
+  if (lv === 4) return 'apt-s';
+  if (lv === 3) return 'apt-a';
+  if (lv === 2) return 'apt-b';
+  if (lv === 1) return 'apt-c';
+  return 'apt-d';
+}
+
+function renderAptBadgesHtml(gm) {
+  const apt = gm?.aptitude || { infantry: 0, cavalry: 0, archer: 0 };
+  const rows = [
+    ['步', apt.infantry ?? 0],
+    ['騎', apt.cavalry ?? 0],
+    ['弓', apt.archer ?? 0],
+  ];
+  return rows.map(([lbl, lv]) => {
+    const info = APTITUDE_LABELS[lv] || APTITUDE_LABELS[0];
+    return `<span class="apt-pill ${getAptClass(lv)}">${lbl}${info.grade}</span>`;
+  }).join('');
 }
 
 function playUltCutin(general, effectDesc) {
@@ -367,8 +415,7 @@ function renderTitleScreen() {
     appState.mapPanX = 0;
     appState.mapPanY = 0;
     saveGame();
-    playInkTransition(FACTIONS[facKey].name, '初平1年・春', '春耕播種・蓄糧起兵', 950);
-    renderWorldMap();
+    runInkTransition(FACTIONS[facKey].name, '初平1年・春', '春耕播種・蓄糧起兵', () => renderWorldMap());
   });
 
   document.getElementById('btn-start-free')?.addEventListener('click', () => {
@@ -378,7 +425,7 @@ function renderTitleScreen() {
     appState.selectedCityId = FACTIONS[facKey].capitalId;
     saveGame();
     showToast('自由模式已開啟：全三國名將已歸入麾下！');
-    renderWorldMap();
+    runInkTransition(FACTIONS[facKey].name, '自由模式', '全三國名將齊聚帳下', () => renderWorldMap());
   });
 
   document.getElementById('btn-continue')?.addEventListener('click', () => {
@@ -388,7 +435,7 @@ function renderTitleScreen() {
     appState.game = saved;
     const myCities = getFactionCities(saved, saved.playerFaction);
     appState.selectedCityId = myCities[0]?.id || 'xuchang';
-    renderWorldMap();
+    runInkTransition('重返沙盤', getSeasonLabel(saved.season), '繼續未竟霸業', () => renderWorldMap());
   });
 
   document.getElementById('btn-replay-coldopen')?.addEventListener('click', () => {
@@ -464,8 +511,7 @@ function startColdOpen() {
 function finishColdOpen() {
   try { localStorage.setItem(COLD_OPEN_KEY, '1'); } catch {}
   appState.coldOpenActive = false;
-  playInkTransition('虎牢關破', '墨甲三國', '群雄割據・請選擇你的起家勢力', 1050);
-  renderTitleScreen();
+  runInkTransition('虎牢關破', '墨甲三國', '群雄割據・請選擇起家勢力', () => renderTitleScreen());
 }
 
 // ================= 共用頂部 HUD =================
@@ -510,7 +556,7 @@ function bindTopHudEvents() {
   document.getElementById('hud-home')?.addEventListener('click', () => {
     SFX.click();
     saveGame();
-    renderTitleScreen();
+    runInkTransition('墨甲三國', '返回主選單', '進度已自動保存', () => renderTitleScreen());
   });
 }
 
@@ -531,7 +577,7 @@ function renderWorldMap() {
   const attackableMap = getAttackableTargets(g);
   const attackableSet = new Set(Object.keys(attackableMap));
 
-  // 繪製雙層水墨官道 SVG（純 0..100 數值座標，避免 % 與 viewBox 衝突）
+  // 繪製雙層微彎水墨官道 SVG（貝茲曲線貼合地形，僅高亮當前選中城池路線）
   const drawnPairs = new Set();
   const roadLines = [];
   for (const cMeta of CITIES) {
@@ -541,39 +587,55 @@ function renderWorldMap() {
       drawnPairs.add(pairKey);
       const nb = CITIES.find((x) => x.id === nbId);
       if (!nb) continue;
-      const x1 = (cMeta.x * 100).toFixed(2);
-      const y1 = (cMeta.y * 100).toFixed(2);
-      const x2 = (nb.x * 100).toFixed(2);
-      const y2 = (nb.y * 100).toFixed(2);
+      const x1 = cMeta.x * 100;
+      const y1 = cMeta.y * 100;
+      const x2 = nb.x * 100;
+      const y2 = nb.y * 100;
+      const mx = (x1 + x2) / 2;
+      const my = (y1 + y2) / 2;
+      const dx = x2 - x1;
+      const dy = y2 - y1;
       const isSea = (cMeta.seaLinks && cMeta.seaLinks.includes(nb.id)) || (nb.seaLinks && nb.seaLinks.includes(cMeta.id));
+      const curveFactor = isSea ? 0.24 : 0.10;
+      const cx = (mx - dy * curveFactor).toFixed(2);
+      const cy = (my + dx * curveFactor).toFixed(2);
+      const dPath = `M ${x1.toFixed(2)} ${y1.toFixed(2)} Q ${cx} ${cy} ${x2.toFixed(2)} ${y2.toFixed(2)}`;
+
       const highlight = (cMeta.id === selCity.id || nb.id === selCity.id);
       const cA = g.cities[cMeta.id];
       const cB = g.cities[nb.id];
       const isAttackRoad = highlight && (cA.owner !== cB.owner) && (cA.owner === fac || cB.owner === fac);
 
       roadLines.push(`
-        <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"
-          stroke="rgba(246, 232, 198, ${highlight ? '0.65' : '0.42'})"
-          stroke-width="${highlight ? '1.35' : '0.95'}" stroke-linecap="round" />
-        <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"
-          stroke="${isAttackRoad ? '#ef4444' : highlight ? '#fde047' : isSea ? '#3b82f6' : 'rgba(42, 27, 15, 0.85)'}"
-          stroke-width="${highlight ? '0.75' : '0.52'}" stroke-dasharray="${isSea ? '1.2 1.2' : '2.2 1.4'}" stroke-linecap="round" />
+        <path d="${dPath}" fill="none"
+          stroke="rgba(246, 232, 198, ${highlight ? '0.68' : '0.32'})"
+          stroke-width="${highlight ? '1.15' : '0.70'}" stroke-linecap="round" />
+        <path d="${dPath}" fill="none"
+          stroke="${isAttackRoad ? '#ef4444' : highlight ? '#fde047' : isSea ? 'rgba(59,130,246,0.72)' : 'rgba(42, 27, 15, 0.55)'}"
+          stroke-width="${highlight ? '0.68' : '0.38'}" stroke-dasharray="${isSea ? '1.3 1.2' : '2.0 1.4'}" stroke-linecap="round" />
       `);
     }
   }
 
-  // 12 名城古風城徽印記＋兩字銘牌
+  // 12 名城 2.5D 微型水墨城池物件＋勢力戰旗＋極簡銘牌
   const pinsHtml = CITIES.map((cMeta) => {
     const c = g.cities[cMeta.id];
     const ownerColor = FACTIONS[c.owner]?.color || '#64748b';
     const isSel = c.id === selCity.id;
     const isAtk = attackableSet.has(c.id);
+    const isBoss = c.id === 'luoyang';
     const isCap = c.id === FACTIONS[c.owner]?.capitalId;
+    const spriteSrc = isBoss
+      ? './assets/map/city-imperial.webp'
+      : c.level >= 3
+        ? './assets/map/city-lv3.webp'
+        : './assets/map/city-lv1.webp';
     return `
-      <div class="city-pin ${isSel ? 'selected' : ''} ${isAtk ? 'attackable' : ''}"
+      <div class="city-pin ${isSel ? 'selected' : ''} ${isAtk ? 'attackable' : ''} ${isCap ? 'is-capital' : ''} ${isBoss ? 'is-boss' : ''}"
            data-city="${c.id}" style="left:${(cMeta.x * 100).toFixed(2)}%; top:${(cMeta.y * 100).toFixed(2)}%;">
-        <div class="city-pin-crest">
-          ${cityPinSvg(ownerColor, isCap, c.id === 'luoyang')}
+        <div class="city-pin-model">
+          <img class="city-pin-sprite" src="${spriteSrc}" alt="${c.name}" />
+          <span class="city-pin-flag" style="background:${ownerColor};"></span>
           <span class="city-pin-lv">${c.level}</span>
         </div>
         <div class="city-pin-tag">${c.name}</div>
@@ -666,7 +728,7 @@ function renderWorldMap() {
   document.getElementById('btn-enter-domestic')?.addEventListener('click', () => {
     SFX.click();
     appState.selectedTile = null;
-    renderDomesticScreen();
+    runInkTransition(selCity.name, '城內內政', '修築農商・強兵蓄糧', () => renderDomesticScreen());
   });
 
   document.getElementById('btn-transfer')?.addEventListener('click', () => {
@@ -888,7 +950,7 @@ function renderDomesticScreen() {
 
   document.getElementById('btn-back-map')?.addEventListener('click', () => {
     SFX.click();
-    renderWorldMap();
+    runInkTransition('大漢版圖', getSeasonLabel(g.season), '運籌帷幄・決勝千里', () => renderWorldMap());
   });
 
   document.getElementById('btn-upgrade-city')?.addEventListener('click', () => {
@@ -965,60 +1027,94 @@ function openTransferModal(fromCityId) {
   const fromCity = g.cities[fromCityId];
   const otherCities = getFactionCities(g, fac).filter((c) => c.id !== fromCityId);
   const myGens = getFactionGenerals(g, fac);
+  let targetId = otherCities[0]?.id || null;
+  let transferAmt = Math.min(200, Math.max(50, fromCity.troops - 100));
 
-  openModal(`
-    <div class="modal-header">
-      <div class="modal-title">${icon('repeat', 16)} ${fromCity.name} 調兵與駐將</div>
-      <button class="btn-ghost" id="btn-close-modal">關閉</button>
-    </div>
-    <div class="sidebar-card" style="margin-bottom:10px;">
-      <div class="sidebar-kv"><strong>跨城調兵（0 AP）</strong><span>本城兵力：${fromCity.troops}</span></div>
-      ${otherCities.length === 0 ? '<div style="font-size:12px;color:var(--ink-muted);">目前僅有 1 座城池，攻下更多城池後即可跨城調兵。</div>' : `
-        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:4px;">
-          <select id="sel-to-city" style="background:#1c140e;color:#fff;border:1px solid var(--border-gold);padding:6px;border-radius:6px;">
-            ${otherCities.map((c) => `<option value="${c.id}">${c.name}（現有 ${c.troops}/${getCityTroopCap(c)}）</option>`).join('')}
-          </select>
-          <input id="inp-transfer-amt" type="number" min="50" step="50" value="${Math.min(200, Math.max(50, fromCity.troops - 100))}" style="width:90px;background:#1c140e;color:#fff;border:1px solid var(--border-gold);padding:6px;border-radius:6px;" />
-          <button id="btn-do-transfer" class="btn-primary">執行調兵</button>
-        </div>
-      `}
-    </div>
-    <div class="sidebar-card">
-      <div class="sidebar-kv"><strong>指派本城駐守太守／武將（0 AP）</strong></div>
-      <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:4px;">
-        ${myGens.map((gs) => {
-          const gm = getGeneralMeta(gs.id);
-          const here = gs.cityId === fromCityId;
-          return `<button class="btn-ghost" data-assign-gen="${gs.id}" style="${here ? 'border-color:var(--gold-bright);color:var(--gold-bright);' : ''}">
-            ${gm.name} Lv.${gs.level} ${here ? '（駐守中）' : `（於 ${g.cities[gs.cityId]?.name || '在野'}）`}
-          </button>`;
-        }).join('')}
+  function renderTransfer() {
+    const maxMovable = Math.max(0, fromCity.troops - 100);
+    if (transferAmt > maxMovable) transferAmt = maxMovable;
+    openModal(`
+      <div class="modal-header">
+        <div class="modal-title">${icon('repeat', 16)} ${fromCity.name} 調兵與駐將</div>
+        <button class="btn-ghost" id="btn-close-modal">關閉</button>
       </div>
-    </div>
-  `);
+      <div class="sidebar-card" style="margin-bottom:10px;">
+        <div class="sidebar-kv"><strong>跨城調兵（0 AP）</strong><span>本城可調兵力：${maxMovable}（須留守 100）</span></div>
+        ${otherCities.length === 0 ? '<div style="font-size:12px;color:var(--ink-muted);">目前僅有 1 座城池，攻下更多城池後即可跨城調兵。</div>' : `
+          <div style="display:flex; flex-wrap:wrap; gap:5px; margin-top:4px;">
+            ${otherCities.map((c) => `
+              <button class="unit-choice-btn ${c.id === targetId ? 'active' : ''}" data-tr-city="${c.id}">
+                ${c.name}（${c.troops}/${getCityTroopCap(c)}）
+              </button>
+            `).join('')}
+          </div>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:8px;">
+            <span style="font-size:12px;">調派數量：</span>
+            <div class="stepper-group">
+              <button class="step-btn" id="btn-tr-minus">-50</button>
+              <span class="step-val">${transferAmt}</span>
+              <button class="step-btn" id="btn-tr-plus">+50</button>
+              <button class="step-btn" id="btn-tr-max">最大</button>
+            </div>
+            <button id="btn-do-transfer" class="btn-primary" ${maxMovable < 50 ? 'disabled' : ''}>執行調兵</button>
+          </div>
+        `}
+      </div>
+      <div class="sidebar-card">
+        <div class="sidebar-kv"><strong>指派本城駐守太守／武將（0 AP）</strong></div>
+        <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:4px;">
+          ${myGens.map((gs) => {
+            const gm = getGeneralMeta(gs.id);
+            const here = gs.cityId === fromCityId;
+            return `<button class="btn-ghost" data-assign-gen="${gs.id}" style="${here ? 'border-color:var(--gold-bright);color:var(--gold-bright);' : ''}">
+              ${gm.name} Lv.${gs.level} ${here ? '（駐守中）' : `（於 ${g.cities[gs.cityId]?.name || '在野'}）`}
+            </button>`;
+          }).join('')}
+        </div>
+      </div>
+    `);
 
-  document.getElementById('btn-close-modal')?.addEventListener('click', closeModal);
-  document.getElementById('btn-do-transfer')?.addEventListener('click', () => {
-    const toId = document.getElementById('sel-to-city')?.value;
-    const amt = parseInt(document.getElementById('inp-transfer-amt')?.value || '0', 10);
-    const res = transferTroops(g, fromCityId, toId, amt);
-    if (!res.ok) return showToast(res.error);
-    SFX.click();
-    showToast(res.toast || '調兵完成！');
-    saveGame();
-    closeModal();
-    renderWorldMap();
-  });
-  modalBox.querySelectorAll('[data-assign-gen]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const res = assignGeneral(g, btn.dataset.assignGen, fromCityId);
+    document.getElementById('btn-close-modal')?.addEventListener('click', closeModal);
+    modalBox.querySelectorAll('[data-tr-city]').forEach((b) => {
+      b.addEventListener('click', () => { targetId = b.dataset.trCity; SFX.click(); renderTransfer(); });
+    });
+    document.getElementById('btn-tr-minus')?.addEventListener('click', () => {
+      transferAmt = Math.max(50, transferAmt - 50);
+      SFX.click();
+      renderTransfer();
+    });
+    document.getElementById('btn-tr-plus')?.addEventListener('click', () => {
+      transferAmt = Math.min(maxMovable, transferAmt + 50);
+      SFX.click();
+      renderTransfer();
+    });
+    document.getElementById('btn-tr-max')?.addEventListener('click', () => {
+      transferAmt = maxMovable;
+      SFX.click();
+      renderTransfer();
+    });
+    document.getElementById('btn-do-transfer')?.addEventListener('click', () => {
+      if (!targetId) return;
+      const res = transferTroops(g, fromCityId, targetId, transferAmt);
       if (!res.ok) return showToast(res.error);
       SFX.click();
-      showToast(res.toast || '已指派駐守武將');
+      showToast(res.toast || '調兵完成！');
       saveGame();
-      openTransferModal(fromCityId);
+      closeModal();
+      renderWorldMap();
     });
-  });
+    modalBox.querySelectorAll('[data-assign-gen]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const res = assignGeneral(g, btn.dataset.assignGen, fromCityId);
+        if (!res.ok) return showToast(res.error);
+        SFX.click();
+        showToast(res.toast || '已指派駐守武將');
+        saveGame();
+        renderTransfer();
+      });
+    });
+  }
+  renderTransfer();
 }
 
 function openRosterModal() {
@@ -1026,55 +1122,98 @@ function openRosterModal() {
   const fac = g.playerFaction;
   const myGens = getFactionGenerals(g, fac);
   const myCities = getFactionCities(g, fac);
+  let pickingCityForGid = null;
 
-  const cards = myGens.map((gs) => {
-    const gm = getGeneralMeta(gs.id);
-    const bonus = getGeneralLevelBonus(gs);
-    const nextXp = gs.level < GENERAL_MAX_LEVEL ? GENERAL_XP_CURVE[gs.level + 1] : null;
-    return `
-      <div class="roster-card">
-        <img class="roster-avatar" src="${gm.avatarImg || gm.cardImg || './assets/avatars/caocao.webp'}" alt="${gm.name}" />
-        <div style="flex:1; min-width:0;">
-          <div style="display:flex; justify-content:space-between; align-items:center;">
-            <strong style="color:var(--gold-soft);">${gm.name} <small>Lv.${gs.level}</small></strong>
-            <span class="pill" style="font-size:10px;">${gm.govRole === 'econ' ? '商貿型' : gm.govRole === 'agro' ? '農政型' : gm.govRole === 'military' ? '軍事型' : '全才型'}</span>
-          </div>
-          <div style="font-size:11px; color:var(--ink-muted);">
-            功勳 ${gs.xp}${nextXp ? `/${nextXp}` : '（滿級）'}｜+${Math.round(bonus.atkBonus * 100)}% 攻防
-            ${gs.defeatedThisSeason ? '｜<span style="color:#fca5a5;">本季戰敗休養中</span>' : ''}
-          </div>
-          <div style="font-size:11px; margin-top:2px;">
-            ${bonus.skillEvo ? '<span style="color:#86efac;">[戰法進化]</span> ' : ''}${gm.autoSkill?.name || ''} ／ ${bonus.ultEvo ? '<span style="color:#fde047;">[大絕進化]</span> ' : ''}${gm.ultSkill?.name || ''}
-          </div>
-          <div style="margin-top:4px; display:flex; align-items:center; gap:6px;">
-            <span style="font-size:11px; color:var(--ink-muted);">駐守：</span>
-            <select class="sel-gen-city" data-gid="${gs.id}" style="background:#1c140e;color:#fff;border:1px solid var(--border-gold);padding:2px 6px;border-radius:5px;font-size:11px;">
-              ${myCities.map((c) => `<option value="${c.id}" ${gs.cityId === c.id ? 'selected' : ''}>${c.name}</option>`).join('')}
-            </select>
+  function renderRoster() {
+    if (pickingCityForGid) {
+      const gm = getGeneralMeta(pickingCityForGid);
+      const gs = g.generals[pickingCityForGid];
+      openModal(`
+        <div class="modal-header">
+          <div class="modal-title">${icon('castle', 16)} 指派【${gm.name}】駐守城池</div>
+          <button class="btn-ghost" id="btn-roster-back">返回名冊</button>
+        </div>
+        <div style="font-size:12px; color:var(--ink-muted); margin-bottom:8px;">${gm.govDesc || gm.passive?.desc || ''}</div>
+        <div class="pick-grid">
+          ${myCities.map((c) => `
+            <button class="pick-card ${gs?.cityId === c.id ? 'active' : ''}" data-pick-city="${c.id}">
+              <div>
+                <strong style="color:var(--gold-soft);">${c.name} (Lv.${c.level})</strong>
+                <div style="font-size:11px; color:var(--ink-muted);">兵力 ${c.troops}/${getCityTroopCap(c)}</div>
+              </div>
+            </button>
+          `).join('')}
+        </div>
+      `);
+      document.getElementById('btn-roster-back')?.addEventListener('click', () => {
+        pickingCityForGid = null;
+        SFX.click();
+        renderRoster();
+      });
+      modalBox.querySelectorAll('[data-pick-city]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          assignGeneral(g, pickingCityForGid, btn.dataset.pickCity);
+          SFX.click();
+          showToast(`已指派 ${gm.name} 駐守 ${g.cities[btn.dataset.pickCity]?.name}`);
+          pickingCityForGid = null;
+          saveGame();
+          renderRoster();
+          if (appState.screen === 'map') renderWorldMap();
+        });
+      });
+      return;
+    }
+
+    const cards = myGens.map((gs) => {
+      const gm = getGeneralMeta(gs.id);
+      const bonus = getGeneralLevelBonus(gs);
+      const nextXp = gs.level < GENERAL_MAX_LEVEL ? GENERAL_XP_CURVE[gs.level + 1] : null;
+      const cityName = g.cities[gs.cityId]?.name || '待機';
+      return `
+        <div class="roster-card">
+          <img class="roster-avatar" src="${gm.avatarImg || gm.cardImg || './assets/avatars/caocao.webp'}" alt="${gm.name}" />
+          <div style="flex:1; min-width:0;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:4px;">
+              <strong style="color:var(--gold-soft);">${gm.name} <small>Lv.${gs.level}</small></strong>
+              <span class="pill" style="font-size:10px;">${gm.govRole === 'econ' ? '商貿型' : gm.govRole === 'agro' ? '農政型' : gm.govRole === 'military' ? '軍事型' : '全才型'}</span>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:3px; margin:3px 0;">
+              ${renderAptBadgesHtml(gm)}
+            </div>
+            <div style="font-size:11px; color:var(--ink-muted);">
+              功勳 ${gs.xp}${nextXp ? `/${nextXp}` : '（滿級）'}｜+${Math.round(bonus.atkBonus * 100)}% 攻防
+              ${gs.defeatedThisSeason ? '｜<span style="color:#fca5a5;">本季休養</span>' : ''}
+            </div>
+            <div style="font-size:11px; margin-top:2px;">
+              ${bonus.skillEvo ? '<span style="color:#86efac;">[戰法進化]</span> ' : ''}${gm.autoSkill?.name || ''} ／ ${bonus.ultEvo ? '<span style="color:#fde047;">[大絕進化]</span> ' : ''}${gm.ultSkill?.name || ''}
+            </div>
+            <div style="margin-top:5px; display:flex; align-items:center; justify-content:space-between; gap:6px;">
+              <span style="font-size:11px; color:var(--ink-muted);">駐守：<strong style="color:#fff6dc;">${cityName}</strong></span>
+              <button class="btn-ghost" data-change-city="${gs.id}" style="padding:2px 8px; font-size:11px;">調派駐守</button>
+            </div>
           </div>
         </div>
+      `;
+    }).join('');
+
+    openModal(`
+      <div class="modal-header">
+        <div class="modal-title">${icon('users', 16)} 麾下墨甲武將（${myGens.length} 人）</div>
+        <button class="btn-ghost" id="btn-close-modal">關閉</button>
       </div>
-    `;
-  }).join('');
+      <div class="roster-grid">${cards}</div>
+    `);
 
-  openModal(`
-    <div class="modal-header">
-      <div class="modal-title">${icon('users', 16)} 麾下墨甲武將（${myGens.length} 人）</div>
-      <button class="btn-ghost" id="btn-close-modal">關閉</button>
-    </div>
-    <div class="roster-grid">${cards}</div>
-  `);
-
-  document.getElementById('btn-close-modal')?.addEventListener('click', closeModal);
-  modalBox.querySelectorAll('.sel-gen-city').forEach((sel) => {
-    sel.addEventListener('change', () => {
-      assignGeneral(g, sel.dataset.gid, sel.value);
-      SFX.click();
-      showToast('已調整太守駐守城池');
-      saveGame();
-      if (appState.screen === 'map') renderWorldMap();
+    document.getElementById('btn-close-modal')?.addEventListener('click', closeModal);
+    modalBox.querySelectorAll('[data-change-city]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        pickingCityForGid = btn.dataset.changeCity;
+        SFX.click();
+        renderRoster();
+      });
     });
-  });
+  }
+  renderRoster();
 }
 
 function openLogsModal() {
@@ -1133,12 +1272,10 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
   const specialUnits = getUnlockedSpecialUnits(g, fac);
   const allUnitKeys = ['infantry', 'cavalry', 'archer', ...specialUnits];
 
-  // 可選攻打目標清單
   const targets = isAttack ? origin.neighbors.filter((nid) => g.cities[nid].owner !== fac) : [targetCityId];
   let currentTargetId = targets.includes(targetCityId) ? targetCityId : targets[0];
   let selectedFormation = 'wedge';
 
-  // 依可用兵力自動決定預設隊數（每隊至少 100 兵，1 ～ 出戰上限自由增減）
   const presetSlots = FORMATIONS[selectedFormation].gridSlots;
   const maxTroopsPool = isAttack ? origin.troops : (origin.troops + (origin.wounded || 0));
   const initialCount = Math.min(deployLimit, Math.max(1, Math.floor(maxTroopsPool / 100)));
@@ -1158,13 +1295,58 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
   }
 
   let activeSquadIdx = 0;
+  let pickingGenForIdx = null;
 
   function renderDeployBody() {
+    if (pickingGenForIdx !== null) {
+      const sq = squads[pickingGenForIdx];
+      const candidates = [
+        ...availGens.map((ag) => ({ id: ag.id, level: ag.level, isNpc: false })),
+        ...NPC_LIEUTENANT_IDS.map((nid, ni) => ({ id: nid, level: 1, isNpc: true, idx: ni })),
+      ];
+      openModal(`
+        <div class="modal-header">
+          <div class="modal-title">${icon('users', 16)} 挑選 #${pickingGenForIdx + 1} 領軍武將</div>
+          <button class="btn-ghost" id="btn-pick-gen-back">返回編組</button>
+        </div>
+        <div class="pick-grid">
+          ${candidates.map((cand) => {
+            const gm = getGeneralMeta(cand.id);
+            const usedByOther = squads.some((x, xi) => xi !== pickingGenForIdx && x.generalId === cand.id);
+            return `
+              <button class="pick-card ${sq.generalId === cand.id ? 'active' : ''}" data-pick-gen="${cand.id}" ${usedByOther ? 'disabled style="opacity:0.42;"' : ''}>
+                <img class="roster-avatar" style="width:38px;height:38px;" src="${gm.avatarImg || gm.cardImg || './assets/avatars/caocao.webp'}" alt="${gm.name}" />
+                <div style="min-width:0;">
+                  <div style="font-size:12px;font-weight:800;color:var(--gold-soft);">${cand.isNpc ? `守城校尉 ${cand.idx + 1}` : `${gm.name} Lv.${cand.level}`}</div>
+                  <div style="display:flex;gap:2px;margin-top:2px;flex-wrap:wrap;">${renderAptBadgesHtml(gm)}</div>
+                </div>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      `, { closeOnBackdrop: isAttack });
+
+      document.getElementById('btn-pick-gen-back')?.addEventListener('click', () => {
+        pickingGenForIdx = null;
+        SFX.click();
+        renderDeployBody();
+      });
+      modalBox.querySelectorAll('[data-pick-gen]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          squads[pickingGenForIdx].generalId = btn.dataset.pickGen;
+          pickingGenForIdx = null;
+          SFX.click();
+          renderDeployBody();
+        });
+      });
+      return;
+    }
+
+    if (activeSquadIdx >= squads.length) activeSquadIdx = Math.max(0, squads.length - 1);
     const targetCity = g.cities[currentTargetId];
     const foodCost = calcBattleFoodCost(g, originCityId, squads, isAttack);
     const totalUsed = squads.reduce((s, q) => s + q.troops, 0);
 
-    if (activeSquadIdx >= squads.length) activeSquadIdx = Math.max(0, squads.length - 1);
     const slotMap = new Map();
     squads.forEach((sq, idx) => slotMap.set(`${sq.slot.row},${sq.slot.col}`, idx));
 
@@ -1186,21 +1368,36 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
     }
 
     const squadRowsHtml = squads.map((sq, idx) => {
-      const genOptions = [
-        ...availGens.map((ag) => `<option value="${ag.id}" ${sq.generalId === ag.id ? 'selected' : ''}>${getGeneralMeta(ag.id).name} Lv.${ag.level}</option>`),
-        ...NPC_LIEUTENANT_IDS.map((nid, ni) => `<option value="${nid}" ${sq.generalId === nid ? 'selected' : ''}>守城校尉 ${ni + 1} (NPC)</option>`),
-      ].join('');
-      const unitOptions = allUnitKeys.map((uk) => `<option value="${uk}" ${sq.unitType === uk ? 'selected' : ''}>${UNIT_TYPES[uk].name}</option>`).join('');
+      const gm = getGeneralMeta(sq.generalId);
+      const genObj = availGens.find((ag) => ag.id === sq.generalId);
+      const unitBtns = allUnitKeys.map((uk) => {
+        const uMeta = UNIT_TYPES[uk];
+        const aptLv = gm.aptitude?.[uMeta.baseClass] ?? 0;
+        const aptInfo = APTITUDE_LABELS[aptLv] || APTITUDE_LABELS[0];
+        return `
+          <button class="unit-choice-btn ${sq.unitType === uk ? 'active' : ''}" data-sq-unit="${idx}:${uk}">
+            ${uMeta.name} <small style="opacity:0.85;">${aptInfo.grade}</small>
+          </button>
+        `;
+      }).join('');
 
       return `
-        <div class="sidebar-card" data-sq-card="${idx}" style="cursor:pointer; ${idx === activeSquadIdx ? 'border-color:var(--gold-bright);' : ''}">
+        <div class="sidebar-card" data-sq-card="${idx}" style="cursor:pointer; padding:6px 8px; ${idx === activeSquadIdx ? 'border-color:var(--gold-bright);' : ''}">
           <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
             <span class="pill pill-gold">#${idx + 1}</span>
-            <select class="sq-gen" data-idx="${idx}" style="background:#1c140e;color:#fff;border:1px solid var(--border-gold);padding:4px;border-radius:6px;font-size:12px;">${genOptions}</select>
-            <select class="sq-unit" data-idx="${idx}" style="background:#1c140e;color:#fff;border:1px solid var(--border-gold);padding:4px;border-radius:6px;font-size:12px;">${unitOptions}</select>
-            <input class="sq-troops" data-idx="${idx}" type="number" min="100" max="500" step="20" value="${sq.troops}" style="width:62px;background:#1c140e;color:#fff;border:1px solid var(--border-gold);padding:4px;border-radius:6px;font-size:12px;" />
-            <span style="font-size:11px;color:var(--ink-muted);">兵</span>
+            <button class="btn-ghost" data-open-gen-pick="${idx}" style="padding:3px 8px; font-size:11.5px;">
+              ${gm.name}${genObj ? ` Lv.${genObj.level}` : ' (NPC)'} ▾
+            </button>
+            <div class="stepper-group">
+              <button class="step-btn" data-sq-step="${idx}:-50">-50</button>
+              <span class="step-val">${sq.troops}</span>
+              <button class="step-btn" data-sq-step="${idx}:50">+50</button>
+            </div>
             ${squads.length > 1 ? `<button class="btn-ghost" data-remove-sq="${idx}" style="margin-left:auto;padding:3px 7px;font-size:11px;color:#fca5a5;border-color:rgba(239,68,68,0.45);">撤下</button>` : ''}
+          </div>
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; margin-top:3px;">
+            <div class="unit-btn-row">${unitBtns}</div>
+            <div style="display:flex; gap:2px;">${renderAptBadgesHtml(gm)}</div>
           </div>
         </div>
       `;
@@ -1213,18 +1410,19 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
       </div>
 
       ${isAttack ? `
-        <div style="display:flex; gap:8px; align-items:center; margin-bottom:8px; flex-wrap:wrap;">
-          <span style="font-size:12px;">攻打目標：</span>
-          <select id="sel-atk-target" style="background:#1c140e;color:#fff;border:1px solid var(--border-gold);padding:5px 8px;border-radius:6px;">
-            ${targets.map((tid) => `<option value="${tid}" ${tid === currentTargetId ? 'selected' : ''}>${g.cities[tid].name}（Lv.${g.cities[tid].level}・守軍 ${g.cities[tid].troops}）</option>`).join('')}
-          </select>
-          <span class="pill">出戰上限：${deployLimit} 隊</span>
-          <span class="pill">行軍耗糧：${foodCost}</span>
+        <div style="display:flex; gap:6px; align-items:center; margin-bottom:8px; flex-wrap:wrap;">
+          <span style="font-size:12px;">目標：</span>
+          ${targets.map((tid) => `
+            <button class="unit-choice-btn ${tid === currentTargetId ? 'active' : ''}" data-atk-target="${tid}">
+              ${g.cities[tid].name}（Lv.${g.cities[tid].level}・守軍 ${g.cities[tid].troops}）
+            </button>
+          `).join('')}
+          <span class="pill" style="margin-left:auto;">耗糧 ${foodCost}</span>
         </div>
-      ` : `<div style="margin-bottom:8px; font-size:12.5px; color:#fde68a;">敵軍自 <strong>${g.cities[defenseInfo.originCityId]?.name}</strong> 進犯！本城可用守軍（含傷兵協防）：<strong>${maxTroopsPool}</strong></div>`}
+      ` : `<div style="margin-bottom:8px; font-size:12.5px; color:#fde68a;">敵軍自 <strong>${g.cities[defenseInfo.originCityId]?.name}</strong> 進犯！可用守軍（含傷兵）：<strong>${maxTroopsPool}</strong></div>`}
 
-      <div style="display:grid; grid-template-columns:1.25fr 0.95fr; gap:10px;">
-        <div style="display:flex; flex-direction:column; gap:6px;">
+      <div style="display:grid; grid-template-columns:1.3fr 0.9fr; gap:10px;">
+        <div style="display:flex; flex-direction:column; gap:5px;">
           <div style="display:flex; justify-content:space-between; align-items:center;">
             <span style="font-size:12px; font-weight:800; color:var(--gold-soft);">出戰編組（${squads.length}/${deployLimit} 隊・總計 ${totalUsed}/${maxTroopsPool} 兵）</span>
             ${squads.length < deployLimit ? '<button id="btn-add-squad" class="btn-ghost" style="padding:2px 8px; font-size:11px; border-color:var(--gold-bright); color:var(--gold-bright);">＋新增編組</button>' : ''}
@@ -1232,10 +1430,10 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
           ${squadRowsHtml}
         </div>
         <div>
-          <div style="display:flex; justify-content:space-between; align-items:center;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:4px;">
             <span style="font-size:12px; font-weight:800; color:var(--gold-soft);">3×3 手動布陣</span>
             <div style="display:flex; gap:4px;">
-              ${Object.values(FORMATIONS).map((fm) => `<button class="btn-ghost" data-fm="${fm.id}" style="padding:3px 6px; font-size:11px; ${selectedFormation === fm.id ? 'border-color:var(--gold-bright);color:var(--gold-bright);' : ''}">${fm.name}</button>`).join('')}
+              ${Object.values(FORMATIONS).map((fm) => `<button class="btn-ghost" data-fm="${fm.id}" style="padding:2px 6px; font-size:11px; ${selectedFormation === fm.id ? 'border-color:var(--gold-bright);color:var(--gold-bright);' : ''}">${fm.name}</button>`).join('')}
             </div>
           </div>
           <div style="font-size:10.5px; color:var(--ink-muted); margin-top:2px;">先點左側編組，再點格子移動或互換位置</div>
@@ -1252,15 +1450,49 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
     document.getElementById('btn-close-modal')?.addEventListener('click', closeModal);
     document.getElementById('btn-deploy-cancel')?.addEventListener('click', closeModal);
 
-    document.getElementById('sel-atk-target')?.addEventListener('change', (e) => {
-      currentTargetId = e.target.value;
-      renderDeployBody();
+    modalBox.querySelectorAll('[data-atk-target]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        currentTargetId = btn.dataset.atkTarget;
+        SFX.click();
+        renderDeployBody();
+      });
     });
 
     modalBox.querySelectorAll('[data-sq-card]').forEach((c) => {
       c.addEventListener('click', (e) => {
-        if (e.target.closest('select, input, button')) return;
+        if (e.target.closest('button')) return;
         activeSquadIdx = parseInt(c.dataset.sqCard, 10);
+        renderDeployBody();
+      });
+    });
+
+    modalBox.querySelectorAll('[data-open-gen-pick]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        pickingGenForIdx = parseInt(btn.dataset.openGenPick, 10);
+        SFX.click();
+        renderDeployBody();
+      });
+    });
+
+    modalBox.querySelectorAll('[data-sq-unit]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const [idxStr, uk] = btn.dataset.sqUnit.split(':');
+        squads[parseInt(idxStr, 10)].unitType = uk;
+        SFX.click();
+        renderDeployBody();
+      });
+    });
+
+    modalBox.querySelectorAll('[data-sq-step]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const [idxStr, deltaStr] = btn.dataset.sqStep.split(':');
+        const idx = parseInt(idxStr, 10);
+        const delta = parseInt(deltaStr, 10);
+        squads[idx].troops = Math.max(100, Math.min(500, squads[idx].troops + delta));
+        SFX.click();
         renderDeployBody();
       });
     });
@@ -1304,35 +1536,12 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
       renderDeployBody();
     });
 
-    modalBox.querySelectorAll('.sq-gen').forEach((sel) => {
-      sel.addEventListener('change', (e) => {
-        const idx = parseInt(sel.dataset.idx, 10);
-        squads[idx].generalId = e.target.value;
-        renderDeployBody();
-      });
-    });
-
-    modalBox.querySelectorAll('.sq-unit').forEach((sel) => {
-      sel.addEventListener('change', (e) => {
-        const idx = parseInt(sel.dataset.idx, 10);
-        squads[idx].unitType = e.target.value;
-        renderDeployBody();
-      });
-    });
-
-    modalBox.querySelectorAll('.sq-troops').forEach((inp) => {
-      inp.addEventListener('change', (e) => {
-        const idx = parseInt(inp.dataset.idx, 10);
-        squads[idx].troops = Math.max(40, Math.min(500, parseInt(e.target.value || '100', 10)));
-        renderDeployBody();
-      });
-    });
-
     modalBox.querySelectorAll('[data-fm]').forEach((btn) => {
       btn.addEventListener('click', () => {
         selectedFormation = btn.dataset.fm;
         const slots = FORMATIONS[selectedFormation].gridSlots;
         squads.forEach((sq, i) => { sq.slot = { ...slots[i % slots.length] }; });
+        SFX.click();
         renderDeployBody();
       });
     });
@@ -1357,14 +1566,12 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
       const val = validateDeployment(g, originCityId, squads, isAttack);
       if (!val.ok) return showToast(val.error);
 
-      // 扣除出征 AP 與行軍糧草
       if (isAttack) {
         g.ap = Math.max(0, g.ap - 1);
         g.treasuries[fac].food = Math.max(0, g.treasuries[fac].food - val.foodCost);
         if (origin.unpacified) origin.blitzYieldBlocked = true;
       }
 
-      const targetCity = g.cities[currentTargetId];
       const enemySquads = isAttack
         ? buildEnemyDefenderSquads(g, currentTargetId)
         : defenseInfo.attackerSquads;
@@ -1404,7 +1611,7 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
       };
 
       closeModal();
-      launchBattle(g, config, battleContext);
+      runInkTransition('鳴鼓出征', config.targetCityName, isAttack ? '破城奪關・勢如破竹' : '固守城池・禦敵於外', () => launchBattle(g, config, battleContext));
     });
   }
 
@@ -1456,7 +1663,7 @@ function launchBattle(stateRef, config, battleContext) {
 
       ${config.isColdOpen ? `
         <div class="cold-open-banner">
-          <span>虎牢關試玩：1. 點擊「全軍衝鋒」 → 2. 集滿氣條點擊「呂布」釋放天下無雙！</span>
+          <span>虎牢關試玩：集滿下方軍令氣條，點擊「呂布」釋放天下無雙破城！</span>
           <button id="btn-skip-coldopen" class="btn-ghost" style="padding:3px 9px; font-size:11px;">跳過教學</button>
         </div>
       ` : ''}
@@ -1468,10 +1675,6 @@ function launchBattle(stateRef, config, battleContext) {
           <span id="hud-gauge-val" style="font-size:11px; font-weight:900; min-width:34px; text-align:right;">0%</span>
         </div>
         <div class="battle-controls-row">
-          <button id="btn-all-charge" class="btn-charge">
-            ${icon('flame', 16)}
-            <span id="txt-charge-label">全軍衝鋒</span>
-          </button>
           <div id="ult-portraits" class="ult-portraits"></div>
         </div>
       </div>
@@ -1500,14 +1703,7 @@ function launchBattle(stateRef, config, battleContext) {
     finishColdOpen();
   });
 
-  const btnCharge = document.getElementById('btn-all-charge');
-  const txtCharge = document.getElementById('txt-charge-label');
-  btnCharge?.addEventListener('click', () => {
-    if (engine.triggerAllCharge()) {
-      SFX.charge();
-      showToast('全軍衝鋒！移速與攻擊力大幅提升！');
-    }
-  });
+
 
   // 渲染我方非 NPC 武將大絕頭像按鈕
   const ultWrap = document.getElementById('ult-portraits');
@@ -1549,7 +1745,7 @@ function launchBattle(stateRef, config, battleContext) {
     const dt = Math.min(0.05, (ts - appState.battleLastTs) / 1000);
     appState.battleLastTs = ts;
 
-    engine.tick(dt);
+    if (!isTransitioning) engine.tick(dt);
     renderer.render(engine);
 
     // 同步 HUD
@@ -1563,13 +1759,7 @@ function launchBattle(stateRef, config, battleContext) {
     gaugeFill.style.width = `${gPct}%`;
     gaugeVal.textContent = `${gPct}%`;
 
-    if (engine.chargeCd > 0) {
-      btnCharge.disabled = true;
-      txtCharge.textContent = `冷卻 ${engine.chargeCd.toFixed(1)}s`;
-    } else {
-      btnCharge.disabled = false;
-      txtCharge.textContent = '全軍衝鋒';
-    }
+
 
     ultWrap.querySelectorAll('[data-ult-gid]').forEach((btn) => {
       const u = engine.units.find((x) => x.isPlayer && x.generalId === btn.dataset.ultGid);
@@ -1631,7 +1821,7 @@ function onBattleFinished(outcome) {
       const next = popNextPendingDefense(g, appState.pendingAiLogs);
       handleSeasonStepResult(next);
     } else {
-      renderWorldMap();
+      runInkTransition('凱旋班師', getSeasonLabel(g.season), '重整軍備・再圖天下', () => renderWorldMap());
     }
   });
 }

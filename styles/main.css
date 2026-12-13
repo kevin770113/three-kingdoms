@@ -502,11 +502,11 @@ button {
 
 .city-pin {
   position: absolute;
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, -56%);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 1px;
   cursor: pointer;
   z-index: 10;
   transition: transform 0.14s ease, filter 0.14s ease;
@@ -514,65 +514,88 @@ button {
 
 .city-pin.selected {
   z-index: 25;
-  transform: translate(-50%, -50%) scale(1.16);
+  transform: translate(-50%, -56%) scale(1.15);
 }
 
-.city-pin-crest {
+.city-pin-model {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.72));
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.72));
 }
 
-.city-pin.selected .city-pin-crest {
-  filter: drop-shadow(0 0 8px rgba(253, 224, 71, 0.92));
+.city-pin-sprite {
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+  pointer-events: none;
+  display: block;
 }
 
-.city-pin.attackable .city-pin-crest {
+.city-pin.is-capital .city-pin-sprite { width: 46px; height: 46px; }
+.city-pin.is-boss .city-pin-sprite { width: 50px; height: 50px; }
+
+.city-pin.selected .city-pin-model {
+  filter: drop-shadow(0 0 9px rgba(253, 224, 71, 0.92));
+}
+
+.city-pin.attackable .city-pin-model {
   animation: pulseAttackSeal 1.4s ease-in-out infinite;
 }
 
 @keyframes pulseAttackSeal {
-  0%, 100% { filter: drop-shadow(0 0 3px rgba(239, 68, 68, 0.75)); }
-  50% { filter: drop-shadow(0 0 10px rgba(248, 113, 113, 0.95)); }
+  0%, 100% { filter: drop-shadow(0 0 3px rgba(239, 68, 68, 0.8)); }
+  50% { filter: drop-shadow(0 0 11px rgba(248, 113, 113, 1)); }
+}
+
+.city-pin-flag {
+  position: absolute;
+  top: 1px;
+  left: -2px;
+  width: 11px;
+  height: 15px;
+  border-radius: 2px 6px 2px 2px;
+  border: 1px solid #fef08a;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.75);
 }
 
 .city-pin-lv {
   position: absolute;
-  top: -3px;
-  right: -4px;
-  min-width: 13px;
-  height: 13px;
+  top: 1px;
+  right: -2px;
+  min-width: 14px;
+  height: 14px;
   padding: 0 2px;
   border-radius: 3px;
   background: #8f1d14;
   border: 1px solid #f6d57a;
   color: #fff6dc;
-  font-size: 9px;
+  font-size: 9.5px;
   font-weight: 900;
-  line-height: 11px;
+  line-height: 12px;
   text-align: center;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.75);
 }
 
 .city-pin-tag {
-  background: rgba(24, 17, 11, 0.86);
-  border: 1px solid rgba(212, 168, 83, 0.55);
+  margin-top: -4px;
+  background: rgba(20, 14, 9, 0.90);
+  border: 1px solid rgba(212, 168, 83, 0.6);
   color: #f9eed2;
   font-size: 10.5px;
   font-weight: 800;
   letter-spacing: 0.04em;
-  padding: 1px 5px;
+  padding: 0px 6px;
   border-radius: 4px;
   white-space: nowrap;
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
 }
 
 .city-pin.selected .city-pin-tag {
   border-color: var(--gold-bright);
   color: var(--gold-bright);
-  background: rgba(28, 19, 12, 0.96);
+  background: rgba(28, 19, 12, 0.98);
 }
 
 .map-zoom-bar {
@@ -1141,3 +1164,111 @@ button {
 
 @keyframes cutinSlide { from { opacity: 0; transform: translateX(-40px) scale(1.06); } to { opacity: 1; transform: translateX(0) scale(1); } }
 @keyframes cutinBannerIn { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: translateX(0); } }
+
+/* ================= 自製無原生表單元件（適性徽章／步進器／自製選擇器） ================= */
+.apt-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 800;
+  border: 1px solid rgba(212, 168, 83, 0.28);
+  background: rgba(18, 12, 8, 0.72);
+}
+.apt-splus { color: #fde047; border-color: rgba(253, 224, 71, 0.7); background: rgba(120, 53, 15, 0.45); }
+.apt-s { color: #86efac; border-color: rgba(74, 222, 128, 0.55); }
+.apt-a { color: #93c5fd; border-color: rgba(96, 165, 250, 0.45); }
+.apt-b { color: #e2e8f0; }
+.apt-c { color: #cbd5e1; opacity: 0.78; }
+.apt-d { color: #fca5a5; opacity: 0.8; }
+
+.stepper-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(16, 11, 7, 0.85);
+  border: 1px solid var(--border-gold);
+  border-radius: 7px;
+  padding: 2px 4px;
+}
+
+.step-btn {
+  min-width: 24px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 800;
+  background: rgba(54, 40, 27, 0.95);
+  border: 1px solid rgba(212, 168, 83, 0.35);
+  color: var(--gold-soft);
+}
+.step-btn:active { transform: scale(0.95); }
+
+.step-val {
+  min-width: 34px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 900;
+  color: #fff6dc;
+}
+
+.unit-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.unit-choice-btn {
+  padding: 3px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(24, 17, 11, 0.88);
+  border: 1px solid rgba(212, 168, 83, 0.28);
+  color: var(--ink-muted);
+}
+
+.unit-choice-btn.active {
+  background: rgba(212, 168, 83, 0.22);
+  border-color: var(--gold-bright);
+  color: #fff6dc;
+}
+
+.pick-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 7px;
+}
+
+.pick-card {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 8px;
+  border-radius: 9px;
+  background: rgba(24, 17, 11, 0.88);
+  border: 1px solid var(--border-gold);
+  text-align: left;
+  white-space: normal;
+}
+.pick-card.active {
+  border-color: var(--gold-bright);
+  background: rgba(212, 168, 83, 0.16);
+}
+
+/* ================= 每次切畫面快速水墨煙霧轉場（460ms） ================= */
+.season-ink-layer.quick-wipe {
+  animation: quickInkWipe 0.46s ease-in-out forwards;
+  pointer-events: auto;
+}
+
+@keyframes quickInkWipe {
+  0%   { opacity: 0; }
+  35%  { opacity: 1; }
+  65%  { opacity: 1; }
+  100% { opacity: 0; }
+}

@@ -158,7 +158,7 @@ export function createBattleEngine(state, config) {
   const gaugeChargeMult = 1 + Math.min(0.50, gaugeBonus);
 
   // 初始氣條
-  let startGauge = isColdOpen ? 62 : (state.activeEffects.nextBattleGaugeStart || 0);
+  let startGauge = isColdOpen ? 62 : Math.max(20, state.activeEffects.nextBattleGaugeStart || 0);
   if (!isColdOpen && isPlayerAttacker && originCity?.terrainTalent?.startGaugeBonus) {
     startGauge += originCity.terrainTalent.startGaugeBonus;
   }
