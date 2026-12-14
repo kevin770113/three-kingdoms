@@ -16,6 +16,7 @@ import {
   GENERAL_XP_CURVE,
   GENERAL_MAX_LEVEL,
   NPC_LIEUTENANT_IDS,
+  RANK_TIERS,
   getGeneralMeta,
   isNpcGeneralId,
 } from './config/data.js';
@@ -47,6 +48,7 @@ import {
   assignGeneral,
   getDeployLimit,
   getUnlockedSpecialUnits,
+  calcSquadCommonUsed,
   calcBattleFoodCost,
   getAttackableTargets,
   validateDeployment,
@@ -515,13 +517,13 @@ function finishColdOpen() {
 }
 
 // ================= 共用頂部 HUD =================
-function renderTopHudHtml(extraLeftHtml = '') {
+function renderTopHudHtml(extraLeftHtml = '', domesticCity = null) {
   const g = appState.game;
   const fac = g.playerFaction;
   const tr = g.treasuries[fac];
   const myCities = getFactionCities(g, fac);
-  const seasonEff = getSeasonEffect(g.season);
   const { upkeepFood } = computeFactionTotalUpkeep(g, fac);
+  const rankMeta = RANK_TIERS[g.rankTier || 0] || RANK_TIERS[0];
 
   return `
     <header class="top-hud">
@@ -531,7 +533,8 @@ function renderTopHudHtml(extraLeftHtml = '') {
         <span class="pill">${icon('castle', 13)} ${myCities.length}/12</span>
         <span class="pill">${icon('coins', 13)} ${tr.gold}</span>
         <span class="pill ${g.starving ? 'pill-danger' : ''}">${icon('wheat', 13)} ${tr.food} <small style="opacity:0.75;">(-${upkeepFood}/季)</small></span>
-        <span class="pill pill-gold">${icon('zap', 13)} ${g.ap}/${g.maxAp} AP</span>
+        <span class="pill pill-gold">${icon('swords', 13)} ${rankMeta.title}｜軍令 ${g.orders}/${g.maxOrders}</span>
+        ${domesticCity ? `<span class="pill pill-gold">${icon('zap', 13)} 本城內政 ${domesticCity.ap}/${domesticCity.maxAp || 3} AP</span>` : ''}
       </div>
       <div class="top-hud-group">
         <button id="hud-roster" class="btn-ghost">${icon('users', 13)} 武將</button>
@@ -688,6 +691,7 @@ function renderWorldMap() {
 
           ${isMine ? `
             <div class="sidebar-card">
+              <div class="sidebar-kv"><span>本城內政 AP</span><strong style="color:var(--gold-soft);">${selCity.ap ?? 3} / ${selCity.maxAp || 3}</strong></div>
               <div class="sidebar-kv"><span>可出擊兵力</span><strong>${selCity.troops} / ${cap}</strong></div>
               <div class="sidebar-kv"><span>城防耐久</span><strong>${selCity.fortHp} / ${maxFort}</strong></div>
               <div class="sidebar-kv"><span>每季產出</span><strong style="color:#86efac;">+${out.gold}錢 / +${out.food}糧 / +${out.troops}兵</strong></div>
@@ -750,6 +754,10 @@ function renderWorldMap() {
 
   document.getElementById('btn-attack')?.addEventListener('click', () => {
     SFX.click();
+    if ((g.orders ?? 0) < 1) {
+      showToast('本季出征軍令已用盡，請按「結束本季」或升官擴編軍令！');
+      return;
+    }
     if (canAttackSelected) {
       const origins = attackableMap[selCity.id] || [];
       if (origins.length > 0) initiateAttackFlow(origins[0], selCity.id);
@@ -860,7 +868,7 @@ function renderDomesticScreen() {
   } else if (!selCell) {
     const cards = BUILDING_LIST.map((b) => {
       const cost = getBuildCost(g, fac, b.id);
-      const canAfford = g.treasuries[fac].gold >= cost && g.ap >= 1;
+      const canAfford = g.treasuries[fac].gold >= cost && (city.ap ?? 0) >= 1;
       return `
         <button class="build-item" data-build="${b.id}" ${!canAfford ? 'disabled' : ''}>
           <div class="build-item-name">${b.name}（${cost}錢）</div>
@@ -885,7 +893,7 @@ function renderDomesticScreen() {
     const bMeta = BUILDINGS[selCell.type];
     const canUp = selCell.level < 3;
     const uCost = canUp ? getUpgradeBuildingCost(g, fac, selCell.type, selCell.level + 1) : 0;
-    const canAffordUp = canUp && g.treasuries[fac].gold >= uCost && g.ap >= 1;
+    const canAffordUp = canUp && g.treasuries[fac].gold >= uCost && (city.ap ?? 0) >= 1;
     tilePanelHtml = `
       <div class="sidebar-card">
         <div class="sidebar-kv"><strong>${bMeta.name} Lv.${selCell.level}</strong><span class="pill">+${bMeta.outputs[selCell.level - 1]} ${bMeta.unitLabel}</span></div>
@@ -901,7 +909,7 @@ function renderDomesticScreen() {
   }
 
   screenRoot.innerHTML = `
-    ${renderTopHudHtml(`<button id="btn-back-map" class="btn-ghost">${icon('arrowLeft', 14)} 返回大地圖</button>`)}
+    ${renderTopHudHtml(`<button id="btn-back-map" class="btn-ghost">${icon('arrowLeft', 14)} 返回大地圖</button>`, city)}
     <div class="domestic-layout">
       <div class="domestic-stage">
         <canvas id="iso-city-canvas" class="iso-canvas"></canvas>
@@ -918,7 +926,7 @@ function renderDomesticScreen() {
             <strong style="color:#86efac;">+${out.gold}錢 / +${out.food}糧 / +${out.troops}兵</strong>
           </div>
           ${nextLv ? `
-            <button id="btn-upgrade-city" class="btn-primary" style="width:100%;" ${(g.treasuries[fac].gold < upgCost.gold || g.treasuries[fac].food < upgCost.food || g.ap < 1) ? 'disabled' : ''}>
+            <button id="btn-upgrade-city" class="btn-primary" style="width:100%;" ${(g.treasuries[fac].gold < upgCost.gold || g.treasuries[fac].food < upgCost.food || (city.ap ?? 0) < 1) ? 'disabled' : ''}>
               升城至 Lv.${nextLv}（${upgCost.gold}錢 ${upgCost.food}糧・1 AP）
             </button>` : `<span class="pill pill-gold" style="justify-content:center;">名城已達最高等級 Lv.3</span>`}
         </div>
@@ -929,7 +937,7 @@ function renderDomesticScreen() {
             <strong>${city.troops} / ${cap} ${city.wounded > 0 ? `<small style="color:#fca5a5;">（傷兵 ${city.wounded}）</small>` : ''}</strong>
           </div>
           <div style="display:grid; grid-template-columns:1.35fr 1fr; gap:6px;">
-            <button id="btn-recruit" class="btn-ghost" ${(city.recruitedThisSeason || g.ap < 1 || g.treasuries[fac].gold < 150 || g.treasuries[fac].food < 150) ? 'disabled' : ''}>
+            <button id="btn-recruit" class="btn-ghost" ${(city.recruitedThisSeason || (city.ap ?? 0) < 1 || g.treasuries[fac].gold < 150 || g.treasuries[fac].food < 150) ? 'disabled' : ''}>
               ${city.recruitedThisSeason ? '本季已徵兵' : '緊急徵兵 (+150)'}
             </button>
             <button id="btn-disband" class="btn-ghost" ${city.troops <= 100 ? 'disabled' : ''}>
@@ -1344,7 +1352,8 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
     const targetCity = g.cities[currentTargetId];
     const foodCost = calcBattleFoodCost(g, originCityId, squads, isAttack);
     const totalUsed = squads.reduce((s, q) => s + q.troops, 0);
-    const remainingPool = Math.max(0, maxTroopsPool - totalUsed);
+    const totalCommon = squads.reduce((s, q) => s + calcSquadCommonUsed(q), 0);
+    const remainingCommon = Math.max(0, maxTroopsPool - totalCommon);
 
     const slotMap = new Map();
     squads.forEach((sq, idx) => slotMap.set(`${sq.slot.row},${sq.slot.col}`, idx));
@@ -1369,13 +1378,21 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
     const squadRowsHtml = squads.map((sq, idx) => {
       const gm = getGeneralMeta(sq.generalId);
       const genObj = availGens.find((ag) => ag.id === sq.generalId);
+      const curUnit = UNIT_TYPES[sq.unitType] || UNIT_TYPES.infantry;
+      const curRatio = curUnit.ratio || 1;
+      const curCommonCost = sq.troops * curRatio;
+      const squadBudget = remainingCommon + curCommonCost;
       const unitBtns = allUnitKeys.map((uk) => {
         const uMeta = UNIT_TYPES[uk];
+        const ratio = uMeta.ratio || 1;
         const aptLv = gm.aptitude?.[uMeta.baseClass] ?? 0;
         const aptInfo = APTITUDE_LABELS[aptLv] || APTITUDE_LABELS[0];
+        const minReqCommon = 100 * ratio;
+        const canSwitch = squadBudget >= minReqCommon;
+        const ratioTag = ratio > 1 ? ` <small style="color:#fde68a;">(${ratio}倍耗兵)</small>` : '';
         return `
-          <button class="unit-choice-btn ${sq.unitType === uk ? 'active' : ''}" data-sq-unit="${idx}:${uk}">
-            ${uMeta.name} <small style="opacity:0.85;">${aptInfo.grade}</small>
+          <button class="unit-choice-btn ${sq.unitType === uk ? 'active' : ''}" data-sq-unit="${idx}:${uk}" ${!canSwitch ? 'disabled title="城內餘兵不足"' : ''}>
+            ${uMeta.name} <small style="opacity:0.85;">${aptInfo.grade}</small>${ratioTag}
           </button>
         `;
       }).join('');
@@ -1390,8 +1407,9 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
             <div class="stepper-group">
               <button class="step-btn" data-sq-step="${idx}:-50" ${sq.troops <= 100 ? 'disabled' : ''}>-50</button>
               <span class="step-val">${sq.troops}</span>
-              <button class="step-btn" data-sq-step="${idx}:50" ${remainingPool < 50 || sq.troops + 50 > 500 ? 'disabled' : ''}>+50</button>
+              <button class="step-btn" data-sq-step="${idx}:50" ${remainingCommon < 50 * curRatio || sq.troops + 50 > 500 ? 'disabled' : ''}>+50</button>
             </div>
+            ${curRatio > 1 ? `<span style="font-size:10.5px; color:#fde68a;">耗 ${curCommonCost} 城兵</span>` : ''}
             ${squads.length > 1 ? `<button class="btn-ghost" data-remove-sq="${idx}" style="margin-left:auto;padding:3px 7px;font-size:11px;color:#fca5a5;border-color:rgba(239,68,68,0.45);">撤下</button>` : ''}
           </div>
           <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; margin-top:3px;">
@@ -1423,8 +1441,8 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
       <div style="display:grid; grid-template-columns:1.32fr 0.88fr; gap:10px; align-items:stretch;">
         <div style="display:flex; flex-direction:column; gap:5px;">
           <div style="display:flex; justify-content:space-between; align-items:center;">
-            <span style="font-size:12px; font-weight:800; color:var(--gold-soft);">出戰編組（${squads.length}/${deployLimit} 隊・總計 ${totalUsed}/${maxTroopsPool} 兵）</span>
-            ${squads.length < deployLimit ? `<button id="btn-add-squad" class="btn-ghost" ${remainingPool < 100 ? 'disabled' : ''} style="padding:2px 8px; font-size:11px; border-color:var(--gold-bright); color:var(--gold-bright);">＋新增編組</button>` : ''}
+            <span style="font-size:12px; font-weight:800; color:var(--gold-soft);">出戰編組（${squads.length}/${deployLimit} 隊・消耗城兵 ${totalCommon}/${maxTroopsPool}）</span>
+            ${squads.length < deployLimit ? `<button id="btn-add-squad" class="btn-ghost" ${remainingCommon < 100 ? 'disabled' : ''} style="padding:2px 8px; font-size:11px; border-color:var(--gold-bright); color:var(--gold-bright);">＋新增編組</button>` : ''}
           </div>
           ${squadRowsHtml}
         </div>
@@ -1479,7 +1497,21 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         const [idxStr, uk] = btn.dataset.sqUnit.split(':');
-        squads[parseInt(idxStr, 10)].unitType = uk;
+        const idx = parseInt(idxStr, 10);
+        const sq = squads[idx];
+        const oldCost = calcSquadCommonUsed(sq);
+        const newRatio = UNIT_TYPES[uk]?.ratio || 1;
+        const budget = remainingCommon + oldCost;
+        const maxAff = Math.floor(budget / newRatio / 50) * 50;
+        if (maxAff < 100) {
+          showToast(`${UNIT_TYPES[uk]?.name}須消耗 ${100 * newRatio} 城兵（目前可用額度 ${budget}）`);
+          return;
+        }
+        sq.unitType = uk;
+        if (sq.troops * newRatio > budget) {
+          sq.troops = Math.max(100, Math.min(500, maxAff));
+          showToast(`已依 2:1 耗兵自動調整為 ${sq.troops} 精銳（耗 ${sq.troops * newRatio} 城兵）`);
+        }
         SFX.click();
         renderDeployBody();
       });
@@ -1491,8 +1523,9 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
         const [idxStr, deltaStr] = btn.dataset.sqStep.split(':');
         const idx = parseInt(idxStr, 10);
         const delta = parseInt(deltaStr, 10);
+        const ratio = UNIT_TYPES[squads[idx].unitType]?.ratio || 1;
         if (delta > 0) {
-          if (remainingPool < delta || squads[idx].troops + delta > 500) return;
+          if (remainingCommon < delta * ratio || squads[idx].troops + delta > 500) return;
           squads[idx].troops += delta;
         } else {
           if (squads[idx].troops <= 100) return;
@@ -1516,7 +1549,7 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
     });
 
     document.getElementById('btn-add-squad')?.addEventListener('click', () => {
-      if (squads.length >= deployLimit || remainingPool < 100) return;
+      if (squads.length >= deployLimit || remainingCommon < 100) return;
       const usedGens = new Set(squads.map((s) => s.generalId));
       const freeGen = availGens.find((ag) => !usedGens.has(ag.id));
       const freeNpc = NPC_LIEUTENANT_IDS.find((nid) => !usedGens.has(nid)) || NPC_LIEUTENANT_IDS[squads.length % NPC_LIEUTENANT_IDS.length];
@@ -1573,7 +1606,7 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
       if (!val.ok) return showToast(val.error);
 
       if (isAttack) {
-        g.ap = Math.max(0, g.ap - 1);
+        g.orders = Math.max(0, (g.orders ?? 1) - 1);
         g.treasuries[fac].food = Math.max(0, g.treasuries[fac].food - val.foodCost);
       }
 
@@ -1839,13 +1872,42 @@ function onBattleFinished(outcome) {
       openGameOverModal();
       return;
     }
-    // 若為防守戰且尚有待防禦佇列，推進下一場或完成換季
     if (!ctx.isAttack) {
       const next = popNextPendingDefense(g, appState.pendingAiLogs);
       handleSeasonStepResult(next);
-    } else {
-      runInkTransition('凱旋班師', getSeasonLabel(g.season), '重整軍備・再圖天下', () => renderWorldMap());
+      return;
     }
+    const goWorld = () => runInkTransition('凱旋班師', getSeasonLabel(g.season), '重整軍備・再圖天下', () => renderWorldMap());
+    if (report.promotion) {
+      openPromotionModal(report.promotion, goWorld);
+    } else {
+      goWorld();
+    }
+  });
+}
+
+
+function openPromotionModal(rank, onDone) {
+  SFX.win();
+  openModal(`
+    <div class="modal-header">
+      <div class="modal-title" style="color:var(--gold-bright);">${icon('crown', 17)} 加官進爵・朝廷封賞</div>
+    </div>
+    <img class="promo-event-img" src="./assets/events/rank-promotion.webp" alt="加官進爵" />
+    <div class="sidebar-card" style="margin-bottom:10px;">
+      <div style="font-size:15px; font-weight:900; color:var(--gold-bright);">晉升官階：【${rank.title}】</div>
+      <div style="font-size:12.5px; color:var(--ink-text); line-height:1.55;">
+        ${rank.desc}。出征軍令上限永久提升至 <strong>${rank.maxOrders}</strong> 枚（本季立刻 <strong>+1 軍令</strong>），另賜軍資 <strong>+${rank.rewardGold} 銅錢</strong>！
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button id="btn-promo-ok" class="btn-primary">領旨謝恩</button>
+    </div>
+  `, { closeOnBackdrop: false });
+  document.getElementById('btn-promo-ok')?.addEventListener('click', () => {
+    SFX.click();
+    closeModal();
+    if (onDone) onDone();
   });
 }
 

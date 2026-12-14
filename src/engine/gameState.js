@@ -6,6 +6,7 @@ import {
   CITIES, GENERALS, UNIT_TYPES, BUILDINGS, SPECIAL_BUILDINGS,
   DYNAMIC_EVENTS, NPC_LIEUTENANT_IDS, GENERAL_MAX_LEVEL, GENERAL_XP_CURVE,
   isNpcGeneralId,
+  RANK_TIERS,
 } from '../config/data.js';
 
 export function getSeasonIdx(season) {
@@ -65,6 +66,8 @@ export function createNewGame(playerFaction = 'wei', options = {}) {
       unpacified: false,
       blitzYieldBlocked: false,
       recruitedThisSeason: false,
+      ap: 3,
+      maxAp: 3,
     };
   }
 
@@ -111,9 +114,9 @@ export function createNewGame(playerFaction = 'wei', options = {}) {
     playerFaction,
     freeMode: !!options.freeMode,
     season: 1,
-    ap: 3,
-    maxAp: 3,
-    seasonActionChosen: null,
+    rankTier: 0,
+    orders: 3,
+    maxOrders: 3,
     selectedCityId: capId,
     cities,
     generals,
@@ -182,11 +185,22 @@ export function sanitizeGenerals(state) {
   if (!state || !state.generals || !state.cities) return state;
   if (!Array.isArray(state.pendingDefenses)) state.pendingDefenses = [];
   if (typeof state.starving !== 'boolean') state.starving = false;
+  if (typeof state.rankTier !== 'number') {
+    const cnt = getFactionCities(state, state.playerFaction).length;
+    let rt = 0;
+    for (const r of RANK_TIERS) if (cnt >= r.minCities) rt = r.tier;
+    state.rankTier = rt;
+  }
+  const rMeta = RANK_TIERS[state.rankTier] || RANK_TIERS[0];
+  if (typeof state.maxOrders !== 'number') state.maxOrders = rMeta.maxOrders;
+  if (typeof state.orders !== 'number') state.orders = state.maxOrders;
   for (const c of Object.values(state.cities)) {
     if (typeof c.wounded !== 'number') c.wounded = 0;
     if (typeof c.unpacified !== 'boolean') c.unpacified = false;
     if (typeof c.blitzYieldBlocked !== 'boolean') c.blitzYieldBlocked = false;
     if (typeof c.recruitedThisSeason !== 'boolean') c.recruitedThisSeason = false;
+    if (typeof c.ap !== 'number') c.ap = 3;
+    if (typeof c.maxAp !== 'number') c.maxAp = 3;
     if (!c.terrainTalent) {
       const def = CITIES.find((x) => x.id === c.id);
       if (def) c.terrainTalent = def.terrainTalent || null;
@@ -430,8 +444,7 @@ export function buildBuilding(state, cityId, r, c, buildingId) {
   const city = state.cities[cityId];
   const fac = state.playerFaction;
   if (!city || city.owner !== fac) return { ok: false, error: '無法於非我方城池建造。' };
-  if (state.seasonActionChosen === 'attack') return { ok: false, error: '本季已選擇發動攻城，無法進行內政。' };
-  if (state.ap <= 0) return { ok: false, error: '本季行動力（AP）已用盡，請按「結束本季」。' };
+  if ((city.ap ?? 0) <= 0) return { ok: false, error: `${city.name}本季內政 AP 已用盡，請換季或切換其他城池。` };
   if (!city.grid[r] || city.grid[r][c] !== null) return { ok: false, error: '此地塊已有建築。' };
 
   const tr = state.treasuries[fac];
@@ -442,8 +455,7 @@ export function buildBuilding(state, cityId, r, c, buildingId) {
   tr.gold -= cost;
   if (usedTicket) state.activeEffects.freeBuildTickets -= 1;
   city.grid[r][c] = { type: buildingId, level: 1 };
-  state.ap -= 1;
-  state.seasonActionChosen = 'domestic';
+  city.ap -= 1;
   return {
     ok: true,
     toast: `於${city.name}建造「${BUILDINGS[buildingId].name}」${usedTicket ? '（使用免費券）' : `(-${cost} 銅錢)`}`,
@@ -454,8 +466,7 @@ export function upgradeBuilding(state, cityId, r, c) {
   const city = state.cities[cityId];
   const fac = state.playerFaction;
   if (!city || city.owner !== fac) return { ok: false, error: '無法於非我方城池升級。' };
-  if (state.seasonActionChosen === 'attack') return { ok: false, error: '本季已發動攻城。' };
-  if (state.ap <= 0) return { ok: false, error: '本季 AP 已耗盡。' };
+  if ((city.ap ?? 0) <= 0) return { ok: false, error: `${city.name}本季內政 AP 已用盡。` };
   const cell = city.grid[r]?.[c];
   if (!cell || cell.type === 'hall') return { ok: false, error: '無法升級此地塊。' };
   if (cell.level >= city.level) return { ok: false, error: `建築等級不可超過城池等級（目前 Lv.${city.level}），請先擴建城池！` };
@@ -468,8 +479,7 @@ export function upgradeBuilding(state, cityId, r, c) {
 
   tr.gold -= cost;
   cell.level = nextLv;
-  state.ap -= 1;
-  state.seasonActionChosen = 'domestic';
+  city.ap -= 1;
   return {
     ok: true,
     toast: `${BUILDINGS[cell.type].name}升至 Lv.${nextLv}（-${cost} 銅錢）`,
@@ -497,8 +507,7 @@ export function upgradeCity(state, cityId) {
   const city = state.cities[cityId];
   const fac = state.playerFaction;
   if (!city || city.owner !== fac) return { ok: false, error: '非我方城池。' };
-  if (state.seasonActionChosen === 'attack') return { ok: false, error: '本季已發動攻城。' };
-  if (state.ap <= 0) return { ok: false, error: '本季 AP 已耗盡。' };
+  if ((city.ap ?? 0) <= 0) return { ok: false, error: `${city.name}本季內政 AP 已用盡。` };
   if (city.level >= 3) return { ok: false, error: '此城已達 Lv.3 核心名城。' };
 
   const nextLv = city.level + 1;
@@ -517,8 +526,7 @@ export function upgradeCity(state, cityId) {
   city.level = nextLv;
   city.grid = expandGrid(city.grid, nextLv);
   city.fortHp = getCityMaxFortHp(state, city);
-  state.ap -= 1;
-  state.seasonActionChosen = 'domestic';
+  city.ap -= 1;
 
   const spec = nextLv === 3 ? SPECIAL_BUILDINGS[city.id] : null;
   return {
@@ -533,8 +541,7 @@ export function emergencyRecruit(state, cityId) {
   const city = state.cities[cityId];
   const fac = state.playerFaction;
   if (!city || city.owner !== fac) return { ok: false, error: '無法於非我方城池徵兵。' };
-  if (state.seasonActionChosen === 'attack') return { ok: false, error: '本季已發動攻城。' };
-  if (state.ap <= 0) return { ok: false, error: '本季 AP 已耗盡。' };
+  if ((city.ap ?? 0) <= 0) return { ok: false, error: `${city.name}本季內政 AP 已用盡。` };
   if (city.recruitedThisSeason) return { ok: false, error: `${city.name}本季已執行過緊急徵兵（每城每季限 1 次）。` };
 
   const cap = getCityTroopCap(city);
@@ -547,8 +554,7 @@ export function emergencyRecruit(state, cityId) {
   const added = Math.min(150, cap - city.troops);
   city.troops += added;
   city.recruitedThisSeason = true;
-  state.ap -= 1;
-  state.seasonActionChosen = 'domestic';
+  city.ap -= 1;
   return {
     ok: true,
     toast: `${city.name}緊急徵兵 +${added} 通用兵（-150錢 -150糧）`,
@@ -659,6 +665,9 @@ export function getAttackableTargets(state) {
 export function validateDeployment(state, originCityId, squads, isAttack) {
   const fac = state.playerFaction;
   const city = state.cities[originCityId];
+  if (isAttack && (state.orders ?? 0) < 1) {
+    return { ok: false, error: '本季出征軍令已用盡，請按「結束本季」或升官擴編軍令。' };
+  }
   const limit = getDeployLimit(state, fac);
   if (!squads.length) return { ok: false, error: '請至少指派 1 名武將出戰。' };
   if (squads.length > limit) return { ok: false, error: `本場最多出戰 ${limit} 名武將。` };
@@ -808,6 +817,8 @@ export function resolveBattleResult(state, battleContext, outcome) {
 
       targetCity.owner = fac;
       targetCity.unpacified = false;
+      targetCity.ap = 3;
+      targetCity.maxAp = 3;
       targetCity.fortHp = Math.round(getCityMaxFortHp(state, targetCity) * 0.50);
 
       // 存活兵力進駐新城，傷兵留於新城休養（或溢回原城）
@@ -826,7 +837,7 @@ export function resolveBattleResult(state, battleContext, outcome) {
       const lootFood = (100 + targetCity.level * 50) * lootMult;
       tr.gold += lootGold;
       tr.food += lootFood;
-      lines.push(`攻克【${targetCity.name}】！掠奪 +${lootGold} 銅錢、+${lootFood} 糧草（城防 50%，進入 1 季未安撫期）`);
+      lines.push(`攻克【${targetCity.name}】！掠奪 +${lootGold} 銅錢、+${lootFood} 糧草（城防 50%）`);
 
       if (targetCity.mvpFirstCaptureBonus && !targetCity.firstCaptured) {
         targetCity.firstCaptured = true;
@@ -935,14 +946,33 @@ export function resolveBattleResult(state, battleContext, outcome) {
     lines.push(`武將進階！【${lv.name}】升至 Lv.${lv.level}${lv.level === 4 ? '（自動技強化解鎖！）' : lv.level === 7 ? '（主將大絕進化解鎖！）' : ''}`);
   }
 
-  state.seasonActionChosen = isAttack ? 'attack' : state.seasonActionChosen;
   state.logs.unshift(`${getSeasonLabel(state.season)}：${lines[lines.length - 1]}`);
   if (state.logs.length > 36) state.logs.length = 36;
+
+  let promotion = null;
+  if (outcome.playerWon && isAttack) {
+    const ownedCount = getFactionCities(state, fac).length;
+    let bestTier = null;
+    for (const r of RANK_TIERS) {
+      if (ownedCount >= r.minCities && r.tier > (state.rankTier || 0)) {
+        bestTier = r;
+      }
+    }
+    if (bestTier) {
+      state.rankTier = bestTier.tier;
+      state.maxOrders = bestTier.maxOrders;
+      state.orders = Math.min(bestTier.maxOrders, (state.orders || 0) + 1);
+      if (bestTier.rewardGold > 0) tr.gold += bestTier.rewardGold;
+      promotion = bestTier;
+      lines.push(`朝廷封賞：晉升【${bestTier.title}】！軍令上限提升至 ${bestTier.maxOrders}（立刻 +1 軍令，賞賜 +${bestTier.rewardGold} 銅錢）`);
+    }
+  }
 
   return {
     playerWon: outcome.playerWon,
     lines,
     levelUps,
+    promotion,
     gameOver: state.gameOver,
     isAttack,
     targetCityName: targetCity.name,
@@ -1147,6 +1177,7 @@ export function finalizeSeasonAdvance(state, aiLogs = []) {
       c.unpacified = false;
       c.blitzYieldBlocked = false;
       c.recruitedThisSeason = false;
+      c.ap = c.maxAp || 3;
 
       if (fac === playerFac) {
         const pros = getCityTotalBuildingLevels(c) * 100 + c.level * 300;
@@ -1195,8 +1226,9 @@ export function finalizeSeasonAdvance(state, aiLogs = []) {
 
   // 3. 換季推進（無上限編年史）
   state.season += 1;
-  state.ap = state.maxAp;
-  state.seasonActionChosen = null;
+  const curRank = RANK_TIERS[state.rankTier || 0] || RANK_TIERS[0];
+  state.maxOrders = state.maxOrders || curRank.maxOrders;
+  state.orders = state.maxOrders;
   state.activeEffects.foodYieldBonus = 0;
   state.activeEffects.goldYieldBonus = 0;
   if (state.activeEffects.cavBuffSeasons > 0) state.activeEffects.cavBuffSeasons -= 1;

@@ -2,7 +2,7 @@
  * 《墨甲三國》v3.1 完整靜態數值與設定表（無時限精神時光屋＋橫屏 16:9 史詩攻城）
  */
 
-export const GAME_VERSION = 'v3.2.1';
+export const GAME_VERSION = 'v3.2.2';
 export const SEASON_NAMES = ['春', '夏', '秋', '冬'];
 
 export const SEASON_EFFECTS = {
@@ -443,4 +443,11 @@ export const DYNAMIC_EVENTS = [
       { label: '贈糧結緣（-100 糧草，獲得免費建築券 +1）', effect: { food: -100, freeBuildTickets: 1 } },
     ],
   },
+];
+
+export const RANK_TIERS = [
+  { tier: 0, title: '偏將軍', minCities: 1, maxOrders: 3, rewardGold: 0, desc: '初領偏師，每季獲 3 枚出征軍令' },
+  { tier: 1, title: '四鎮將軍', minCities: 3, maxOrders: 4, rewardGold: 200, desc: '拓土三城，軍令上限提升至 4 枚' },
+  { tier: 2, title: '大將軍', minCities: 6, maxOrders: 5, rewardGold: 400, desc: '威震半壁，軍令上限提升至 5 枚' },
+  { tier: 3, title: '大司馬', minCities: 9, maxOrders: 6, rewardGold: 600, desc: '總攬天下兵馬，軍令上限提升至 6 枚' },
 ];
