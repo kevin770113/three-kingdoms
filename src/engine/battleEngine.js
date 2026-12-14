@@ -12,7 +12,7 @@ import {
 } from '../config/data.js';
 import {
   computeCityOutputs, getCityMaxFortHp, hasGeneral, hasLv3City,
-  getSeasonEffect, getGeneralLevelBonus, getCityStationedGenerals,
+  getSeasonEffect, getGeneralLevelBonus, getCityStationedGenerals, getGeneralEquippedItem,
 } from './gameState.js';
 import { tData, tPair } from '../config/i18n.js';
 
@@ -142,6 +142,10 @@ export function createBattleEngine(state, config) {
     grainTimer += originOut.grainBonusSec || 0;
     if (hasGeneral(state, playerFac, 'zhaoyun')) grainTimer += 4;
     if (hasLv3City(state, playerFac, 'chengdu')) grainTimer += 6;
+    if (state.activeEffects?.nextAtkRationsBuff) grainTimer += 5;
+    if ((config.playerSquads || []).some((sc) => getGeneralEquippedItem(state, sc.generalId)?.effect?.grainBonusSec)) {
+      grainTimer += 4;
+    }
   }
 
   const attFortMax = isColdOpen ? 1600 : (isPlayerAttacker ? 1000 : getCityMaxFortHp(state, originCity || targetCity));
@@ -156,12 +160,26 @@ export function createBattleEngine(state, config) {
   let gaugeBonus = 0;
   if (!isColdOpen && hasLv3City(state, playerFac, 'xiangyang')) gaugeBonus += 0.25;
   if (!isColdOpen && !isPlayerAttacker && targetOut.defGaugeBonus) gaugeBonus += targetOut.defGaugeBonus / 100;
+  if (!isColdOpen) {
+    for (const sc of (config.playerSquads || [])) {
+      const gs = state.generals?.[sc.generalId];
+      if (gs?.branchTalent === 'master_tactician') gaugeBonus += 0.15;
+      const eq = getGeneralEquippedItem(state, sc.generalId);
+      if (eq?.effect?.gaugeChargeBonus) gaugeBonus += eq.effect.gaugeChargeBonus;
+    }
+  }
   const gaugeChargeMult = 1 + Math.min(0.50, gaugeBonus);
 
   // 初始氣條
   let startGauge = isColdOpen ? 62 : Math.max(20, state.activeEffects.nextBattleGaugeStart || 0);
   if (!isColdOpen && isPlayerAttacker && originCity?.terrainTalent?.startGaugeBonus) {
     startGauge += originCity.terrainTalent.startGaugeBonus;
+  }
+  if (!isColdOpen) {
+    for (const sc of (config.playerSquads || [])) {
+      const eq = getGeneralEquippedItem(state, sc.generalId);
+      if (eq?.effect?.startGaugeBonus) startGauge += eq.effect.startGaugeBonus;
+    }
   }
   startGauge = Math.min(100, startGauge);
 
@@ -185,9 +203,22 @@ export function createBattleEngine(state, config) {
       let effectiveTroops = sc.troops;
       if (isPlayer && playerHasGuandu3) effectiveTroops = Math.round(effectiveTroops * 1.15);
 
+      const eqItem = (isPlayer && !isColdOpen && !isNpcGeneralId(sc.generalId))
+        ? getGeneralEquippedItem(state, sc.generalId)
+        : null;
+      const itemAtkB = eqItem?.effect?.squadAtkBonus || 0;
+      const itemDefB = eqItem?.effect?.squadDefBonus || 0;
+      const itemSpdB = eqItem?.effect?.squadSpdBonus || 0;
+      const branchDefB = (isPlayer && !isColdOpen && genState?.branchTalent === 'iron_commander') ? 0.15 : 0;
+
       const hpMult = (isPlayer && playerHasChangan3 ? 1.12 : 1.0) * lvInfo.statMult;
-      const defMult = (isPlayer && playerHasChangan3 ? 1.12 : 1.0) * (isPlayer && !isPlayerAttacker ? (1 + (targetOut.defDefBonusPct || 0) / 100) : 1.0);
-      let atkMult = (isPlayer && isPlayerAttacker ? (1 + (originOut.atkBonusPct || 0) / 100) : 1.0) * lvInfo.statMult;
+      const defMult = (isPlayer && playerHasChangan3 ? 1.12 : 1.0)
+        * (isPlayer && !isPlayerAttacker ? (1 + (targetOut.defDefBonusPct || 0) / 100) : 1.0)
+        * lvInfo.statMult
+        * (1 + branchDefB + itemDefB);
+      let atkMult = (isPlayer && isPlayerAttacker ? (1 + (originOut.atkBonusPct || 0) / 100) : 1.0)
+        * lvInfo.statMult
+        * (1 + itemAtkB);
 
       if (isPlayer && !isColdOpen) {
         if (state.starving && isPlayerAttacker) atkMult *= 0.85;
@@ -199,7 +230,9 @@ export function createBattleEngine(state, config) {
       const maxHp = Math.max(80, Math.round((effectiveTroops / 100) * u.hp100 * (1 + apt) * hpMult));
       const baseAtk = Math.max(10, (effectiveTroops / 100) * u.atk100 * (1 + apt) * atkMult);
       const baseDef = Math.max(5, Math.round(u.def * (1 + apt) * defMult));
-      const baseSpd = u.spd * (isPlayer && !isColdOpen && state.activeEffects.cavBuffSeasons > 0 && u.baseClass === 'cavalry' ? 1.15 : 1.0);
+      const baseSpd = u.spd
+        * (isPlayer && !isColdOpen && state.activeEffects.cavBuffSeasons > 0 && u.baseClass === 'cavalry' ? 1.15 : 1.0)
+        * (1 + itemSpdB);
 
       const autoBaseCd = g.autoSkill ? (g.autoSkill.cd - (lvInfo.autoEvo ? 0.8 : 0)) : 999;
       const autoCd = g.autoSkill ? Math.max(3.5, autoBaseCd * (isPlayer && playerHasChibi3 ? 0.85 : 1.0)) : 999;
@@ -221,6 +254,9 @@ export function createBattleEngine(state, config) {
         level: lvInfo.level,
         autoEvo: lvInfo.autoEvo,
         ultEvo: lvInfo.ultEvo,
+        baseArmorPierce: eqItem?.effect?.armorPierce || 0,
+        killGaugeBonus: eqItem?.effect?.killGaugeBonus || 0,
+        fortDmgMult: (isPlayer && !isColdOpen && genState?.branchTalent === 'siege_breaker') ? 1.25 : 1.0,
         initTroops: sc.troops,
         troops: sc.troops,
         maxHp,
@@ -1057,7 +1093,7 @@ function applyDamageToUnit(engine, attacker, target, rawAtk, pierce, isSkill) {
 
   const attMeta = UNIT_TYPES[attacker.unitType];
   const counterMult = attMeta.counters === target.baseClass ? 1.25 : 1.0;
-  const extraPierce = attacker.buffs.pierceTimer > 0 ? (attacker.buffs.pierceBonus || 0) : 0;
+  const extraPierce = (attacker.buffs.pierceTimer > 0 ? (attacker.buffs.pierceBonus || 0) : 0) + (!isSkill ? (attacker.baseArmorPierce || 0) : 0);
   const effDef = Math.max(0, target.baseDef * (1 - (target.buffs.defDebuffTimer > 0 ? target.buffs.defDebuff : 0)) * (1 - Math.min(0.9, pierce + extraPierce)));
   const dr = target.buffs.dmgReduceTimer > 0 ? (target.buffs.dmgReduce || 0) : 0;
   let dmg = Math.max(4, Math.round(rawAtk * counterMult * (100 / (100 + effDef)) * (1 - dr)));
@@ -1098,7 +1134,8 @@ function applyDamageToUnit(engine, attacker, target, rawAtk, pierce, isSkill) {
     spawnBurstParticles(engine, target.x, target.y, 16, '#fbbf24', 'spark');
     pushDecal(engine, { x: target.x, y: target.y + 6, kind: 'scorch', r: 22, life: 16, maxLife: 16 });
     if (!target.isPlayer) {
-      engine.gauge = Math.min(100, engine.gauge + 12 * engine.gaugeChargeMult);
+      const killGain = (12 + (attacker.killGaugeBonus || 0)) * engine.gaugeChargeMult;
+      engine.gauge = Math.min(100, engine.gauge + killGain);
       engine.hitStopTimer = 0.12;
       engine.screenShake = Math.max(engine.screenShake, 0.28);
       engine.fx.rings.push({ x: target.x, y: target.y, r: 95, color: '#fde047', life: 0.65, maxLife: 0.65 });
@@ -1133,7 +1170,7 @@ function applyFortArrowDamage(engine, target, rawDmg) {
 
 function applyDamageToFort(engine, attacker, fort, rawAtk) {
   if (fort.hp <= 0) return;
-  const dmg = Math.max(5, Math.round(rawAtk * (100 / (100 + FORT_DEF))));
+  const dmg = Math.max(5, Math.round(rawAtk * (attacker.fortDmgMult || 1.0) * (100 / (100 + FORT_DEF))));
   fort.hp = Math.max(0, fort.hp - dmg);
   fort.hitFlash = 0.10;
   fort.shakeT = 0.18;

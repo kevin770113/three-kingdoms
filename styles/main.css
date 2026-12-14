@@ -1605,3 +1605,290 @@ button {
     gap: 10px;
   }
 }
+
+/* ================= v3.3 TopBar 軍務抽屜、行商市集、倉庫、裝備欄與自由模式 ================= */
+.affairs-drawer-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.affairs-drawer-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.red-dot {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ef4444;
+  border: 1.5px solid #1a120b;
+  box-shadow: 0 0 6px rgba(239, 68, 68, 0.85);
+  pointer-events: none;
+}
+.affairs-drawer-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 158px;
+  background: linear-gradient(180deg, rgba(30, 21, 14, 0.98), rgba(18, 12, 8, 0.98));
+  border: 1.5px solid rgba(212, 168, 83, 0.65);
+  border-radius: 10px;
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  z-index: 1200;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.72);
+}
+.affairs-drawer-menu.hidden {
+  display: none;
+}
+.affairs-drawer-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: 7px;
+  border: 1px solid rgba(212, 168, 83, 0.18);
+  background: rgba(255, 246, 220, 0.04);
+  color: #fff6dc;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+}
+.affairs-drawer-item:hover {
+  background: rgba(212, 168, 83, 0.16);
+  border-color: rgba(212, 168, 83, 0.55);
+}
+.affairs-drawer-item.locked {
+  opacity: 0.52;
+  border-style: dashed;
+}
+.affairs-item-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ef4444;
+  box-shadow: 0 0 5px #ef4444;
+  flex-shrink: 0;
+}
+
+/* 行商市集 16:9 左右分割介面 */
+.market-shell {
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid rgba(212, 168, 83, 0.35);
+  background: #140d08 url('../assets/market/market-bg.webp') center/cover no-repeat;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.market-shell::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(14, 9, 6, 0.74);
+  pointer-events: none;
+}
+.market-shell > * {
+  position: relative;
+  z-index: 1;
+}
+.market-split {
+  display: grid;
+  grid-template-columns: 55fr 45fr;
+  gap: 10px;
+  min-height: 230px;
+  max-height: 54dvh;
+}
+.market-pane {
+  background: rgba(20, 13, 8, 0.84);
+  border: 1px solid rgba(212, 168, 83, 0.28);
+  border-radius: 9px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  overflow-y: auto;
+}
+.market-shelf-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: 7px;
+}
+.item-card {
+  background: rgba(26, 18, 12, 0.92);
+  border: 1.5px solid rgba(226, 232, 240, 0.35);
+  border-radius: 9px;
+  padding: 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  cursor: pointer;
+  transition: transform 0.12s, border-color 0.12s;
+}
+.item-card:hover {
+  transform: translateY(-1px);
+}
+.item-card.tier-white { border-color: rgba(226, 232, 240, 0.55); }
+.item-card.tier-blue { border-color: rgba(59, 130, 246, 0.82); box-shadow: inset 0 0 10px rgba(59, 130, 246, 0.14); }
+.item-card.tier-gold { border-color: rgba(250, 204, 21, 0.92); box-shadow: inset 0 0 14px rgba(250, 204, 21, 0.22); }
+.item-card.selected { box-shadow: 0 0 0 2px #fde047; }
+.item-card.sold { opacity: 0.45; cursor: default; }
+.item-icon-box {
+  width: 48px;
+  height: 48px;
+  border-radius: 7px;
+  overflow: hidden;
+  border: 1px solid rgba(212, 168, 83, 0.4);
+  background: #0f0a06;
+  flex-shrink: 0;
+}
+.item-icon-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.market-compare-strip {
+  background: rgba(20, 13, 8, 0.92);
+  border: 1px solid rgba(212, 168, 83, 0.35);
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 11.5px;
+  color: #fde68a;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.wh-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(255, 246, 220, 0.04);
+  border: 1px solid rgba(212, 168, 83, 0.22);
+}
+.wh-row.tier-blue { border-left: 3px solid #3b82f6; }
+.wh-row.tier-gold { border-left: 3px solid #facc15; }
+.wh-row.tier-white { border-left: 3px solid #cbd5e1; }
+.wh-tabs {
+  display: flex;
+  gap: 5px;
+}
+.wh-tab-btn {
+  padding: 3px 9px;
+  font-size: 11px;
+  border-radius: 6px;
+  border: 1px solid rgba(212, 168, 83, 0.28);
+  background: rgba(255, 246, 220, 0.04);
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+.wh-tab-btn.active {
+  border-color: var(--gold-bright);
+  color: var(--gold-bright);
+  background: rgba(212, 168, 83, 0.16);
+  font-weight: 700;
+}
+
+/* 武將裝備欄與 Lv.3 分支天賦 */
+.equip-slot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: rgba(212, 168, 83, 0.08);
+  border: 1px solid rgba(212, 168, 83, 0.35);
+}
+.branch-choice-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 8px;
+}
+.branch-choice-card {
+  background: rgba(28, 19, 13, 0.94);
+  border: 1.5px solid rgba(212, 168, 83, 0.45);
+  border-radius: 10px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+  transition: transform 0.12s, border-color 0.12s;
+}
+.branch-choice-card:hover {
+  transform: translateY(-2px);
+  border-color: #fde047;
+  background: rgba(212, 168, 83, 0.14);
+}
+
+/* 自由模式開局設定頁 */
+.freemode-section {
+  background: rgba(20, 13, 8, 0.72);
+  border: 1px solid rgba(212, 168, 83, 0.26);
+  border-radius: 9px;
+  padding: 8px 10px;
+  transition: opacity 0.15s;
+}
+.freemode-section.is-disabled {
+  opacity: 0.42;
+  pointer-events: none;
+  filter: grayscale(0.65);
+}
+.freemode-chip-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+.freemode-chip {
+  padding: 4px 9px;
+  border-radius: 7px;
+  border: 1px solid rgba(212, 168, 83, 0.3);
+  background: rgba(255, 246, 220, 0.04);
+  color: #fff6dc;
+  font-size: 11.5px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.freemode-chip.active {
+  border-color: #fde047;
+  background: rgba(212, 168, 83, 0.24);
+  color: #fef08a;
+  font-weight: 700;
+}
+.freemode-mod-card {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(212, 168, 83, 0.25);
+  background: rgba(255, 246, 220, 0.03);
+  cursor: pointer;
+}
+.freemode-mod-card.active {
+  border-color: #facc15;
+  background: rgba(250, 204, 21, 0.12);
+}

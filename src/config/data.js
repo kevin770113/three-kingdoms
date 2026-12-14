@@ -2,7 +2,7 @@
  * 《墨甲三國》v3.1 完整靜態數值與設定表（無時限精神時光屋＋橫屏 16:9 史詩攻城）
  */
 
-export const GAME_VERSION = 'v3.2.6';
+export const GAME_VERSION = 'v3.3';
 export const SEASON_NAMES = ['春', '夏', '秋', '冬'];
 
 export const SEASON_EFFECTS = {
@@ -188,117 +188,117 @@ function makeFallbackSvgUri(name, accent = '#d4a853', tag = '墨甲武將', w = 
 // 12 位全開墨甲武將（6 位精繪＋6 位名將備援圖卡，支援 Lv.1->Lv.10 成長與太守專精）（支援 Lv.1->Lv.10 成長、Lv.4/Lv.7 技能進化與太守專精）
 export const GENERALS = {
   caocao: {
-    id: 'caocao', name: '曹操', courtesy: '孟德', faction: 'wei',
+    id: 'caocao', name: '曹操', courtesy: '孟德', faction: 'wei', role: 'warrior',
     weapon: '倚天青釭雙劍', accent: '#3b82f6', govRole: 'military', govDesc: '駐守太守：本城兵營產兵 +12%',
     cardImg: './assets/generals/caocao.webp', avatarImg: './assets/avatars/caocao.webp',
     aptitude: { infantry: 4, cavalry: 4, archer: 3 },
-    autoSkill: { name: '挾令突擊', cd: 7, desc: '自身與最近 1 名友軍攻速 +15%（持續 4s）', evoDesc: 'Lv.4 強化：攻速 +22%、持續 5s' },
-    ultSkill: { name: '霸業號令', quote: '寧教我負天下人——全軍聽令，破陣！', desc: '全軍 ATK +20%、移速 +15%（持續 5s）', evoDesc: 'Lv.7 強化：ATK +28%、移速 +22%（6.5s）' },
+    autoSkill: { name: '挾令突擊', cd: 7, desc: '自身與最近 1 名友軍攻速 +15%（持續 4s）', evoDesc: 'Lv.6 強化：攻速 +25%、持續 5s' },
+    ultSkill: { name: '霸業號令', quote: '寧教我負天下人——全軍聽令，破陣！', desc: '全軍 ATK +20%、移速 +15%（持續 5s）', evoDesc: 'Lv.9 強化：ATK +28%、移速 +22%（6.5s，強化光環）' },
     passive: { name: '唯才是舉', desc: '攻城後發掘／招降武將機率 +20%' },
   },
   liubei: {
-    id: 'liubei', name: '劉備', courtesy: '玄德', faction: 'shu',
+    id: 'liubei', name: '劉備', courtesy: '玄德', faction: 'shu', role: 'strategist',
     weapon: '雙股雌雄長劍', accent: '#22c55e', govRole: 'agro', govDesc: '駐守太守：本城良田產糧 +15%',
     cardImg: './assets/generals/liubei.webp', avatarImg: './assets/avatars/liubei.webp',
     aptitude: { infantry: 4, cavalry: 3, archer: 4 },
-    autoSkill: { name: '仁德鼓舞', cd: 8, desc: '回復自身與血量最低友軍各 6% 最大 HP', evoDesc: 'Lv.4 強化：回復提升至 9% 最大 HP' },
-    ultSkill: { name: '桃園結義', quote: '不求同年同月生，但求同心破強敵！', desc: '全軍回復 10% 最大 HP，4s 內免疫擊退與減速', evoDesc: 'Lv.7 強化：全軍回復 16% HP、免疫 6s' },
+    autoSkill: { name: '仁德鼓舞', cd: 8, desc: '回復自身與血量最低友軍各 6% 最大 HP', evoDesc: 'Lv.6 強化：回復提升至 8% 最大 HP（+25% 效力）' },
+    ultSkill: { name: '桃園結義', quote: '不求同年同月生，但求同心破強敵！', desc: '全軍回復 10% 最大 HP，4s 內免疫擊退與減速', evoDesc: 'Lv.9 強化：全軍回復 13% HP、免疫 5.5s（強化光環）' },
     passive: { name: '仁政愛民', desc: '全國良田／民居相鄰加成 +20%' },
   },
   sunquan: {
-    id: 'sunquan', name: '孫權', courtesy: '仲謀', faction: 'wu',
+    id: 'sunquan', name: '孫權', courtesy: '仲謀', faction: 'wu', role: 'strategist',
     weapon: '赤虎古錠佩劍', accent: '#ef4444', govRole: 'commerce', govDesc: '駐守太守：本城市集銅錢 +15%',
     cardImg: './assets/generals/sunquan.webp', avatarImg: './assets/avatars/sunquan.webp',
     aptitude: { infantry: 3, cavalry: 3, archer: 4 },
-    autoSkill: { name: '江東齊射', cd: 7, desc: '對 280 內最近敵軍追加 1 箭 120% ATK，弓兵攻速 +12%', evoDesc: 'Lv.4 強化：箭傷 155%、弓兵攻速 +18%' },
-    ultSkill: { name: '制衡天下', quote: '江東兒郎何在？萬箭齊發，退敵千里！', desc: '全軍獲 8% 最大 HP 護盾（5s），遠程攻速 +20%', evoDesc: 'Lv.7 強化：護盾 13%、遠程攻速 +30%（6.5s）' },
+    autoSkill: { name: '江東齊射', cd: 7, desc: '對 280 內最近敵軍追加 1 箭 120% ATK，弓兵攻速 +12%', evoDesc: 'Lv.6 強化：箭傷 150%、弓兵攻速 +15%' },
+    ultSkill: { name: '制衡天下', quote: '江東兒郎何在？萬箭齊發，退敵千里！', desc: '全軍獲 8% 最大 HP 護盾（5s），遠程攻速 +20%', evoDesc: 'Lv.9 強化：護盾 11%、遠程攻速 +26%（6.5s）' },
     passive: { name: '江東商貿', desc: '全國市集每季銅錢產出 +25%' },
   },
   zhaoyun: {
-    id: 'zhaoyun', name: '趙雲', courtesy: '子龍', faction: 'neutral',
+    id: 'zhaoyun', name: '趙雲', courtesy: '子龍', faction: 'neutral', role: 'warrior',
     weapon: '龍膽亮銀長槍', accent: '#60a5fa', govRole: 'military', govDesc: '駐守太守：本城兵營產兵 +12%',
     cardImg: './assets/generals/zhaoyun.webp', avatarImg: './assets/avatars/zhaoyun.webp',
     aptitude: { infantry: 4, cavalry: 5, archer: 2 },
-    autoSkill: { name: '銀龍七進', cd: 6, desc: '面前敵軍受 125% ATK 並自回 4% 最大 HP', evoDesc: 'Lv.4 強化：傷害 160%、自回 7% HP' },
-    ultSkill: { name: '單騎救主', quote: '吾乃常山趙子龍，誰敢擋我銀槍！', desc: '突進 120，終點造成 145% ATK 並為全軍回 6% HP', evoDesc: 'Lv.7 強化：終點 190% ATK、全軍回 11% HP' },
+    autoSkill: { name: '銀龍七進', cd: 6, desc: '面前敵軍受 125% ATK 並自回 4% 最大 HP', evoDesc: 'Lv.6 強化：傷害 156%、自回 5.5% HP' },
+    ultSkill: { name: '單騎救主', quote: '吾乃常山趙子龍，誰敢擋我銀槍！', desc: '突進 120，終點造成 145% ATK 並為全軍回 6% HP', evoDesc: 'Lv.9 強化：終點 188% ATK、全軍回 9% HP' },
     passive: { name: '常勝神速', desc: '攻城戰場剩餘軍糧時限 +4 秒' },
   },
   lubu: {
-    id: 'lubu', name: '呂布', courtesy: '奉先', faction: 'neutral',
+    id: 'lubu', name: '呂布', courtesy: '奉先', faction: 'neutral', role: 'warrior',
     weapon: '巨型方天畫戟', accent: '#dc2626', govRole: 'military', govDesc: '駐守太守：本城守城主堡箭雨 +12%',
     cardImg: './assets/generals/lubu.webp', avatarImg: './assets/avatars/lubu.webp',
     aptitude: { infantry: 4, cavalry: 5, archer: 3 },
-    autoSkill: { name: '無雙橫掃', cd: 6, desc: '面前 R=100 敵軍受 135% ATK（穿甲 15%）', evoDesc: 'Lv.4 強化：傷害 175%、穿甲 25%' },
-    ultSkill: { name: '天下無雙', quote: '人中呂布，馬中赤兔——擋我者死！', desc: '5s 內自身 ATK +25%、普攻吸血 12%', evoDesc: 'Lv.7 強化：6.5s 內 ATK +38%、吸血 18%' },
+    autoSkill: { name: '無雙橫掃', cd: 6, desc: '面前 R=100 敵軍受 135% ATK（穿甲 15%）', evoDesc: 'Lv.6 強化：傷害 170%、範圍擴大、穿甲 22%' },
+    ultSkill: { name: '天下無雙', quote: '人中呂布，馬中赤兔——擋我者死！', desc: '5s 內自身 ATK +25%、普攻吸血 12%', evoDesc: 'Lv.9 強化：6.5s 內 ATK +35%、吸血 16%' },
     passive: { name: '霸王掠奪', desc: '破城直接掠奪雙倍糧草與銅錢' },
   },
   huangyueying: {
-    id: 'huangyueying', name: '黃月英', courtesy: '婉貞', faction: 'neutral',
+    id: 'huangyueying', name: '黃月英', courtesy: '婉貞', faction: 'neutral', role: 'strategist',
     weapon: '齒輪機關重連弩', accent: '#d97706', govRole: 'commerce', govDesc: '駐守太守：本城全資源產出 +10%',
     cardImg: './assets/generals/huangyueying.webp', avatarImg: './assets/avatars/huangyueying.webp',
     aptitude: { infantry: 2, cavalry: 1, archer: 5 },
-    autoSkill: { name: '機關破城弩', cd: 8, desc: '優先鎖定敵主堡造成 140% ATK 巨箭傷害', evoDesc: 'Lv.4 強化：巨箭傷害提升至 185% ATK' },
-    ultSkill: { name: '木牛流馬砲陣', quote: '機關已成！三矢連發，直破敵城！', desc: '立即補 3 秒軍糧，連射 3 發 60% ATK 巨箭', evoDesc: 'Lv.7 強化：補 5 秒軍糧、連射 4 發 80% 巨箭' },
+    autoSkill: { name: '機關破城弩', cd: 8, desc: '優先鎖定敵主堡造成 140% ATK 巨箭傷害', evoDesc: 'Lv.6 強化：巨箭傷害提升至 175% ATK' },
+    ultSkill: { name: '木牛流馬砲陣', quote: '機關已成！三矢連發，直破敵城！', desc: '立即補 3 秒軍糧，連射 3 發 60% ATK 巨箭', evoDesc: 'Lv.9 強化：補 4 秒軍糧、連射 4 發 78% 巨箭' },
     passive: { name: '巧匠天工', desc: '全國城池升級與建造費用 -20%' },
   },
   xiahoudun: {
-    id: 'xiahoudun', name: '夏侯惇', courtesy: '元讓', faction: 'wei', defaultUnit: 'infantry',
+    id: 'xiahoudun', name: '夏侯惇', courtesy: '元讓', faction: 'wei', role: 'warrior', defaultUnit: 'infantry',
     weapon: '玄鋼重槍盾', accent: '#2563eb', govRole: 'military', govDesc: '駐守太守：本城兵營產兵 +20%',
     cardImg: './assets/generals/xiahoudun.webp',
     avatarImg: './assets/avatars/xiahoudun.webp',
     aptitude: { infantry: 5, cavalry: 3, archer: 1 },
-    autoSkill: { name: '剛烈護盾', cd: 8, desc: '獲 8% 最大 HP 護盾，碎裂時對周圍造成 80% ATK', evoDesc: 'Lv.4 強化：護盾 12% HP，碎裂傷害 110% ATK' },
-    ultSkill: { name: '獨眼死戰', quote: '父精母血，不可棄也——來戰！', desc: '4s 內自身減傷 30% 並嘲諷 R=200 敵軍', evoDesc: 'Lv.7 強化：減傷 42%（5.5s）並震傷周圍敵軍' },
+    autoSkill: { name: '剛烈護盾', cd: 8, desc: '獲 8% 最大 HP 護盾，碎裂時對周圍造成 80% ATK', evoDesc: 'Lv.6 強化：護盾 10% HP，碎裂傷害 100% ATK' },
+    ultSkill: { name: '獨眼死戰', quote: '父精母血，不可棄也——來戰！', desc: '4s 內自身減傷 30% 並嘲諷 R=200 敵軍', evoDesc: 'Lv.9 強化：減傷 40%（5.2s）並震傷周圍敵軍' },
     passive: { name: '剛毅屯防', desc: '駐守城池兵營產兵 +20%' },
   },
   zhangliao: {
-    id: 'zhangliao', name: '張遼', courtesy: '文遠', faction: 'wei', defaultUnit: 'cavalry',
+    id: 'zhangliao', name: '張遼', courtesy: '文遠', faction: 'wei', role: 'warrior', defaultUnit: 'cavalry',
     weapon: '鉤鐮墨鐵戟', accent: '#1d4ed8', govRole: 'military', govDesc: '駐守太守：騎兵出征額外 +10% 免費兵力',
     cardImg: './assets/generals/zhangliao.webp',
     avatarImg: './assets/avatars/zhangliao.webp',
     aptitude: { infantry: 3, cavalry: 5, archer: 2 },
-    autoSkill: { name: '疾風貫陣', cd: 6, desc: '面前 100×80 造成 125% ATK 並降防 20%（3s）', evoDesc: 'Lv.4 強化：傷害 160%、降防 28%（4s）' },
-    ultSkill: { name: '威震逍遙津', quote: '張文遠在此，誰敢越雷池一步！', desc: '貫穿 320×140 造成 130% ATK 並大幅擊退', evoDesc: 'Lv.7 強化：傷害 175% ATK 並震懾敵軍' },
+    autoSkill: { name: '疾風貫陣', cd: 6, desc: '面前 100×80 造成 125% ATK 並降防 20%（3s）', evoDesc: 'Lv.6 強化：傷害 156%、降防 25%（3.8s）' },
+    ultSkill: { name: '威震逍遙津', quote: '張文遠在此，誰敢越雷池一步！', desc: '貫穿 320×140 造成 130% ATK 並大幅擊退', evoDesc: 'Lv.9 強化：傷害 170% ATK 並大幅震懾敵軍' },
     passive: { name: '輕騎速徵', desc: '麾下騎兵部隊出征額外 +10% 免費先鋒兵' },
   },
   guanyu: {
-    id: 'guanyu', name: '關羽', courtesy: '雲長', faction: 'shu', defaultUnit: 'infantry',
+    id: 'guanyu', name: '關羽', courtesy: '雲長', faction: 'shu', role: 'warrior', defaultUnit: 'infantry',
     weapon: '青龍偃月重刀', accent: '#16a34a', govRole: 'military', govDesc: '駐守太守：攻城勝仗功勳與銅錢 +25%',
     cardImg: './assets/generals/guanyu.webp',
     avatarImg: './assets/avatars/guanyu.webp',
     aptitude: { infantry: 5, cavalry: 4, archer: 2 },
-    autoSkill: { name: '青龍斬月', cd: 7, desc: '面前 110×110 揮斬造成 130% ATK 破陣傷害', evoDesc: 'Lv.4 強化：傷害提升至 170% ATK' },
-    ultSkill: { name: '威震華夏', quote: '玉可碎而不可改其白，青龍斬！', desc: 'R=100 造成 160% ATK 重創並降敵 ATK 15%', evoDesc: 'Lv.7 強化：傷害 210% ATK、降敵 ATK 22%' },
+    autoSkill: { name: '青龍斬月', cd: 7, desc: '面前 110×110 揮斬造成 130% ATK 破陣傷害', evoDesc: 'Lv.6 強化：傷害提升至 165% ATK、範圍擴大' },
+    ultSkill: { name: '威震華夏', quote: '玉可碎而不可改其白，青龍斬！', desc: 'R=100 造成 160% ATK 重創並降敵 ATK 15%', evoDesc: 'Lv.9 強化：傷害 208% ATK、降敵 ATK 20%' },
     passive: { name: '武聖威望', desc: '攻城戰勝後武將功勳與戰利銅錢 +25%' },
   },
   zhugeliang: {
-    id: 'zhugeliang', name: '諸葛亮', courtesy: '孔明', faction: 'shu', defaultUnit: 'archer',
+    id: 'zhugeliang', name: '諸葛亮', courtesy: '孔明', faction: 'shu', role: 'strategist', defaultUnit: 'archer',
     weapon: '玄鐵八卦羽扇', accent: '#10b981', govRole: 'agro', govDesc: '駐守太守：本城建築相鄰加成 1.5 倍',
     cardImg: './assets/generals/zhugeliang.webp',
     avatarImg: './assets/avatars/zhugeliang.webp',
     aptitude: { infantry: 2, cavalry: 1, archer: 4 },
-    autoSkill: { name: '八陣緩兵', cd: 8, desc: '對 280 內敵陣施加 R=70 緩速與降攻速 20%（3s）', evoDesc: 'Lv.4 強化：緩速降攻速 30%（4.2s）' },
-    ultSkill: { name: '東風借箭', quote: '萬事俱備，只欠東風——火矢齊發！', desc: 'R=140 持續 4s 每秒 30% ATK 灼燒並緩速', evoDesc: 'Lv.7 強化：持續 5s 每秒 42% ATK 灼燒' },
+    autoSkill: { name: '八陣緩兵', cd: 8, desc: '對 280 內敵陣施加 R=70 緩速與降攻速 20%（3s）', evoDesc: 'Lv.6 強化：緩速降攻速 25%（3.8s，範圍擴大）' },
+    ultSkill: { name: '東風借箭', quote: '萬事俱備，只欠東風——火矢齊發！', desc: 'R=140 持續 4s 每秒 30% ATK 灼燒並緩速', evoDesc: 'Lv.9 強化：持續 5.2s 每秒 39% ATK 灼燒' },
     passive: { name: '奇門巧築', desc: '駐守城池所有相鄰建築加成效果 1.5 倍' },
   },
   zhouyu: {
-    id: 'zhouyu', name: '周瑜', courtesy: '公瑾', faction: 'wu', defaultUnit: 'archer',
+    id: 'zhouyu', name: '周瑜', courtesy: '公瑾', faction: 'wu', role: 'strategist', defaultUnit: 'archer',
     weapon: '赤壁火紋長弓', accent: '#dc2626', govRole: 'commerce', govDesc: '駐守太守：戰場軍令氣條充能 +20%',
     cardImg: './assets/generals/zhouyu.webp',
     avatarImg: './assets/avatars/zhouyu.webp',
     aptitude: { infantry: 3, cavalry: 2, archer: 4 },
-    autoSkill: { name: '業火連箭', cd: 7, desc: 'R=80 範圍火矢灼燒 4s（每秒 22% ATK）', evoDesc: 'Lv.4 強化：灼燒每秒 30% ATK' },
-    ultSkill: { name: '火燒赤壁', quote: '談笑間，檣櫓灰飛煙滅——火起！', desc: '300×220 大範圍烈焰 4s（每秒 28% ATK）', evoDesc: 'Lv.7 強化：持續 5s 每秒 38% ATK' },
+    autoSkill: { name: '業火連箭', cd: 7, desc: 'R=80 範圍火矢灼燒 4s（每秒 22% ATK）', evoDesc: 'Lv.6 強化：灼燒每秒 28% ATK、範圍擴大' },
+    ultSkill: { name: '火燒赤壁', quote: '談笑間，檣櫓灰飛煙滅——火起！', desc: '300×220 大範圍烈焰 4s（每秒 28% ATK）', evoDesc: 'Lv.9 強化：持續 5.2s 每秒 36% ATK 烈焰' },
     passive: { name: '水師軍略', desc: '戰鬥中軍令氣條充能效率 +20%' },
   },
   sunshangxiang: {
-    id: 'sunshangxiang', name: '孫尚香', courtesy: '梟姬', faction: 'wu', defaultUnit: 'archer',
+    id: 'sunshangxiang', name: '孫尚香', courtesy: '梟姬', faction: 'wu', role: 'warrior', defaultUnit: 'archer',
     weapon: '雙輪墨金連弩', accent: '#f43f5e', govRole: 'commerce', govDesc: '駐守太守：弓兵出征額外 +10% 免費兵力',
     cardImg: './assets/generals/sunshangxiang.webp',
     avatarImg: './assets/avatars/sunshangxiang.webp',
     aptitude: { infantry: 2, cavalry: 3, archer: 5 },
-    autoSkill: { name: '連弩點射', cd: 6, desc: '鎖定 280 內敵後排連射 2 發 65% ATK', evoDesc: 'Lv.4 強化：連射 2 發 85% ATK' },
-    ultSkill: { name: '梟姬亂舞', quote: '誰說女子不如男？看我百步穿楊！', desc: '5s 內攻速 +30%、破甲 +25%', evoDesc: 'Lv.7 強化：6.5s 內攻速 +42%、破甲 +35%' },
+    autoSkill: { name: '連弩點射', cd: 6, desc: '鎖定 280 內敵後排連射 2 發 65% ATK', evoDesc: 'Lv.6 強化：連射 2 發 82% ATK' },
+    ultSkill: { name: '梟姬亂舞', quote: '誰說女子不如男？看我百步穿楊！', desc: '5s 內攻速 +30%、破甲 +25%', evoDesc: 'Lv.9 強化：6.5s 內攻速 +40%、破甲 +33%' },
     passive: { name: '弓馬嫻熟', desc: '麾下弓兵部隊出征額外 +10% 免費先鋒兵' },
   },
 };
@@ -532,3 +532,148 @@ export const RANK_TIERS = [
   { tier: 2, title: '大將軍', minCities: 6, maxOrders: 5, rewardGold: 400, desc: '威震半壁，軍令上限提升至 5 枚' },
   { tier: 3, title: '大司馬', minCities: 9, maxOrders: 6, rewardGold: 600, desc: '總攬天下兵馬，軍令上限提升至 6 枚' },
 ];
+
+// v3.3：武將 Lv.3 雙分支天賦（武將系 vs 謀士系，2 選 1）
+export const BRANCH_TALENTS = {
+  warrior: [
+    { id: 'siege_breaker', name: '攻城破壁', desc: '本隊對敵方城池主堡傷害 +25%', effect: { fortDmgBonus: 0.25 } },
+    { id: 'iron_commander', name: '鐵血統帥', desc: '本隊 DEF +15%', effect: { squadDefBonus: 0.15 } },
+  ],
+  strategist: [
+    { id: 'grand_minister', name: '大司農', desc: '駐守城池全資源產出 +25%', effect: { governYieldBonus: 0.25 } },
+    { id: 'master_tactician', name: '軍師神算', desc: '戰鬥中軍令氣條充能 +15%', effect: { gaugeChargeBonus: 0.15 } },
+  ],
+};
+
+// v3.3：自由模式 3 項挑戰詞條（名人堂金印記錄）
+export const FREE_MODE_MODIFIERS = [
+  {
+    id: 'M1', key: 'shuffle', name: '群雄洗牌',
+    desc: '開局隨機洗牌 12 城歸屬與在野名將（鎖定自選起手城）',
+    sealName: '群雄金印',
+  },
+  {
+    id: 'M2', key: 'besieged', name: '四面楚歌',
+    desc: '移除首 3 季保護期；AI 自第 2 季起積極進攻、產兵 +20% 且無視安全距離',
+    sealName: '楚歌金印',
+  },
+  {
+    id: 'M3', key: 'lone_city', name: '孤城崛起',
+    desc: '玩家僅 1 座 Lv.1 城與 300 兵開局；3 名 AI 君主各擁 2 座 Lv.2 城',
+    sealName: '孤城金印',
+  },
+];
+
+// v3.3：自由模式 4 勢力配色（玩家＋隨機 3 AI 君主）
+export const FREE_MODE_FACTION_PALETTES = {
+  player: { id: 'player', color: '#d4a853', dark: '#78350f', light: '#fef08a', short: '主' },
+  ai1: { id: 'ai1', color: '#3b82f6', dark: '#1e3a8a', light: '#93c5fd', short: '霸' },
+  ai2: { id: 'ai2', color: '#22c55e', dark: '#14532d', light: '#86efac', short: '雄' },
+  ai3: { id: 'ai3', color: '#ef4444', dark: '#7f1d1d', light: '#fca5a5', short: '梟' },
+};
+
+// v3.3：行商市集與倉庫 14 件道具（3 消耗品 + 4 藍裝 + 7 傳奇金寶）
+export const MARKET_MANUAL_REFRESH_COST = 80;
+
+export const ITEMS = {
+  c1_wine: {
+    id: 'c1_wine', code: 'C1', name: '陳年杜康酒', tier: 'white', type: 'consumable', target: 'general',
+    cost: 120, sellPrice: 0, lockedNoSell: false, uniquePerRun: false,
+    img: './assets/items/c1_wine.webp',
+    desc: '立即為指定武將增加 +150 功勳經驗（達 Lv.3 立即觸發天賦抉擇）',
+    effect: { exp: 150 },
+  },
+  c2_salve: {
+    id: 'c2_salve', code: 'C2', name: '華佗金瘡藥', tier: 'white', type: 'consumable', target: 'city',
+    cost: 150, sellPrice: 0, lockedNoSell: false, uniquePerRun: false,
+    img: './assets/items/c2_salve.webp',
+    desc: '立即治癒指定城池 50% 現有傷兵並歸入可出擊兵力',
+    effect: { healWoundedPct: 0.50 },
+  },
+  c3_rations: {
+    id: 'c3_rations', code: 'C3', name: '急行乾糧袋', tier: 'white', type: 'consumable', target: 'global',
+    cost: 100, sellPrice: 0, lockedNoSell: false, uniquePerRun: false,
+    img: './assets/items/c3_rations.webp',
+    desc: '下次出征行軍耗糧 -30%、軍糧戰鬥時限 +5s（啟用中不可疊加）',
+    effect: { nextAtkFoodMult: 0.70, nextAtkGrainBonus: 5 },
+  },
+  a1_mirror: {
+    id: 'a1_mirror', code: 'A1', name: '精鋼護心鏡', tier: 'blue', type: 'equip', target: 'equip',
+    cost: 260, sellPrice: 130, lockedNoSell: false, uniquePerRun: false,
+    img: './assets/items/a1_mirror.webp',
+    desc: '裝備武將所率部隊 ATK +5%、DEF +5%',
+    effect: { squadAtkBonus: 0.05, squadDefBonus: 0.05 },
+  },
+  a2_steed: {
+    id: 'a2_steed', code: 'A2', name: '千里健馬', tier: 'blue', type: 'equip', target: 'equip',
+    cost: 280, sellPrice: 140, lockedNoSell: false, uniquePerRun: false,
+    img: './assets/items/a2_steed.webp',
+    desc: '裝備武將所率部隊移速 +10%',
+    effect: { squadSpdBonus: 0.10 },
+  },
+  a3_bamboo: {
+    id: 'a3_bamboo', code: 'A3', name: '竹簡兵法', tier: 'blue', type: 'equip', target: 'equip',
+    cost: 300, sellPrice: 150, lockedNoSell: false, uniquePerRun: false,
+    img: './assets/items/a3_bamboo.webp',
+    desc: '裝備武將出戰時，開場軍令氣條 +8%',
+    effect: { startGaugeBonus: 8 },
+  },
+  a4_jade: {
+    id: 'a4_jade', code: 'A4', name: '翡翠玉佩', tier: 'blue', type: 'equip', target: 'equip',
+    cost: 320, sellPrice: 160, lockedNoSell: false, uniquePerRun: false,
+    img: './assets/items/a4_jade.webp',
+    desc: '裝備武將駐守為太守時，該城全資源產出 +10%',
+    effect: { governYieldBonus: 0.10 },
+  },
+  t1_redhare: {
+    id: 't1_redhare', code: 'T1', name: '赤兔馬', tier: 'gold', type: 'equip', target: 'equip',
+    cost: 750, sellPrice: 0, lockedNoSell: true, uniquePerRun: true,
+    img: './assets/items/t1_redhare.webp',
+    desc: '部隊移速 +25%、開場軍令氣條 +10%（傳奇唯一，不可出售）',
+    effect: { squadSpdBonus: 0.25, startGaugeBonus: 10 },
+  },
+  t2_halberd: {
+    id: 't2_halberd', code: 'T2', name: '方天畫戟', tier: 'gold', type: 'equip', target: 'equip',
+    cost: 800, sellPrice: 0, lockedNoSell: true, uniquePerRun: true,
+    img: './assets/items/t2_halberd.webp',
+    desc: '部隊 ATK +12%、普攻破甲 +20%（傳奇唯一，不可出售）',
+    effect: { squadAtkBonus: 0.12, armorPierce: 0.20 },
+  },
+  t3_guandao: {
+    id: 't3_guandao', code: 'T3', name: '青龍偃月刀', tier: 'gold', type: 'equip', target: 'equip',
+    cost: 800, sellPrice: 0, lockedNoSell: true, uniquePerRun: true,
+    img: './assets/items/t3_guandao.webp',
+    desc: '部隊 ATK +10%、斬殺敵將額外回氣 +15%（傳奇唯一，不可出售）',
+    effect: { squadAtkBonus: 0.10, killGaugeBonus: 15 },
+  },
+  t4_sunzi: {
+    id: 't4_sunzi', code: 'T4', name: '孫子兵法', tier: 'gold', type: 'equip', target: 'equip',
+    cost: 850, sellPrice: 0, lockedNoSell: true, uniquePerRun: true,
+    img: './assets/items/t4_sunzi.webp',
+    desc: '開場氣條 +20%、氣條充能 +12%（受 +50% 上限約束，不可出售）',
+    effect: { startGaugeBonus: 20, gaugeChargeBonus: 0.12 },
+  },
+  t5_qingnang: {
+    id: 't5_qingnang', code: 'T5', name: '青囊書', tier: 'gold', type: 'equip', target: 'equip',
+    cost: 700, sellPrice: 0, lockedNoSell: true, uniquePerRun: true,
+    img: './assets/items/t5_qingnang.webp',
+    desc: '本隊或駐守城池戰後傷兵回收 +15%（傳奇唯一，不可出售）',
+    effect: { woundedRecoveryBonus: 0.15 },
+  },
+  t6_oxcart: {
+    id: 't6_oxcart', code: 'T6', name: '木牛流馬圖', tier: 'gold', type: 'equip', target: 'equip',
+    cost: 650, sellPrice: 0, lockedNoSell: true, uniquePerRun: true,
+    img: './assets/items/t6_oxcart.webp',
+    desc: '裝備武將所率部隊行軍耗糧 -30%、出征軍糧時限 +4s（不可出售）',
+    effect: { squadMarchFoodMult: 0.70, grainBonusSec: 4 },
+  },
+  t7_seal: {
+    id: 't7_seal', code: 'T7', name: '傳國玉璽', tier: 'gold', type: 'equip', target: 'equip',
+    cost: 1200, sellPrice: 0, lockedNoSell: true, uniquePerRun: true,
+    img: './assets/items/t7_seal.webp',
+    desc: '全國每季銅錢產出 +15%、全體武將功勳經驗 +30%（不可出售）',
+    effect: { globalGoldYieldBonus: 0.15, globalMeritXpBonus: 0.30 },
+  },
+};
+
+export const ITEM_LIST = Object.values(ITEMS);

@@ -19,12 +19,32 @@ import {
   RANK_TIERS,
   getGeneralMeta,
   isNpcGeneralId,
+  BRANCH_TALENTS,
+  FREE_MODE_MODIFIERS,
+  ITEMS,
+  ITEM_LIST,
+  MARKET_MANUAL_REFRESH_COST,
 } from './config/data.js';
 import {
   createNewGame,
   getSeasonIdx,
   getSeasonEffect,
   getSeasonLabel,
+  getActiveFactions,
+  getFactionMeta,
+  getFactionName,
+  getGeneralEquippedItem,
+  chooseGeneralBranchTalent,
+  isMarketUnlocked,
+  getMarketConfig,
+  refreshMarketShelf,
+  buyMarketItem,
+  sellWarehouseItem,
+  equipItemToGeneral,
+  unequipGeneralItem,
+  useConsumableWine,
+  useConsumableSalve,
+  useConsumableRations,
   getFactionCities,
   getFactionGenerals,
   getAvailableFactionGenerals,
@@ -477,7 +497,7 @@ function renderTitleScreen() {
           </div>
           <div class="title-actions-row">
             ${saved ? `<button id="btn-replay-coldopen" class="btn-ghost">${icon('flame', 13)} ${t('replayColdOpen')}</button>` : ''}
-            <button id="btn-start-free" class="btn-ghost" style="opacity:0.62;border-style:dashed;">${icon('crown', 13)} ${t('freeModeSoon')}</button>
+            <button id="btn-start-free" class="btn-ghost" style="${isFreeModeUnlocked() ? 'border-color:var(--gold-bright);color:var(--gold-bright);' : 'opacity:0.62;border-style:dashed;'}">${icon('crown', 13)} ${isFreeModeUnlocked() ? t('freeMode') : t('freeModeSoon')}</button>
             <button id="btn-title-privacy" class="btn-ghost">${t('privacyPolicy')}</button>
           </div>
         </div>
@@ -514,7 +534,11 @@ function renderTitleScreen() {
 
   document.getElementById('btn-start-free')?.addEventListener('click', () => {
     SFX.click();
-    showToast(t('freeModeLockedToast'));
+    if (!isFreeModeUnlocked()) {
+      showToast(t('freeModeLockToast'));
+      return;
+    }
+    openFreeModeSetupModal();
   });
 
   document.getElementById('btn-title-privacy')?.addEventListener('click', () => {
@@ -554,6 +578,11 @@ function openHallOfFameHistoryModal() {
           <span class="pill pill-gold">${tPair(`勝率 ${r.winRate}%｜名將 ${r.generalsCount} 人`, `Win ${r.winRate}% | ${r.generalsCount} Generals`)}</span>
         </div>
         <div style="font-size:11px;color:var(--ink-muted);">${tPair(`歷經 ${r.seasons} 季｜勝場 ${r.battlesWon}｜最高城池繁榮度 ${r.maxCityProsperity}`, `${r.seasons} Seasons | ${r.battlesWon} Wins | Max Prosperity ${r.maxCityProsperity}`)}｜${r.date || ''}</div>
+        ${Array.isArray(r.earnedSeals) && r.earnedSeals.length ? `<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px;">${r.earnedSeals.map((sid) => {
+          const m = FREE_MODE_MODIFIERS.find((x) => x.id === sid);
+          const sNm = m ? tData('modifiers', m.id, 'sealName', m.sealName) : sid;
+          return `<span class="pill pill-gold" style="font-size:10px;">${icon('crown', 10)} ${sNm}</span>`;
+        }).join('')}</div>` : ''}
       </div>
     `).join('');
 
@@ -570,7 +599,7 @@ function openHallOfFameHistoryModal() {
 // ================= 2. 虎牢關 30 秒試玩前導戰 =================
 function startColdOpen() {
   appState.coldOpenActive = true;
-  const demoState = createNewGame('wei', { freeMode: true });
+  const demoState = createNewGame('wei', { freeMode: false });
   demoState.generals.lubu.owner = 'wei';
   demoState.generals.lubu.level = 5;
   demoState.generals.zhaoyun.owner = 'wei';
@@ -630,11 +659,29 @@ function renderTopHudHtml(extraLeftHtml = '', domesticCity = null) {
         ${domesticCity ? `<span class="pill pill-gold">${icon('zap', 13)} ${t('domesticApLabel')} ${domesticCity.ap}/${domesticCity.maxAp || 3}</span>` : ''}
       </div>
       <div class="top-hud-group">
-        <button id="hud-roster" class="btn-ghost">${icon('users', 13)} ${t('roster')}</button>
-        <button id="hud-logs" class="btn-ghost">${icon('scroll', 13)} ${t('logs')}</button>
+        <div class="affairs-drawer-wrap">
+          <button id="hud-affairs-btn" class="btn-ghost affairs-drawer-btn">
+            ${icon('scroll', 13)} ${t('affairsDrawer')} ▾
+            ${(g.market?.hasNewStock || (g.pendingBranchChoices && g.pendingBranchChoices.length > 0)) ? '<span class="red-dot"></span>' : ''}
+          </button>
+          <div id="hud-affairs-menu" class="affairs-drawer-menu hidden">
+            <button id="hud-roster" class="affairs-drawer-item">
+              <span>${icon('users', 13)} ${t('roster')}</span>
+              ${(g.pendingBranchChoices && g.pendingBranchChoices.length > 0) ? '<span class="affairs-item-dot"></span>' : ''}
+            </button>
+            <button id="hud-logs" class="affairs-drawer-item">
+              <span>${icon('scroll', 13)} ${t('logs')}</span>
+            </button>
+            <button id="hud-market" class="affairs-drawer-item ${isMarketUnlocked(g) ? '' : 'locked'}">
+              <span>${icon('coins', 13)} ${t('marketBtn')}${isMarketUnlocked(g) ? '' : ' 🔒'}</span>
+              ${(isMarketUnlocked(g) && g.market?.hasNewStock) ? '<span class="affairs-item-dot"></span>' : ''}
+            </button>
+            <button id="hud-warehouse" class="affairs-drawer-item">
+              <span>${icon('castle', 13)} ${t('warehouseBtn')} (${(g.warehouse || []).reduce((s, w) => s + (w.qty || 1), 0)})</span>
+            </button>
+          </div>
+        </div>
         <button id="hud-settings" class="btn-ghost">${t('settings')}</button>
-        <button id="hud-fs" class="btn-icon" title="${t('fullscreen')}">${icon('expand', 14)}</button>
-        <button id="hud-mute" class="btn-icon" title="${t('audio')}">${icon(SFX.muted ? 'volumeX' : 'volume2', 14)}</button>
         <button id="hud-home" class="btn-icon" title="${t('home')}">${icon('home', 14)}</button>
       </div>
     </header>
@@ -642,16 +689,36 @@ function renderTopHudHtml(extraLeftHtml = '', domesticCity = null) {
 }
 
 function bindTopHudEvents() {
-  document.getElementById('hud-roster')?.addEventListener('click', () => { SFX.click(); openRosterModal(); });
-  document.getElementById('hud-logs')?.addEventListener('click', () => { SFX.click(); openLogsModal(); });
-  document.getElementById('hud-settings')?.addEventListener('click', () => { SFX.click(); openSettingsModal(); });
-  document.getElementById('hud-fs')?.addEventListener('click', toggleFullscreen);
-  document.getElementById('hud-mute')?.addEventListener('click', () => {
-    SFX.toggleMute();
-    if (appState.screen === 'map') renderWorldMap();
-    else if (appState.screen === 'domestic') renderDomesticScreen();
+  const drawerBtn = document.getElementById('hud-affairs-btn');
+  const drawerMenu = document.getElementById('hud-affairs-menu');
+  const closeDrawer = () => drawerMenu?.classList.add('hidden');
+  drawerBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    SFX.click();
+    drawerMenu?.classList.toggle('hidden');
   });
+  if (drawerMenu) {
+    document.addEventListener('click', (e) => {
+      if (!drawerMenu.classList.contains('hidden') && !drawerMenu.contains(e.target) && e.target !== drawerBtn) {
+        closeDrawer();
+      }
+    }, { once: false });
+  }
+  document.getElementById('hud-roster')?.addEventListener('click', () => { closeDrawer(); SFX.click(); openRosterModal(); });
+  document.getElementById('hud-logs')?.addEventListener('click', () => { closeDrawer(); SFX.click(); openLogsModal(); });
+  document.getElementById('hud-market')?.addEventListener('click', () => {
+    closeDrawer();
+    SFX.click();
+    if (!isMarketUnlocked(appState.game)) {
+      showToast(t('marketLocked'));
+      return;
+    }
+    openMarketModal();
+  });
+  document.getElementById('hud-warehouse')?.addEventListener('click', () => { closeDrawer(); SFX.click(); openWarehouseModal(); });
+  document.getElementById('hud-settings')?.addEventListener('click', () => { closeDrawer(); SFX.click(); openSettingsModal(); });
   document.getElementById('hud-home')?.addEventListener('click', () => {
+    closeDrawer();
     SFX.click();
     saveGame();
     runInkTransition(t('gameTitle'), t('returnTitle'), tPair('進度已自動保存', 'Progress Auto-Saved'), () => renderTitleScreen());
@@ -718,11 +785,11 @@ function renderWorldMap() {
   // 12 名城 2.5D 微型水墨城池物件＋勢力戰旗＋極簡銘牌
   const pinsHtml = CITIES.map((cMeta) => {
     const c = g.cities[cMeta.id];
-    const ownerColor = FACTIONS[c.owner]?.color || '#64748b';
+    const ownerColor = getFactionMeta(g, c.owner)?.color || '#64748b';
     const isSel = c.id === selCity.id;
     const isAtk = attackableSet.has(c.id);
     const isBoss = c.id === 'luoyang';
-    const isCap = c.id === FACTIONS[c.owner]?.capitalId;
+    const isCap = c.id === getFactionMeta(g, c.owner)?.capitalId;
     const spriteSrc = isBoss
       ? './assets/map/city-imperial.webp'
       : c.level >= 3
@@ -781,7 +848,7 @@ function renderWorldMap() {
       <aside class="map-sidebar">
         <div style="display:flex; flex-direction:column; gap:7px;">
           <div class="sidebar-city-head">
-            <div class="sidebar-city-name">${tData('cities', selCity.id, 'name', selCity.name)} <small style="font-size:12px; color:${FACTIONS[selCity.owner]?.color || '#ccc'};">(Lv.${selCity.level} · ${tData('factions', selCity.owner, 'name', FACTIONS[selCity.owner]?.name || t('neutral'))})</small></div>
+            <div class="sidebar-city-name">${tData('cities', selCity.id, 'name', selCity.name)} <small style="font-size:12px; color:${getFactionMeta(g, selCity.owner)?.color || '#ccc'};">(Lv.${selCity.level} · ${selCity.owner === 'neutral' ? t('neutral') : getFactionName(g, selCity.owner)})</small></div>
           </div>
 
           <div style="display:flex; flex-wrap:wrap; gap:4px;">
@@ -924,9 +991,11 @@ function renderWorldMap() {
     handleEndSeason();
   });
 
-  // 若有未處理的二選一動態事件，自動彈出
+  // 若有未處理的二選一動態事件，自動彈出；否則檢查 Lv.3 武將分支天賦佇列
   if (g.pendingEvent) {
     openDynamicEventModal(g.pendingEvent);
+  } else if (!g.gameOver && Array.isArray(g.pendingBranchChoices) && g.pendingBranchChoices.length > 0 && modalBackdrop.classList.contains('hidden')) {
+    openPendingBranchTalentModal();
   }
 }
 
@@ -1196,9 +1265,32 @@ function renderDomesticScreen() {
     const res = upgradeCity(g, city.id);
     if (!res.ok) return showToast(res.error);
     SFX.build();
-    showToast(res.toast || '升城成功！');
+    showToast(res.toast || tPair('升城成功！', 'City upgraded!'));
     saveGame();
     renderDomesticScreen();
+    if (res.showWonderHint && res.spec) {
+      const sName = tData('specials', city.id, 'name', res.spec.name);
+      const sDesc = tData('specials', city.id, 'desc', res.spec.desc);
+      const wCost = getBuildCost(g, fac, 'special');
+      openModal(`
+        <div class="modal-header">
+          <div class="modal-title">${icon('crown', 16)} ${t('wonderHintTitle')}</div>
+          <button class="btn-ghost" id="btn-close-modal">${t('close')}</button>
+        </div>
+        <div class="sidebar-card" style="border-color:var(--gold-bright);">
+          <div style="font-size:15px;font-weight:800;color:#fde047;">${sName} (${wCost} ${t('goldUnit')} · 1 AP)</div>
+          <div style="font-size:12.5px;color:#fff6dc;margin-top:6px;line-height:1.5;">${sDesc}</div>
+          <div style="font-size:11.5px;color:var(--ink-muted);margin-top:6px;">${tPair('請點選 4×4 城內任一空地，選擇金色奇觀卡片進行建造（每城限建 1 座，不列入託管自動建造）。', 'Tap any empty tile on the 4×4 city grid and choose the gilded Wonder card to build it (limit 1/city, manual build only).')}</div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn-primary" id="btn-wonder-hint-ok">${t('wonderHintBtn')}</button>
+        </div>
+      `);
+      document.getElementById('btn-close-modal')?.addEventListener('click', closeModal);
+    document.getElementById('btn-settings-fs')?.addEventListener('click', () => { SFX.click(); toggleFullscreen(); });
+    document.getElementById('btn-settings-mute')?.addEventListener('click', () => { SFX.toggleMute(); renderSettings(); });
+      document.getElementById('btn-wonder-hint-ok')?.addEventListener('click', closeModal);
+    }
   });
 
   document.getElementById('btn-recruit')?.addEventListener('click', () => {
@@ -1304,12 +1396,12 @@ function openTransferModal(fromCityId) {
             `).join('')}
           </div>
           <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:8px;">
-            <span style="font-size:12px;">${t('transferAmount')} (Max ${effectiveMax}):</span>
+            <span style="font-size:12px;">${t('transferAmount')} (${t('maxLabel')} ${effectiveMax}):</span>
             <div class="stepper-group">
               <button class="step-btn" id="btn-tr-minus" ${!canMinus ? 'disabled' : ''}>-50</button>
               <span class="step-val">${transferAmt}</span>
               <button class="step-btn" id="btn-tr-plus" ${!canPlus ? 'disabled' : ''}>+50</button>
-              <button class="step-btn" id="btn-tr-max" ${!canMax ? 'disabled' : ''}>MAX</button>
+              <button class="step-btn" id="btn-tr-max" ${!canMax ? 'disabled' : ''}>${t('maxBtn')}</button>
             </div>
             <button id="btn-do-transfer" class="btn-primary" ${effectiveMax <= 0 || transferAmt <= 0 ? 'disabled' : ''}>${t('transferExec')}</button>
           </div>
@@ -1493,30 +1585,76 @@ function openRosterModal() {
             </div>
 
             <div class="detail-section">
+              <div class="detail-section-title">${t('equipSlotTitle')}</div>
+              ${(() => {
+                const eqItem = getGeneralEquippedItem(g, gs.id);
+                if (eqItem) {
+                  const iName = tData('items', eqItem.id, 'name', eqItem.name);
+                  const iDesc = tData('items', eqItem.id, 'desc', eqItem.desc);
+                  return `
+                    <div class="equip-slot-row">
+                      <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                        <div class="item-icon-box" style="width:38px;height:38px;"><img src="${eqItem.img}" alt="${iName}" /></div>
+                        <div style="min-width:0;">
+                          <div style="font-size:12px;font-weight:800;color:${eqItem.tier === 'gold' ? '#fde047' : '#93c5fd'};">${iName}</div>
+                          <div style="font-size:11px;color:#e7e5e4;line-height:1.3;">${iDesc}</div>
+                        </div>
+                      </div>
+                      <div style="display:flex;gap:5px;flex-shrink:0;">
+                        <button class="btn-ghost" id="btn-detail-equip-change" style="padding:3px 8px;font-size:11px;">${t('equipChange')}</button>
+                        <button class="btn-danger" id="btn-detail-equip-unequip" style="padding:3px 8px;font-size:11px;">${t('equipUnequip')}</button>
+                      </div>
+                    </div>
+                  `;
+                }
+                return `
+                  <div class="equip-slot-row">
+                    <span style="font-size:12px;color:var(--ink-muted);">${t('equipEmpty')}</span>
+                    <button class="btn-ghost" id="btn-detail-equip-change" style="padding:3px 9px;font-size:11px;">${t('equipChange')}</button>
+                  </div>
+                `;
+              })()}
+            </div>
+
+            <div class="detail-section">
               <div style="display:flex; justify-content:space-between; align-items:center;">
                 <span class="detail-section-title">${t('autoSkillLabel')} ${autoName}</span>
                 <span class="pill" style="font-size:10px;">CD ${gm.autoSkill?.cd || 6}s</span>
               </div>
               <div style="font-size:12px; color:#fff6dc; line-height:1.45;">${autoDesc}</div>
               ${autoEvoDesc ? `<div class="detail-evo-row ${bonus.skillEvo ? 'unlocked' : ''}">
-                <strong>${bonus.skillEvo ? t('evoUnlocked') : t('evoLockedLv4')}:</strong> ${autoEvoDesc}
+                ${bonus.skillEvo ? `<strong>${t('evoUnlocked')}</strong> ` : ''}${autoEvoDesc}
               </div>` : ''}
             </div>
 
             <div class="detail-section">
               <div style="display:flex; justify-content:space-between; align-items:center;">
                 <span class="detail-section-title">${t('ultSkillLabel')} ${ultName}</span>
-                <span class="pill pill-gold" style="font-size:10px;">100% Gauge</span>
+                <span class="pill pill-gold" style="font-size:10px;">${t('gaugeFull')}</span>
               </div>
               ${ultQuote ? `<div style="font-size:11.5px; color:var(--gold-soft); font-style:italic;">${getLang() === 'en' ? `"${ultQuote}"` : `「${ultQuote}」`}</div>` : ''}
               <div style="font-size:12px; color:#fff6dc; line-height:1.45;">${ultDesc}</div>
               ${ultEvoDesc ? `<div class="detail-evo-row ${bonus.ultEvo ? 'unlocked' : ''}">
-                <strong>${bonus.ultEvo ? t('evoUnlocked') : t('evoLockedLv7')}:</strong> ${ultEvoDesc}
+                ${bonus.ultEvo ? `<strong>${t('evoUnlocked')}</strong> ` : ''}${ultEvoDesc}
               </div>` : ''}
             </div>
 
             <div class="detail-section">
-              <div class="detail-section-title">${t('passiveLabel')} · ${passName}</div>
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span class="detail-section-title">${t('passiveLabel')} · ${passName}</span>
+                ${(() => {
+                  if (gs.branchTalent) {
+                    const rolePool = BRANCH_TALENTS[gm.role || 'warrior'] || BRANCH_TALENTS.warrior;
+                    const tObj = rolePool.find((x) => x.id === gs.branchTalent);
+                    const tNm = tObj ? tData('talents', tObj.id, 'name', tObj.name) : gs.branchTalent;
+                    return `<span class="pill pill-gold" style="font-size:10px;">Lv.3 ${tNm}</span>`;
+                  }
+                  if (bonus.level >= 3) {
+                    return `<button id="btn-detail-choose-branch" class="btn-primary" style="padding:2px 8px;font-size:10.5px;">${t('branchPendingHint')}</button>`;
+                  }
+                  return `<span class="pill" style="font-size:10px;">Lv.3 ${tPair('分支天賦', 'Branch Talent')}</span>`;
+                })()}
+              </div>
               <div style="font-size:12px; color:#fff6dc; line-height:1.45;">${passDesc}</div>
               ${govDesc ? `<div class="detail-section-title" style="margin-top:4px;">${t('governorLabel')}</div>
               <div style="font-size:12px; color:#fde68a; line-height:1.45;">${govDesc}</div>` : ''}
@@ -1532,6 +1670,20 @@ function openRosterModal() {
         </div>
       `, { wide: true });
 
+      document.getElementById('btn-detail-equip-change')?.addEventListener('click', () => {
+        SFX.click();
+        openEquipPickerForGeneral(gs.id, () => openGeneralDetail(gs.id));
+      });
+      document.getElementById('btn-detail-equip-unequip')?.addEventListener('click', () => {
+        SFX.click();
+        const r = unequipGeneralItem(g, gs.id);
+        if (r.ok) { showToast(r.toast); saveGame(); openGeneralDetail(gs.id); }
+        else showToast(r.error);
+      });
+      document.getElementById('btn-detail-choose-branch')?.addEventListener('click', () => {
+        SFX.click();
+        openPendingBranchTalentModal(() => openGeneralDetail(gs.id));
+      });
       document.getElementById('btn-detail-back')?.addEventListener('click', () => {
         inspectingGid = null;
         SFX.click();
@@ -1791,7 +1943,7 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
     const originLoc = tData('cities', origin.id, 'name', origin.name);
     openModal(`
       <div class="modal-header">
-        <div class="modal-title">${icon('swords', 16)} ${isAttack ? `${originLoc} · ${t('deployFrom')}` : `${t('defendCity')} ${originLoc} (${tData('factions', defenseInfo.attackerFaction, 'name', FACTIONS[defenseInfo.attackerFaction]?.name || '')})`}</div>
+        <div class="modal-title">${icon('swords', 16)} ${isAttack ? `${originLoc} · ${t('deployFrom')}` : `${t('defendCity')} ${originLoc} (${getFactionName(g, defenseInfo.attackerFaction)})`}</div>
         ${isAttack ? `<button class="btn-ghost" id="btn-close-modal">${t('cancel')}</button>` : ''}
       </div>
 
@@ -2359,7 +2511,7 @@ function handleSeasonStepResult(step) {
   if (step.type === 'defense') {
     appState.pendingAiLogs = step.aiLogs || [];
     const def = step.defense;
-    const attFac = tData('factions', def.attackerFaction, 'name', FACTIONS[def.attackerFaction]?.name || tPair('敵軍', 'Enemy'));
+    const attFac = getFactionName(g, def.attackerFaction);
     const targetName = tData('cities', def.targetCityId, 'name', g.cities[def.targetCityId]?.name || '');
     const originName = tData('cities', def.originCityId, 'name', g.cities[def.originCityId]?.name || '');
     openModal(`
@@ -2394,7 +2546,7 @@ function handleSeasonStepResult(step) {
   const eff = getSeasonEffect(g.season);
   const sIdx = getSeasonIdx(g.season);
   playInkTransition(
-    tData('factions', g.playerFaction, 'name', FACTIONS[g.playerFaction].name),
+    getFactionName(g, g.playerFaction),
     tSeasonLabel(g.season),
     `${tData('seasons', sIdx, 'name', eff.name)}・${tData('seasons', sIdx, 'role', eff.role)}: ${tData('seasons', sIdx, 'shortDesc', eff.shortDesc)}`,
     1150,
@@ -2585,7 +2737,7 @@ function openSettingsModal() {
 
     const slotRows = SAVE_SLOTS.map((sKey, idx) => {
       const data = loadFromSlot(sKey);
-      const label = data ? `${tData('factions', data.playerFaction, 'name', FACTIONS[data.playerFaction]?.name || '')} · ${tSeasonLabel(data.season)} (${getFactionCities(data, data.playerFaction).length}/12)` : t('emptySlot');
+      const label = data ? `${getFactionName(data, data.playerFaction)} · ${tSeasonLabel(data.season)} (${getFactionCities(data, data.playerFaction).length}/12)` : t('emptySlot');
       return `
         <div class="save-slot-row">
           <span><strong>${t('slotLabel')} ${idx + 1}</strong>: ${label}</span>
@@ -2604,6 +2756,16 @@ function openSettingsModal() {
       </div>
 
       <div style="display:flex;flex-direction:column;gap:10px;">
+        <div class="sidebar-card">
+          <div class="sidebar-kv">
+            <span>${t('displayAudioTitle')}</span>
+            <div style="display:flex;gap:6px;">
+              <button class="btn-ghost" id="btn-settings-fs" style="padding:3px 10px;font-size:11.5px;">${icon('expand', 12)} ${t('fullscreen')}</button>
+              <button class="btn-ghost" id="btn-settings-mute" style="padding:3px 10px;font-size:11.5px;${SFX.muted ? 'border-color:#ef4444;color:#fca5a5;' : ''}">${icon(SFX.muted ? 'volumeX' : 'volume2', 12)} ${SFX.muted ? tPair('已靜音', 'Muted') : tPair('音效開啟', 'Sound On')}</button>
+            </div>
+          </div>
+        </div>
+
         <div class="sidebar-card">
           <div class="sidebar-kv"><span>${t('bgmVolume')}</span><strong id="lbl-bgm-pct">${bgmPct}%</strong></div>
           <div class="vol-row">
@@ -2802,3 +2964,629 @@ async function boot() {
 }
 
 boot();
+
+
+// ================= v3.3 自由模式開局設定頁 =================
+function openFreeModeSetupModal() {
+  const discovered = getDiscoveredGenerals();
+  const rosterPool = discovered.length > 0 ? discovered.filter((id) => GENERALS[id]) : ['caocao', 'liubei', 'sunquan'];
+  let pickedGens = [rosterPool[0] || 'caocao'];
+  let startCityId = 'xuchang';
+  const mods = { shuffle: false, besieged: false, lone_city: false };
+
+  function render() {
+    const genChips = rosterPool.map((gid) => {
+      const gm = GENERALS[gid];
+      const active = pickedGens.includes(gid);
+      return `<button class="freemode-chip ${active ? 'active' : ''}" data-fm-gen="${gid}">${tData('generals', gid, 'name', gm.name)}</button>`;
+    }).join('');
+
+    const cityChips = CITIES.map((c) => {
+      const active = !mods.shuffle && startCityId === c.id;
+      return `<button class="freemode-chip ${active ? 'active' : ''}" data-fm-city="${c.id}" ${mods.shuffle ? 'disabled' : ''}>${tData('cities', c.id, 'name', c.name)}</button>`;
+    }).join('');
+
+    const modCards = FREE_MODE_MODIFIERS.map((m) => {
+      const active = !!mods[m.key];
+      const mName = tData('modifiers', m.id, 'name', m.name);
+      const mDesc = tData('modifiers', m.id, 'desc', m.desc);
+      const sealNm = tData('modifiers', m.id, 'sealName', m.sealName);
+      return `
+        <div class="freemode-mod-card ${active ? 'active' : ''}" data-fm-mod="${m.key}">
+          <div>
+            <div style="font-size:12.5px;font-weight:800;color:${active ? '#fde047' : '#fff6dc'};">${active ? '✓ ' : ''}${mName} <span class="pill pill-gold" style="font-size:10px;margin-left:4px;">${sealNm}</span></div>
+            <div style="font-size:11px;color:var(--ink-muted);margin-top:2px;">${mDesc}</div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    openModal(`
+      <div class="modal-header">
+        <div class="modal-title">${icon('crown', 16)} ${t('freeModeTitle')}</div>
+        <button class="btn-ghost" id="btn-close-modal">${t('close')}</button>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;max-height:62dvh;overflow-y:auto;">
+        <div class="freemode-section">
+          <div style="font-size:12px;font-weight:800;color:var(--gold-soft);">${t('freeModePickGens')} (${pickedGens.length}/3)</div>
+          <div class="freemode-chip-grid">${genChips}</div>
+        </div>
+        <div class="freemode-section ${mods.shuffle ? 'is-disabled' : ''}">
+          <div style="font-size:12px;font-weight:800;color:var(--gold-soft);">${t('freeModePickCity')}</div>
+          ${mods.shuffle ? `<div style="font-size:11px;color:#fde047;margin-top:3px;">${t('freeModeShuffleLocked')}</div>` : ''}
+          <div class="freemode-chip-grid">${cityChips}</div>
+        </div>
+        <div class="freemode-section">
+          <div style="font-size:12px;font-weight:800;color:var(--gold-soft);margin-bottom:5px;">${t('freeModeModifiers')}</div>
+          <div style="display:flex;flex-direction:column;gap:5px;">${modCards}</div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-ghost" id="btn-fm-cancel">${t('cancel')}</button>
+        <button class="btn-primary" id="btn-fm-go" ${pickedGens.length === 0 ? 'disabled' : ''}>${icon('swords', 14)} ${t('freeModeStart')}</button>
+      </div>
+    `, { wide: true });
+
+    document.getElementById('btn-close-modal')?.addEventListener('click', closeModal);
+    document.getElementById('btn-fm-cancel')?.addEventListener('click', closeModal);
+    modalBox.querySelectorAll('[data-fm-gen]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        SFX.click();
+        const gid = btn.dataset.fmGen;
+        if (pickedGens.includes(gid)) {
+          if (pickedGens.length > 1) pickedGens = pickedGens.filter((x) => x !== gid);
+        } else if (pickedGens.length < 3) {
+          pickedGens.push(gid);
+        } else {
+          showToast(tPair('最多選擇 3 名初始武將', 'Max 3 starting generals'));
+        }
+        render();
+      });
+    });
+    modalBox.querySelectorAll('[data-fm-city]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (mods.shuffle) return;
+        SFX.click();
+        startCityId = btn.dataset.fmCity;
+        render();
+      });
+    });
+    modalBox.querySelectorAll('[data-fm-mod]').forEach((card) => {
+      card.addEventListener('click', () => {
+        SFX.click();
+        const k = card.dataset.fmMod;
+        mods[k] = !mods[k];
+        render();
+      });
+    });
+    document.getElementById('btn-fm-go')?.addEventListener('click', () => {
+      SFX.unlockAndPlay();
+      SFX.click();
+      closeModal();
+      const newGame = createNewGame('player', {
+        freeMode: true,
+        startingGenerals: pickedGens,
+        startCityId,
+        modifiers: mods,
+      });
+      appState.game = newGame;
+      appState.selectedCityId = newGame.selectedCityId;
+      appState.mapZoom = 1.0;
+      appState.mapPanX = 0;
+      appState.mapPanY = 0;
+      saveGame();
+      runInkTransition(
+        getFactionName(newGame, 'player'),
+        tSeasonLabel(1),
+        tPair('自由模式・群雄逐鹿', 'Free Mode · Rise of Warlords'),
+        () => renderWorldMap()
+      );
+    });
+  }
+  render();
+}
+
+// ================= v3.3 武將 Lv.3 分支天賦佇列彈窗 =================
+function openPendingBranchTalentModal(onComplete = null) {
+  const g = appState.game;
+  if (!g || !Array.isArray(g.pendingBranchChoices) || g.pendingBranchChoices.length === 0) {
+    if (onComplete) onComplete();
+    return;
+  }
+  const gid = g.pendingBranchChoices[0];
+  const gs = g.generals[gid];
+  const gm = GENERALS[gid];
+  if (!gs || !gm || gs.branchTalent || gs.owner !== g.playerFaction) {
+    g.pendingBranchChoices.shift();
+    openPendingBranchTalentModal(onComplete);
+    return;
+  }
+  const role = gm.role || 'warrior';
+  const pool = BRANCH_TALENTS[role] || BRANCH_TALENTS.warrior;
+  const gName = tData('generals', gid, 'name', gm.name);
+
+  openModal(`
+    <div class="modal-header">
+      <div class="modal-title">${icon('crown', 16)} ${t('branchTitle')}</div>
+      <span class="pill pill-gold">${gName} · Lv.${gs.level}</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;">
+      <img src="${gm.avatarImg}" alt="${gName}" style="width:48px;height:48px;border-radius:8px;border:1.5px solid var(--gold-bright);object-fit:cover;" />
+      <div style="font-size:12.5px;color:#fff6dc;line-height:1.45;">
+        ${tPair(`【${gName}】功勳已達 Lv.3，請從以下兩項專屬分支天賦中擇一永久習得：`, `${gName} reached Lv.3! Choose one permanent branch talent:`)}
+      </div>
+    </div>
+    <div class="branch-choice-grid">
+      ${pool.map((tal) => {
+        const tNm = tData('talents', tal.id, 'name', tal.name);
+        const tDs = tData('talents', tal.id, 'desc', tal.desc);
+        return `
+          <button class="branch-choice-card" data-branch-id="${tal.id}">
+            <div style="font-size:14px;font-weight:800;color:#fde047;">${tNm}</div>
+            <div style="font-size:12px;color:#fff6dc;line-height:1.45;">${tDs}</div>
+            <div style="margin-top:auto;font-size:11px;color:var(--gold-soft);font-weight:700;">→ ${t('branchChoose')}</div>
+          </button>
+        `;
+      }).join('')}
+    </div>
+  `);
+
+  modalBox.querySelectorAll('[data-branch-id]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      SFX.build();
+      const res = chooseGeneralBranchTalent(g, gid, btn.dataset.branchId);
+      if (res.ok) {
+        showToast(res.toast);
+        saveGame();
+      }
+      closeModal();
+      if (g.pendingBranchChoices.length > 0) {
+        openPendingBranchTalentModal(onComplete);
+      } else {
+        if (appState.screen === 'map') renderWorldMap();
+        else if (appState.screen === 'domestic') renderDomesticScreen();
+        if (onComplete) onComplete();
+      }
+    });
+  });
+}
+
+// ================= v3.3 0 AP 武將換裝挑選器（從武將詳情觸發） =================
+function openEquipPickerForGeneral(generalId, onBack = null) {
+  const g = appState.game;
+  const gm = GENERALS[generalId];
+  const gName = tData('generals', generalId, 'name', gm?.name || generalId);
+  const equips = (g.warehouse || []).filter((w) => ITEMS[w.itemId]?.type === 'equip');
+
+  openModal(`
+    <div class="modal-header">
+      <div class="modal-title">${icon('swords', 15)} ${gName} · ${t('equipChange')}</div>
+      <button class="btn-ghost" id="btn-ep-back">${t('close')}</button>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:6px;max-height:55dvh;overflow-y:auto;">
+      ${equips.length === 0 ? `<div style="font-size:12px;color:var(--ink-muted);padding:12px 0;">${t('whEmpty')}</div>` : equips.map((w) => {
+        const meta = ITEMS[w.itemId];
+        const iName = tData('items', meta.id, 'name', meta.name);
+        const iDesc = tData('items', meta.id, 'desc', meta.desc);
+        const eqBy = w.equippedBy ? tData('generals', w.equippedBy, 'name', GENERALS[w.equippedBy]?.name || w.equippedBy) : null;
+        return `
+          <div class="wh-row tier-${meta.tier}">
+            <div class="item-icon-box" style="width:40px;height:40px;"><img src="${meta.img}" alt="${iName}" /></div>
+            <div style="flex:1;min-width:0;">
+              <div style="font-size:12.5px;font-weight:800;color:${meta.tier === 'gold' ? '#fde047' : '#93c5fd'};">${iName} ${eqBy ? `<span class="pill" style="font-size:10px;">${eqBy} ${t('whEquippedBy')}</span>` : ''}</div>
+              <div style="font-size:11px;color:#e7e5e4;">${iDesc}</div>
+            </div>
+            <button class="btn-primary" data-pick-uid="${w.uid}" style="padding:4px 10px;font-size:11px;" ${w.equippedBy === generalId ? 'disabled' : ''}>${w.equippedBy === generalId ? t('whEquippedBy') : tPair('裝備', 'Equip')}</button>
+          </div>
+        `;
+      }).join('')}
+    </div>
+  `);
+
+  document.getElementById('btn-ep-back')?.addEventListener('click', () => { SFX.click(); if (onBack) onBack(); else closeModal(); });
+  modalBox.querySelectorAll('[data-pick-uid]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      SFX.build();
+      const res = equipItemToGeneral(g, btn.dataset.pickUid, generalId);
+      showToast(res.ok ? res.toast : res.error);
+      saveGame();
+      if (onBack) onBack(); else closeModal();
+    });
+  });
+}
+
+// ================= v3.3 行商市集（16:9 左右分割介面） =================
+function openMarketModal() {
+  const g = appState.game;
+  if (!g.market?.shelf || g.market.shelf.length === 0) {
+    refreshMarketShelf(g, false);
+  }
+  if (g.market) g.market.hasNewStock = false;
+  saveGame();
+
+  let selectedSlotIdx = 0;
+  let whTab = 'all';
+
+  function render() {
+    const cfg = getMarketConfig(g);
+    const tr = g.treasuries[g.playerFaction];
+    const shelf = g.market?.shelf || [];
+    const selSlot = shelf[selectedSlotIdx] || shelf[0];
+    const selMeta = selSlot ? ITEMS[selSlot.itemId] : null;
+
+    const shelfHtml = shelf.map((sl, idx) => {
+      const meta = ITEMS[sl.itemId];
+      if (!meta) return '';
+      const iName = tData('items', meta.id, 'name', meta.name);
+      const iDesc = tData('items', meta.id, 'desc', meta.desc);
+      const canBuy = !sl.sold && tr.gold >= meta.cost;
+      return `
+        <div class="item-card tier-${meta.tier} ${idx === selectedSlotIdx ? 'selected' : ''} ${sl.sold ? 'sold' : ''}" data-mk-slot="${idx}">
+          <div style="display:flex;align-items:center;gap:7px;">
+            <div class="item-icon-box"><img src="${meta.img}" alt="${iName}" /></div>
+            <div style="min-width:0;">
+              <div style="font-size:12px;font-weight:800;color:${meta.tier === 'gold' ? '#fde047' : meta.tier === 'blue' ? '#93c5fd' : '#f1f5f9'};">${iName}</div>
+              <div style="font-size:11px;color:var(--gold-soft);font-weight:700;">${meta.cost} ${t('goldUnit')}</div>
+            </div>
+          </div>
+          <div style="font-size:10.5px;color:#e7e5e4;line-height:1.35;flex:1;">${iDesc}</div>
+          <button class="btn-primary" data-mk-buy="${idx}" style="width:100%;padding:4px 6px;font-size:11px;" ${!canBuy ? 'disabled' : ''}>
+            ${sl.sold ? t('marketSoldOut') : `${t('marketBuy')} (${meta.cost})`}
+          </button>
+        </div>
+      `;
+    }).join('');
+
+    const whList = (g.warehouse || []).filter((w) => {
+      const m = ITEMS[w.itemId];
+      if (!m) return false;
+      if (whTab === 'equip') return m.type === 'equip';
+      if (whTab === 'consumable') return m.type === 'consumable';
+      return true;
+    });
+
+    const whHtml = whList.length === 0
+      ? `<div style="font-size:11.5px;color:var(--ink-muted);padding:12px 4px;">${t('whEmpty')}</div>`
+      : whList.map((w) => {
+          const m = ITEMS[w.itemId];
+          const iName = tData('items', m.id, 'name', m.name);
+          const eqBy = w.equippedBy ? tData('generals', w.equippedBy, 'name', GENERALS[w.equippedBy]?.name || w.equippedBy) : null;
+          return `
+            <div class="wh-row tier-${m.tier}">
+              <div class="item-icon-box" style="width:34px;height:34px;"><img src="${m.img}" alt="${iName}" /></div>
+              <div style="flex:1;min-width:0;">
+                <div style="font-size:11.5px;font-weight:800;color:${m.tier === 'gold' ? '#fde047' : m.tier === 'blue' ? '#93c5fd' : '#f1f5f9'};">
+                  ${iName}${(w.qty || 1) > 1 ? ` ×${w.qty}` : ''}
+                </div>
+                <div style="font-size:10px;color:var(--ink-muted);">
+                  ${eqBy ? `🔒 ${eqBy} ${t('whEquippedBy')}` : (m.lockedNoSell ? `🔒 ${t('whLockedNoSell')}` : (m.type === 'consumable' ? t('whTabConsumable') : tPair('未裝備', 'Unequipped')))}
+                </div>
+              </div>
+              ${(!eqBy && m.tier === 'blue' && m.sellPrice > 0)
+                ? `<button class="btn-danger" data-mk-sell="${w.uid}" style="padding:2px 7px;font-size:10.5px;">${t('whSell')} +${m.sellPrice}</button>`
+                : ''}
+            </div>
+          `;
+        }).join('');
+
+    let compareText = '';
+    if (selMeta) {
+      const sameTierOwned = (g.warehouse || []).filter((w) => ITEMS[w.itemId]?.type === selMeta.type).length;
+      compareText = tPair(
+        `預覽【${selMeta.name}】：${selMeta.desc}｜倉庫同類物品：${sameTierOwned} 件`,
+        `Selected [${tData('items', selMeta.id, 'name', selMeta.name)}]: ${tData('items', selMeta.id, 'desc', selMeta.desc)} | Owned similar: ${sameTierOwned}`
+      );
+    }
+
+    openModal(`
+      <div class="modal-header">
+        <div class="modal-title">${icon('coins', 16)} ${t('marketTitle')}</div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <button class="btn-ghost" id="btn-mk-to-wh" style="font-size:11.5px;">${t('warehouseTitle')}</button>
+          <button class="btn-ghost" id="btn-close-modal">${t('close')}</button>
+        </div>
+      </div>
+      <div class="market-shell">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            <span class="pill pill-gold">${icon('coins', 12)} ${tr.gold}</span>
+            <span class="pill">${t('marketGoldRate')} ${cfg.goldPct}% (${cfg.slots} ${tPair('格', 'Slots')})</span>
+          </div>
+          <button class="btn-ghost" id="btn-mk-refresh" style="font-size:11.5px;padding:4px 10px;" ${(g.market?.manualRefreshedThisSeason || tr.gold < MARKET_MANUAL_REFRESH_COST) ? 'disabled' : ''}>
+            ${g.market?.manualRefreshedThisSeason ? t('marketRefreshed') : t('marketRefresh')}
+          </button>
+        </div>
+
+        <div class="market-split">
+          <div class="market-pane">
+            <div class="market-shelf-grid">${shelfHtml}</div>
+          </div>
+          <div class="market-pane">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <strong style="font-size:12px;color:var(--gold-soft);">${t('warehouseTitle')}</strong>
+              <div class="wh-tabs">
+                <button class="wh-tab-btn ${whTab === 'all' ? 'active' : ''}" data-mk-tab="all">${t('whTabAll')}</button>
+                <button class="wh-tab-btn ${whTab === 'equip' ? 'active' : ''}" data-mk-tab="equip">${t('whTabEquip')}</button>
+                <button class="wh-tab-btn ${whTab === 'consumable' ? 'active' : ''}" data-mk-tab="consumable">${t('whTabConsumable')}</button>
+              </div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:5px;">${whHtml}</div>
+          </div>
+        </div>
+
+        <div class="market-compare-strip">
+          <span>${compareText}</span>
+        </div>
+      </div>
+    `, { wide: true });
+
+    document.getElementById('btn-close-modal')?.addEventListener('click', () => {
+      closeModal();
+      if (appState.screen === 'map') renderWorldMap();
+      else if (appState.screen === 'domestic') renderDomesticScreen();
+    });
+    document.getElementById('btn-mk-to-wh')?.addEventListener('click', () => { SFX.click(); openWarehouseModal(); });
+    document.getElementById('btn-mk-refresh')?.addEventListener('click', () => {
+      const r = refreshMarketShelf(g, true);
+      if (r.ok) { SFX.build(); showToast(r.toast); saveGame(); render(); }
+      else showToast(r.error);
+    });
+    modalBox.querySelectorAll('[data-mk-slot]').forEach((el) => {
+      el.addEventListener('click', (e) => {
+        if (e.target.closest('[data-mk-buy]')) return;
+        selectedSlotIdx = Number(el.dataset.mkSlot);
+        render();
+      });
+    });
+    modalBox.querySelectorAll('[data-mk-buy]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const r = buyMarketItem(g, Number(btn.dataset.mkBuy));
+        if (r.ok) { SFX.build(); showToast(r.toast); saveGame(); render(); }
+        else showToast(r.error);
+      });
+    });
+    modalBox.querySelectorAll('[data-mk-sell]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const r = sellWarehouseItem(g, btn.dataset.mkSell);
+        if (r.ok) { SFX.click(); showToast(r.toast); saveGame(); render(); }
+        else showToast(r.error);
+      });
+    });
+    modalBox.querySelectorAll('[data-mk-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => { SFX.click(); whTab = btn.dataset.mkTab; render(); });
+    });
+  }
+  render();
+}
+
+// ================= v3.3 獨立倉庫彈窗（三向 0 AP 換裝＋3 種消耗品流程） =================
+function openWarehouseModal(initialTab = 'all') {
+  const g = appState.game;
+  let tab = initialTab;
+  let selectedUid = null;
+
+  function openConsumableFlow(itemId) {
+    if (itemId === 'c3_rations') {
+      const r = useConsumableRations(g);
+      if (r.ok) { SFX.build(); showToast(r.toast); saveGame(); render(); }
+      else showToast(r.error);
+      return;
+    }
+    if (itemId === 'c1_wine') {
+      const myGens = getFactionGenerals(g, g.playerFaction);
+      openModal(`
+        <div class="modal-header">
+          <div class="modal-title">${tData('items', 'c1_wine', 'name', ITEMS.c1_wine.name)} (+150 EXP)</div>
+          <button class="btn-ghost" id="btn-c-back">${t('close')}</button>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px;max-height:55dvh;overflow-y:auto;">
+          ${myGens.map((gs) => {
+            const gm = GENERALS[gs.id];
+            const nextXp = GENERAL_XP_CURVE[gs.level + 1] || null;
+            const gName = tData('generals', gs.id, 'name', gm.name);
+            return `
+              <div class="wh-row">
+                <img src="${gm.avatarImg}" alt="${gName}" style="width:36px;height:36px;border-radius:6px;object-fit:cover;" />
+                <div style="flex:1;">
+                  <div style="font-size:12.5px;font-weight:800;color:#fff6dc;">${gName} · Lv.${gs.level}</div>
+                  <div style="font-size:11px;color:var(--ink-muted);">EXP ${gs.xp || 0}${nextXp ? ` / ${nextXp}` : ' (MAX)'}</div>
+                </div>
+                <button class="btn-primary" data-wine-gen="${gs.id}" style="padding:4px 10px;font-size:11px;" ${gs.level >= GENERAL_MAX_LEVEL ? 'disabled' : ''}>${t('whUseBtn')}</button>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `);
+      document.getElementById('btn-c-back')?.addEventListener('click', () => { SFX.click(); render(); });
+      modalBox.querySelectorAll('[data-wine-gen]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const r = useConsumableWine(g, btn.dataset.wineGen);
+          if (r.ok) {
+            SFX.build();
+            showToast(r.toast);
+            saveGame();
+            if (g.pendingBranchChoices?.length > 0) {
+              openPendingBranchTalentModal(() => render());
+            } else {
+              render();
+            }
+          } else showToast(r.error);
+        });
+      });
+      return;
+    }
+    if (itemId === 'c2_salve') {
+      const woundedCities = getFactionCities(g, g.playerFaction).filter((c) => (c.wounded || 0) > 0);
+      openModal(`
+        <div class="modal-header">
+          <div class="modal-title">${tData('items', 'c2_salve', 'name', ITEMS.c2_salve.name)} (50%)</div>
+          <button class="btn-ghost" id="btn-c-back">${t('close')}</button>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px;max-height:55dvh;overflow-y:auto;">
+          ${woundedCities.length === 0 ? `<div style="font-size:12px;color:var(--ink-muted);padding:10px 0;">${tPair('目前全國各城均無傷兵。', 'No cities currently have wounded troops.')}</div>` : woundedCities.map((c) => {
+            const heal = Math.max(1, Math.ceil(c.wounded * 0.5));
+            return `
+              <div class="wh-row">
+                <div style="flex:1;">
+                  <div style="font-size:12.5px;font-weight:800;color:#fff6dc;">${tData('cities', c.id, 'name', c.name)}</div>
+                  <div style="font-size:11px;color:#86efac;">${tPair(`傷兵 ${c.wounded} → ${c.wounded - heal}（立即恢復 +${heal} 兵）`, `Wounded ${c.wounded} → ${c.wounded - heal} (+${heal} troops)`)}</div>
+                </div>
+                <button class="btn-primary" data-salve-city="${c.id}" style="padding:4px 10px;font-size:11px;">${t('whUseBtn')}</button>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `);
+      document.getElementById('btn-c-back')?.addEventListener('click', () => { SFX.click(); render(); });
+      modalBox.querySelectorAll('[data-salve-city]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const r = useConsumableSalve(g, btn.dataset.salveCity);
+          if (r.ok) { SFX.build(); showToast(r.toast); saveGame(); render(); }
+          else showToast(r.error);
+        });
+      });
+    }
+  }
+
+  function render() {
+    const list = (g.warehouse || []).filter((w) => {
+      const m = ITEMS[w.itemId];
+      if (!m) return false;
+      if (tab === 'equip') return m.type === 'equip';
+      if (tab === 'consumable') return m.type === 'consumable';
+      return true;
+    });
+    const selEntry = list.find((w) => w.uid === selectedUid) || list[0] || null;
+    if (selEntry) selectedUid = selEntry.uid;
+    const selMeta = selEntry ? ITEMS[selEntry.itemId] : null;
+    const myGens = getFactionGenerals(g, g.playerFaction);
+
+    const leftHtml = list.length === 0
+      ? `<div style="font-size:12px;color:var(--ink-muted);padding:14px 4px;">${t('whEmpty')}</div>`
+      : list.map((w) => {
+          const m = ITEMS[w.itemId];
+          const iName = tData('items', m.id, 'name', m.name);
+          const eqBy = w.equippedBy ? tData('generals', w.equippedBy, 'name', GENERALS[w.equippedBy]?.name || w.equippedBy) : null;
+          return `
+            <div class="wh-row tier-${m.tier}" data-wh-sel="${w.uid}" style="cursor:pointer;${w.uid === selectedUid ? 'box-shadow:0 0 0 1.5px #fde047;' : ''}">
+              <div class="item-icon-box" style="width:38px;height:38px;"><img src="${m.img}" alt="${iName}" /></div>
+              <div style="flex:1;min-width:0;">
+                <div style="font-size:12px;font-weight:800;color:${m.tier === 'gold' ? '#fde047' : m.tier === 'blue' ? '#93c5fd' : '#f1f5f9'};">${iName}${(w.qty || 1) > 1 ? ` ×${w.qty}` : ''}</div>
+                <div style="font-size:10.5px;color:var(--ink-muted);">${eqBy ? `🔒 ${eqBy} ${t('whEquippedBy')}` : tData('items', m.id, 'desc', m.desc)}</div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+    let rightHtml = `<div style="font-size:12px;color:var(--ink-muted);padding:12px;">${t('whEmpty')}</div>`;
+    if (selEntry && selMeta) {
+      const iName = tData('items', selMeta.id, 'name', selMeta.name);
+      const iDesc = tData('items', selMeta.id, 'desc', selMeta.desc);
+      if (selMeta.type === 'consumable') {
+        rightHtml = `
+          <div style="display:flex;align-items:center;gap:9px;">
+            <div class="item-icon-box"><img src="${selMeta.img}" alt="${iName}" /></div>
+            <div>
+              <div style="font-size:13.5px;font-weight:800;color:#fff6dc;">${iName} ×${selEntry.qty || 1}</div>
+              <div style="font-size:11.5px;color:var(--ink-muted);margin-top:2px;">${iDesc}</div>
+            </div>
+          </div>
+          <button class="btn-primary" id="btn-wh-use-item" style="width:100%;margin-top:8px;">${t('whUseBtn')} ${iName}</button>
+        `;
+      } else {
+        const eqBy = selEntry.equippedBy;
+        rightHtml = `
+          <div style="display:flex;align-items:center;gap:9px;margin-bottom:6px;">
+            <div class="item-icon-box"><img src="${selMeta.img}" alt="${iName}" /></div>
+            <div style="flex:1;">
+              <div style="font-size:13.5px;font-weight:800;color:${selMeta.tier === 'gold' ? '#fde047' : '#93c5fd'};">${iName}</div>
+              <div style="font-size:11px;color:#e7e5e4;margin-top:2px;">${iDesc}</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
+            ${eqBy ? `<button class="btn-ghost" id="btn-wh-unequip" style="font-size:11px;padding:4px 9px;">${t('whUnequipBtn')}</button>` : ''}
+            ${(!eqBy && selMeta.tier === 'blue' && selMeta.sellPrice > 0) ? `<button class="btn-danger" id="btn-wh-sell" style="font-size:11px;padding:4px 9px;">${t('whSell')} (+${selMeta.sellPrice})</button>` : ''}
+            ${selMeta.lockedNoSell ? `<span class="pill pill-gold" style="font-size:10px;">🔒 ${t('whLockedNoSell')}</span>` : ''}
+          </div>
+          <div style="font-size:11.5px;font-weight:800;color:var(--gold-soft);margin-bottom:4px;">${eqBy ? t('whTransferBtn') : t('whGrantBtn')} (0 AP)</div>
+          <div style="display:flex;flex-direction:column;gap:4px;">
+            ${myGens.map((gs) => {
+              const gm = GENERALS[gs.id];
+              const gName = tData('generals', gs.id, 'name', gm.name);
+              const curEq = getGeneralEquippedItem(g, gs.id);
+              const curNm = curEq ? tData('items', curEq.id, 'name', curEq.name) : t('equipEmpty');
+              const isSame = eqBy === gs.id;
+              return `
+                <div class="wh-row" style="padding:4px 7px;">
+                  <img src="${gm.avatarImg}" alt="${gName}" style="width:28px;height:28px;border-radius:5px;object-fit:cover;" />
+                  <div style="flex:1;min-width:0;">
+                    <div style="font-size:11.5px;font-weight:700;color:#fff6dc;">${gName} <small style="color:var(--gold-soft);">Lv.${gs.level}</small></div>
+                    <div style="font-size:10px;color:var(--ink-muted);">${curNm}</div>
+                  </div>
+                  <button class="btn-primary" data-wh-grant="${gs.id}" style="padding:3px 8px;font-size:10.5px;" ${isSame ? 'disabled' : ''}>${isSame ? t('whEquippedBy') : (curEq ? tPair('互換', 'Swap') : tPair('授予', 'Equip'))}</button>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
+      }
+    }
+
+    openModal(`
+      <div class="modal-header">
+        <div class="modal-title">${icon('castle', 16)} ${t('warehouseTitle')}</div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          ${isMarketUnlocked(g) ? `<button class="btn-ghost" id="btn-wh-to-mk" style="font-size:11.5px;">${t('marketTitle')}</button>` : ''}
+          <button class="btn-ghost" id="btn-close-modal">${t('close')}</button>
+        </div>
+      </div>
+      <div class="wh-tabs" style="margin-bottom:6px;">
+        <button class="wh-tab-btn ${tab === 'all' ? 'active' : ''}" data-wh-tab="all">${t('whTabAll')}</button>
+        <button class="wh-tab-btn ${tab === 'equip' ? 'active' : ''}" data-wh-tab="equip">${t('whTabEquip')}</button>
+        <button class="wh-tab-btn ${tab === 'consumable' ? 'active' : ''}" data-wh-tab="consumable">${t('whTabConsumable')}</button>
+      </div>
+      <div class="market-split">
+        <div class="market-pane">${leftHtml}</div>
+        <div class="market-pane">${rightHtml}</div>
+      </div>
+    `, { wide: true });
+
+    document.getElementById('btn-close-modal')?.addEventListener('click', () => {
+      closeModal();
+      if (appState.screen === 'map') renderWorldMap();
+      else if (appState.screen === 'domestic') renderDomesticScreen();
+    });
+    document.getElementById('btn-wh-to-mk')?.addEventListener('click', () => { SFX.click(); openMarketModal(); });
+    modalBox.querySelectorAll('[data-wh-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => { SFX.click(); tab = btn.dataset.whTab; render(); });
+    });
+    modalBox.querySelectorAll('[data-wh-sel]').forEach((el) => {
+      el.addEventListener('click', () => { SFX.click(); selectedUid = el.dataset.whSel; render(); });
+    });
+    document.getElementById('btn-wh-use-item')?.addEventListener('click', () => {
+      if (selMeta) openConsumableFlow(selMeta.id);
+    });
+    document.getElementById('btn-wh-unequip')?.addEventListener('click', () => {
+      if (!selEntry?.equippedBy) return;
+      const r = unequipGeneralItem(g, selEntry.equippedBy);
+      if (r.ok) { SFX.click(); showToast(r.toast); saveGame(); render(); }
+      else showToast(r.error);
+    });
+    document.getElementById('btn-wh-sell')?.addEventListener('click', () => {
+      if (!selEntry) return;
+      const r = sellWarehouseItem(g, selEntry.uid);
+      if (r.ok) { SFX.click(); showToast(r.toast); saveGame(); selectedUid = null; render(); }
+      else showToast(r.error);
+    });
+    modalBox.querySelectorAll('[data-wh-grant]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!selEntry) return;
+        const r = equipItemToGeneral(g, selEntry.uid, btn.dataset.whGrant);
+        if (r.ok) { SFX.build(); showToast(r.toast); saveGame(); render(); }
+        else showToast(r.error);
+      });
+    });
+  }
+  render();
+}
