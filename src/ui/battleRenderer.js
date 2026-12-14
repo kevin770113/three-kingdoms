@@ -55,7 +55,7 @@ export function createBattleRenderer(canvas) {
       ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
     }
 
-    const t = engine.elapsed || 0;
+    const elapsed = engine.elapsed || 0;
     const padX = W * 0.02;
     const usableW = W - padX * 2;
     const usableH = H;
@@ -82,7 +82,7 @@ export function createBattleRenderer(canvas) {
     ctx.fillRect(0, 0, W, H);
 
     // 2. 遠景烽火狼煙（敵城後方飄升）
-    drawWarSmoke(ctx, toScreen(engine.forts.defender.x + 18, engine.forts.defender.y - 68), t);
+    drawWarSmoke(ctx, toScreen(engine.forts.defender.x + 18, engine.forts.defender.y - 68), elapsed);
 
     // 3. 地面戰痕殘留層（插地箭矢、焦黑火痕、斷裂兵器，上限 40）
     for (const d of (engine.fx.decals || [])) {
@@ -144,11 +144,11 @@ export function createBattleRenderer(canvas) {
     const queue = [];
     queue.push({
       y: engine.forts.attacker.y,
-      fn: () => drawFort(ctx, toScreen(engine.forts.attacker.x, engine.forts.attacker.y), engine.forts.attacker, attCol, engine.isPlayerAttacker ? t('ourCamp') : t('enemyCamp'), loadImg('./assets/buildings/barracks.webp'), true, t, sc),
+      fn: () => drawFort(ctx, toScreen(engine.forts.attacker.x, engine.forts.attacker.y), engine.forts.attacker, attCol, engine.isPlayerAttacker ? t('ourCamp') : t('enemyCamp'), loadImg('./assets/buildings/barracks.webp'), true, elapsed, sc),
     });
     queue.push({
       y: engine.forts.defender.y,
-      fn: () => drawFort(ctx, toScreen(engine.forts.defender.x, engine.forts.defender.y), engine.forts.defender, defCol, engine.cityName, loadImg('./assets/buildings/hall.webp'), false, t, sc),
+      fn: () => drawFort(ctx, toScreen(engine.forts.defender.x, engine.forts.defender.y), engine.forts.defender, defCol, engine.cityName, loadImg('./assets/buildings/hall.webp'), false, elapsed, sc),
     });
 
     for (const u of engine.units) {
@@ -158,12 +158,12 @@ export function createBattleRenderer(canvas) {
         if (!s.alive) continue;
         queue.push({
           y: s.y,
-          fn: () => drawSoldier(ctx, toScreen(s.x, s.y), u, s, col, t, sc),
+          fn: () => drawSoldier(ctx, toScreen(s.x, s.y), u, s, col, elapsed, sc),
         });
       }
       queue.push({
         y: u.y + 1,
-        fn: () => drawLeader(ctx, toScreen(u.x, u.y), u, col, t, sc),
+        fn: () => drawLeader(ctx, toScreen(u.x, u.y), u, col, elapsed, sc),
       });
     }
 
@@ -291,7 +291,7 @@ export function createBattleRenderer(canvas) {
     }
 
     // 11. 四季天氣粒子＋電影暗角
-    drawSeasonWeather(ctx, W, H, engine.seasonIdx || 0, weatherParticles, t);
+    drawSeasonWeather(ctx, W, H, engine.seasonIdx || 0, weatherParticles, elapsed);
     const vig = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.36, W / 2, H / 2, Math.max(W, H) * 0.72);
     vig.addColorStop(0, 'rgba(0,0,0,0)');
     vig.addColorStop(1, 'rgba(10, 7, 4, 0.42)');
@@ -343,7 +343,7 @@ function drawBanner(ctx, x, y, color, h, t) {
   ctx.restore();
 }
 
-function drawSoldier(ctx, sp, u, s, col, t, sc) {
+function drawSoldier(ctx, sp, u, s, col, elapsed, sc) {
   const drawSz = Math.round((u.isSpecial ? 40 : 34) * Math.max(0.75, sc * 1.15));
   const bob = Math.abs(Math.sin(t * 10 + s.seed)) * 1.6;
   const x = sp.x;
@@ -366,7 +366,7 @@ function drawSoldier(ctx, sp, u, s, col, t, sc) {
   }
 }
 
-function drawLeader(ctx, sp, u, col, t, sc) {
+function drawLeader(ctx, sp, u, col, elapsed, sc) {
   const shakeX = u.shakeT > 0 ? Math.sin(t * 95 + u.seed) * 3.5 : 0;
   const lungeX = u.lungeT > 0 ? u.lungeDx * (u.lungeT / 0.14) : 0;
   const lungeY = u.lungeT > 0 ? u.lungeDy * (u.lungeT / 0.14) : 0;
