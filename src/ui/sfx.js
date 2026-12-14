@@ -1,6 +1,6 @@
 /**
- * 《墨甲三國》v3.1 音訊引擎
- * 1. 零延遲 Web Audio API 合成打擊／介面音效（SFX）
+ * 《墨甲三國》v3.2.4 音訊引擎
+ * 1. 零延遲 Web Audio API 合成打擊／介面音效（SFX）＋ 獨立音量控制
  * 2. 雙軌 2 秒 Crossfade 無縫無限輪播 BGM（assets/audio/bgm-domestic.mp3 & bgm-battle.mp3）
  */
 
@@ -9,21 +9,71 @@ const BGM_TRACKS = {
   battle: './assets/audio/bgm-battle.mp3',
 };
 
+const AUDIO_PREFS_KEY = 'tk_v32_audio_prefs';
 const CROSSFADE_SEC = 2.0;
-const BGM_TARGET_VOL = 0.42;
+const BGM_MAX_GAIN = 0.60;
 
 class AudioEngine {
   constructor() {
     this.ctx = null;
     this.muted = false;
+    this.bgmVolume = 0.70;
+    this.sfxVolume = 0.85;
     this.currentMode = 'none';
     this.unlocked = false;
     this.decks = { domestic: null, battle: null };
     this.loopTimer = null;
+    this._loadPrefs();
+  }
+
+  _loadPrefs() {
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        const raw = window.localStorage.getItem(AUDIO_PREFS_KEY);
+        if (raw) {
+          const p = JSON.parse(raw);
+          if (typeof p.bgmVolume === 'number') this.bgmVolume = Math.max(0, Math.min(1, p.bgmVolume));
+          if (typeof p.sfxVolume === 'number') this.sfxVolume = Math.max(0, Math.min(1, p.sfxVolume));
+          if (typeof p.muted === 'boolean') this.muted = p.muted;
+        }
+      }
+    } catch {}
+  }
+
+  _savePrefs() {
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.setItem(AUDIO_PREFS_KEY, JSON.stringify({
+          bgmVolume: this.bgmVolume,
+          sfxVolume: this.sfxVolume,
+          muted: this.muted,
+        }));
+      }
+    } catch {}
+  }
+
+  getBgmVolume() { return this.bgmVolume; }
+  getSfxVolume() { return this.sfxVolume; }
+
+  setBgmVolume(val) {
+    this.bgmVolume = Math.max(0, Math.min(1, Number(val) || 0));
+    this._savePrefs();
+    this._syncAllBgmVolume();
+    if (this.bgmVolume > 0 && !this.muted && this.currentMode !== 'none') {
+      this._ensureDeckPlaying(this.currentMode);
+    }
+    return this.bgmVolume;
+  }
+
+  setSfxVolume(val) {
+    this.sfxVolume = Math.max(0, Math.min(1, Number(val) || 0));
+    this._savePrefs();
+    return this.sfxVolume;
   }
 
   ensure() {
-    if (this.muted) return null;
+    if (this.muted || this.sfxVolume <= 0) return null;
+    if (typeof window === 'undefined') return null;
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
@@ -38,17 +88,18 @@ class AudioEngine {
 
   unlockAndPlay() {
     this.ensure();
-    if (this.currentMode !== 'none' && !this.muted) {
+    if (this.currentMode !== 'none' && !this.muted && this.bgmVolume > 0) {
       this._ensureDeckPlaying(this.currentMode);
     }
   }
 
   toggleMute() {
     this.muted = !this.muted;
+    this._savePrefs();
     this._syncAllBgmVolume();
     if (!this.muted) {
       this.ensure();
-      if (this.currentMode !== 'none') this._ensureDeckPlaying(this.currentMode);
+      if (this.currentMode !== 'none' && this.bgmVolume > 0) this._ensureDeckPlaying(this.currentMode);
       this.click();
     }
     return this.muted;
@@ -73,7 +124,7 @@ class AudioEngine {
   setBgm(mode) {
     if (mode !== 'domestic' && mode !== 'battle') mode = 'none';
     if (this.currentMode === mode) {
-      if (mode !== 'none' && !this.muted && this.unlocked) this._ensureDeckPlaying(mode);
+      if (mode !== 'none' && !this.muted && this.unlocked && this.bgmVolume > 0) this._ensureDeckPlaying(mode);
       return;
     }
     this.currentMode = mode;
@@ -87,7 +138,7 @@ class AudioEngine {
       }
     }
 
-    if (mode !== 'none' && !this.muted) {
+    if (mode !== 'none' && !this.muted && this.bgmVolume > 0) {
       this._ensureDeckPlaying(mode);
     }
     this._startLoopTick();
@@ -98,7 +149,7 @@ class AudioEngine {
     if (!d || d.broken) return;
     const cur = d.players[d.active];
     if (cur.paused) {
-      cur.volume = this.muted ? 0 : d.gain * BGM_TARGET_VOL;
+      cur.volume = this.muted ? 0 : d.gain * BGM_MAX_GAIN * this.bgmVolume;
       cur.play().catch(() => {});
     }
   }
@@ -107,8 +158,15 @@ class AudioEngine {
     for (const k of ['domestic', 'battle']) {
       const d = this.decks[k];
       if (!d) continue;
-      for (const p of d.players) {
-        if (this.muted) p.volume = 0;
+      const cur = d.players[d.active];
+      const nxt = d.players[1 - d.active];
+      const vol = this.muted ? 0 : d.gain * BGM_MAX_GAIN * this.bgmVolume;
+      if (!d.fading) {
+        cur.volume = vol;
+        nxt.volume = 0;
+      } else if (this.muted || this.bgmVolume <= 0) {
+        cur.volume = 0;
+        nxt.volume = 0;
       }
     }
   }
@@ -123,7 +181,6 @@ class AudioEngine {
       const d = this.decks[k];
       if (!d || d.broken) continue;
 
-      // 平滑淡入淡出切換曲目
       const step = dt / 1.1;
       if (d.gain < d.targetGain) d.gain = Math.min(d.targetGain, d.gain + step);
       else if (d.gain > d.targetGain) d.gain = Math.max(d.targetGain, d.gain - step);
@@ -141,7 +198,7 @@ class AudioEngine {
         continue;
       }
 
-      const masterVol = this.muted ? 0 : d.gain * BGM_TARGET_VOL;
+      const masterVol = this.muted ? 0 : d.gain * BGM_MAX_GAIN * this.bgmVolume;
       const dur = Number.isFinite(cur.duration) && cur.duration > 5 ? cur.duration : 0;
 
       if (dur > 0 && !cur.paused && !d.fading && cur.currentTime >= dur - CROSSFADE_SEC - 0.15) {
@@ -178,13 +235,14 @@ class AudioEngine {
   tone(freq, dur = 0.08, type = 'triangle', vol = 0.12, endFreq = null) {
     const ctx = this.ensure();
     if (!ctx) return;
+    const scaledVol = Math.max(0.001, vol * this.sfxVolume);
     const now = ctx.currentTime;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = type;
     osc.frequency.setValueAtTime(freq, now);
     if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, now + dur);
-    gain.gain.setValueAtTime(vol, now);
+    gain.gain.setValueAtTime(scaledVol, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
     osc.connect(gain);
     gain.connect(ctx.destination);
@@ -195,6 +253,7 @@ class AudioEngine {
   noise(dur = 0.08, vol = 0.10, highpass = 900) {
     const ctx = this.ensure();
     if (!ctx) return;
+    const scaledVol = Math.max(0.001, vol * this.sfxVolume);
     const now = ctx.currentTime;
     const bufSz = Math.max(1, Math.floor(ctx.sampleRate * dur));
     const buf = ctx.createBuffer(1, bufSz, ctx.sampleRate);
@@ -206,7 +265,7 @@ class AudioEngine {
     filter.type = 'highpass';
     filter.frequency.setValueAtTime(highpass, now);
     const gain = ctx.createGain();
-    gain.gain.setValueAtTime(vol, now);
+    gain.gain.setValueAtTime(scaledVol, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
     src.connect(filter);
     filter.connect(gain);

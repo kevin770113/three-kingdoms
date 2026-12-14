@@ -60,6 +60,12 @@ import {
   applyDynamicEventChoice,
   computeHallOfFameSummary,
   sanitizeGenerals,
+  canUseSingleCityDelegation,
+  canUseEmpireDelegation,
+  delegateCityBuild,
+  delegateAllCities,
+  canQuickResolveBattle,
+  executeQuickResolveBattle,
 } from './engine/gameState.js';
 import { createBattleEngine } from './engine/battleEngine.js';
 import { createBattleRenderer } from './ui/battleRenderer.js';
@@ -67,9 +73,12 @@ import { createIsoCityRenderer } from './ui/isoCityRenderer.js';
 import { SFX } from './ui/sfx.js';
 import { icon, cityPinSvg } from './ui/icons.js';
 import { Platform } from './platform/platform-adapter.js';
+import { t, getLang, setLang } from './config/i18n.js';
 
 const SAVE_KEY = 'tk_v31_save_state';
+const SAVE_SLOTS = ['tk_v31_save_slot_1', 'tk_v31_save_slot_2', 'tk_v31_save_slot_3'];
 const HOF_KEY = 'tk_v31_hall_of_fame';
+const DISCOVERED_GENS_KEY = 'tk_v31_discovered_generals';
 const COLD_OPEN_KEY = 'tk_v31_coldopen_done';
 
 const screenRoot = document.getElementById('screen-root');
@@ -81,7 +90,7 @@ const seasonInkBadge = document.getElementById('season-ink-badge');
 const seasonInkTitle = document.getElementById('season-ink-title');
 const seasonInkSub = document.getElementById('season-ink-sub');
 const cutinLayer = document.getElementById('cutin-layer');
-const cutinImg = document.getElementById('cutin-img');
+const cutinImgSlot = document.getElementById('cutin-img-slot');
 const cutinName = document.getElementById('cutin-name');
 const cutinSkill = document.getElementById('cutin-skill');
 const cutinEffect = document.getElementById('cutin-effect');
@@ -107,6 +116,8 @@ let appState = {
   mapPanY: 0,
   pendingAiLogs: [],
   coldOpenActive: false,
+  guideDismissed: false,
+  firstSiegeTracked: false,
 };
 
 // ================= 存檔與名將殿堂 =================
@@ -151,6 +162,49 @@ function recordHallOfFame(summary) {
 
 function isFreeModeUnlocked() {
   return getHallOfFame().some((r) => r.unified);
+}
+
+function recordDiscoveredGenerals(ids = []) {
+  try {
+    const prev = JSON.parse(localStorage.getItem(DISCOVERED_GENS_KEY) || '[]');
+    const merged = Array.from(new Set([...(Array.isArray(prev) ? prev : []), ...ids]));
+    localStorage.setItem(DISCOVERED_GENS_KEY, JSON.stringify(merged));
+    return merged;
+  } catch {
+    return ids;
+  }
+}
+
+function getDiscoveredGenerals() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(DISCOVERED_GENS_KEY) || '[]');
+    return Array.isArray(raw) ? raw : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveToSlot(slotKey) {
+  if (!appState.game) return false;
+  try {
+    localStorage.setItem(slotKey, JSON.stringify(appState.game));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function loadFromSlot(slotKey) {
+  try {
+    const raw = localStorage.getItem(slotKey);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !parsed.cities || !parsed.playerFaction) return null;
+    sanitizeGenerals(parsed);
+    return parsed;
+  } catch {
+    return null;
+  }
 }
 
 // ================= Toast 與 Modal 工具 =================
@@ -234,7 +288,14 @@ function renderAptBadgesHtml(gm) {
 }
 
 function playUltCutin(general, effectDesc) {
-  cutinImg.src = general.cardImg || './assets/generals/caocao.webp';
+  if (cutinImgSlot) {
+    cutinImgSlot.innerHTML = '';
+    const img = document.createElement('img');
+    img.className = 'cutin-img';
+    img.alt = general.name || '大絕立繪';
+    img.src = general.cardImg || './assets/generals/caocao.webp';
+    cutinImgSlot.appendChild(img);
+  }
   cutinName.textContent = `${general.name}・墨甲主將`;
   cutinSkill.textContent = general.ultSkill?.name || '無雙大絕';
   cutinEffect.textContent = effectDesc || general.ultSkill?.desc || '';
@@ -242,6 +303,7 @@ function playUltCutin(general, effectDesc) {
   cutinLayer.classList.remove('hidden');
   setTimeout(() => {
     cutinLayer.classList.add('hidden');
+    if (cutinImgSlot) cutinImgSlot.innerHTML = '';
   }, 1350);
 }
 
@@ -350,6 +412,7 @@ function renderTitleScreen() {
         <div class="title-topbar">
           <span class="pill pill-gold">${icon('flag', 13)} Kintovale Studio｜${GAME_VERSION}</span>
           <div class="top-hud-group">
+            <button id="btn-title-settings" class="btn-ghost" style="padding:4px 9px;font-size:11.5px;">${t('settings')}</button>
             <button id="btn-title-fs" class="btn-icon" title="全螢幕">${icon('expand', 15)}</button>
             <button id="btn-title-mute" class="btn-icon" title="音效">${icon(SFX.muted ? 'volumeX' : 'volume2', 15)}</button>
           </div>
@@ -377,19 +440,23 @@ function renderTitleScreen() {
 
         <div class="title-actions">
           <button id="btn-start-new" class="btn-primary" style="width:100%; padding:10px;">
-            ${icon('swords', 15)} 以【${fac.name}】開啟新霸業
+            ${icon('swords', 15)} 以【${fac.name}】${t('startNew')}
           </button>
           <div class="title-actions-row">
-            ${saved ? `<button id="btn-continue" class="btn-ghost">${icon('play', 14)} 繼續（${getSeasonLabel(saved.season)}）</button>` : `<button id="btn-replay-coldopen" class="btn-ghost">${icon('flame', 14)} 虎牢關教學戰</button>`}
-            ${freeUnlocked
-              ? `<button id="btn-start-free" class="btn-ghost" style="border-color:var(--gold-bright);color:var(--gold-bright);">${icon('crown', 14)} 自由模式（全將）</button>`
-              : `<button id="btn-hof" class="btn-ghost">${icon('crown', 14)} 名將殿堂（${hof.length}）</button>`}
+            ${saved
+              ? `<button id="btn-continue" class="btn-ghost">${icon('play', 14)} ${t('continueGame')}（${getSeasonLabel(saved.season)}）</button>`
+              : `<button id="btn-replay-coldopen" class="btn-ghost">${icon('flame', 14)} ${t('coldOpenTutorial')}</button>`}
+            <button id="btn-hof" class="btn-ghost">${icon('crown', 14)} ${t('hallOfFame')}（${hof.length}）</button>
           </div>
-          ${saved ? `
+          ${(saved || freeUnlocked) ? `
             <div class="title-actions-row">
-              <button id="btn-replay-coldopen" class="btn-ghost">${icon('flame', 13)} 重溫虎牢關</button>
-              <button id="btn-hof" class="btn-ghost">${icon('crown', 13)} 名將殿堂（${hof.length}）</button>
-            </div>` : ''}
+              ${saved ? `<button id="btn-replay-coldopen" class="btn-ghost">${icon('flame', 13)} ${t('replayColdOpen')}</button>` : ''}
+              ${freeUnlocked ? `<button id="btn-start-free" class="btn-ghost" style="border-color:var(--gold-bright);color:var(--gold-bright);">${icon('crown', 13)} ${t('freeMode')}</button>` : ''}
+              <a href="./privacy.html" target="_blank" rel="noopener" class="btn-ghost" style="text-decoration:none;text-align:center;">${t('privacyPolicy')}</a>
+            </div>` : `
+            <div style="text-align:right;margin-top:2px;">
+              <a href="./privacy.html" target="_blank" rel="noopener" style="font-size:11px;color:var(--ink-muted);text-decoration:underline;">${t('privacyPolicy')}</a>
+            </div>`}
         </div>
       </div>
     </section>
@@ -403,6 +470,7 @@ function renderTitleScreen() {
     });
   });
 
+  document.getElementById('btn-title-settings')?.addEventListener('click', () => { SFX.click(); openSettingsModal(); });
   document.getElementById('btn-title-fs')?.addEventListener('click', toggleFullscreen);
   document.getElementById('btn-title-mute')?.addEventListener('click', () => {
     SFX.toggleMute();
@@ -424,7 +492,7 @@ function renderTitleScreen() {
   document.getElementById('btn-start-free')?.addEventListener('click', () => {
     SFX.unlockAndPlay();
     SFX.click();
-    appState.game = createNewGame(facKey, { freeMode: true });
+    appState.game = createNewGame(facKey, { freeMode: true, startingGenerals: Object.keys(GENERALS) });
     appState.selectedCityId = FACTIONS[facKey].capitalId;
     saveGame();
     showToast('自由模式已開啟：全三國名將已歸入麾下！');
@@ -511,7 +579,8 @@ function startColdOpen() {
   launchBattle(demoState, config, { isColdOpen: true });
 }
 
-function finishColdOpen() {
+function finishColdOpen(skipped = false) {
+  Platform.trackEvent(skipped ? 'ColdOpen_Skip' : 'ColdOpen_Complete');
   try { localStorage.setItem(COLD_OPEN_KEY, '1'); } catch {}
   appState.coldOpenActive = false;
   runInkTransition('虎牢關破', '墨甲三國', '群雄割據・請選擇起家勢力', () => renderTitleScreen());
@@ -539,7 +608,8 @@ function renderTopHudHtml(extraLeftHtml = '', domesticCity = null) {
       </div>
       <div class="top-hud-group">
         <button id="hud-roster" class="btn-ghost">${icon('users', 13)} 武將</button>
-        <button id="hud-logs" class="btn-ghost">${icon('scroll', 13)} 戰報</button>
+        <button id="hud-logs" class="btn-ghost">${icon('scroll', 13)} ${t('logs')}</button>
+        <button id="hud-settings" class="btn-ghost">${t('settings')}</button>
         <button id="hud-fs" class="btn-icon" title="全螢幕">${icon('expand', 14)}</button>
         <button id="hud-mute" class="btn-icon" title="音效">${icon(SFX.muted ? 'volumeX' : 'volume2', 14)}</button>
         <button id="hud-home" class="btn-icon" title="主選單">${icon('home', 14)}</button>
@@ -551,6 +621,7 @@ function renderTopHudHtml(extraLeftHtml = '', domesticCity = null) {
 function bindTopHudEvents() {
   document.getElementById('hud-roster')?.addEventListener('click', () => { SFX.click(); openRosterModal(); });
   document.getElementById('hud-logs')?.addEventListener('click', () => { SFX.click(); openLogsModal(); });
+  document.getElementById('hud-settings')?.addEventListener('click', () => { SFX.click(); openSettingsModal(); });
   document.getElementById('hud-fs')?.addEventListener('click', toggleFullscreen);
   document.getElementById('hud-mute')?.addEventListener('click', () => {
     SFX.toggleMute();
@@ -662,6 +733,12 @@ function renderWorldMap() {
         <div class="map-season-badge">
           <strong>${seasonEff.name}・${seasonEff.role}：</strong>${seasonEff.shortDesc}
         </div>
+        ${(g.season <= 2 && !appState.guideDismissed) ? `
+          <div class="map-guide-banner" id="map-guide-banner">
+            <span>${g.season === 1 ? t('guideTurn1') : t('guideTurn2')}</span>
+            <button id="btn-dismiss-guide" class="btn-ghost" style="padding:2px 8px;font-size:11px;flex-shrink:0;">${t('dismissGuide')}</button>
+          </div>
+        ` : ''}
         <div id="map-stage" class="map-stage">
           <div class="map-canvas-box">
             <div class="map-inner">
@@ -718,6 +795,23 @@ function renderWorldMap() {
               <div style="font-size:11.5px; color:#94a3b8;">情報未明（攻城或偵查後方可知）</div>
             </div>
           `}
+          <div class="sidebar-intel-card">
+            <div style="display:flex;justify-content:space-between;color:var(--gold-soft);font-weight:700;">
+              <span>下季預告：${getSeasonEffect(g.season + 1).name}・${getSeasonEffect(g.season + 1).role}</span>
+              <span>戰力階級：${RANK_TIERS[g.rankTier || 0]?.title}</span>
+            </div>
+            <div>${getSeasonEffect(g.season + 1).shortDesc}</div>
+            ${canUseEmpireDelegation(g) ? `
+              <div style="margin-top:4px;padding-top:5px;border-top:1px solid rgba(212,168,83,0.18);">
+                <div class="policy-btn-row" style="margin-bottom:4px;">
+                  <button class="btn-ghost" data-set-policy="internal" style="padding:2px 4px;font-size:10.5px;${(g.delegationPolicy || 'internal') === 'internal' ? 'border-color:var(--gold-bright);color:var(--gold-bright);' : ''}">充實內政</button>
+                  <button class="btn-ghost" data-set-policy="military" style="padding:2px 4px;font-size:10.5px;${g.delegationPolicy === 'military' ? 'border-color:var(--gold-bright);color:var(--gold-bright);' : ''}">積極備戰</button>
+                  <button class="btn-ghost" data-set-policy="rest" style="padding:2px 4px;font-size:10.5px;${g.delegationPolicy === 'rest' ? 'border-color:var(--gold-bright);color:var(--gold-bright);' : ''}">休養存資</button>
+                </div>
+                <button id="btn-delegate-all" class="btn-ghost" style="width:100%;font-size:11.5px;border-color:var(--gold-bright);color:var(--gold-bright);">${t('autoBuildEmpire')}</button>
+              </div>
+            ` : ''}
+          </div>
         </div>
 
         <div class="sidebar-actions">
@@ -766,6 +860,30 @@ function renderWorldMap() {
       const targets = selCity.neighbors.filter((nid) => g.cities[nid].owner !== fac);
       if (targets.length > 0) initiateAttackFlow(selCity.id, targets[0]);
     }
+  });
+
+  document.getElementById('btn-dismiss-guide')?.addEventListener('click', () => {
+    SFX.click();
+    appState.guideDismissed = true;
+    document.getElementById('map-guide-banner')?.remove();
+  });
+
+  screenRoot.querySelectorAll('[data-set-policy]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      SFX.click();
+      g.delegationPolicy = btn.dataset.setPolicy;
+      saveGame();
+      renderWorldMap();
+    });
+  });
+
+  document.getElementById('btn-delegate-all')?.addEventListener('click', () => {
+    const res = delegateAllCities(g, g.delegationPolicy || 'internal');
+    if (!res.ok) { SFX.warn(); return showToast(res.error); }
+    SFX.build();
+    showToast(res.msg);
+    saveGame();
+    renderWorldMap();
   });
 
   document.getElementById('btn-end-season')?.addEventListener('click', () => {
@@ -948,6 +1066,20 @@ function renderDomesticScreen() {
         </div>
 
         ${tilePanelHtml}
+        ${canUseSingleCityDelegation(g) ? `
+          <div class="delegation-bar">
+            <div class="sidebar-kv">
+              <strong style="color:var(--gold-soft);font-size:12px;">四鎮委任・本城託管（僅耗銅錢）</strong>
+              <span class="pill" style="font-size:10px;">剩餘 ${city.ap ?? 0} AP</span>
+            </div>
+            <div class="policy-btn-row">
+              <button class="btn-ghost" data-dom-policy="internal" style="padding:3px 4px;font-size:11px;${(g.delegationPolicy || 'internal') === 'internal' ? 'border-color:var(--gold-bright);color:var(--gold-bright);' : ''}">1.充實內政</button>
+              <button class="btn-ghost" data-dom-policy="military" style="padding:3px 4px;font-size:11px;${g.delegationPolicy === 'military' ? 'border-color:var(--gold-bright);color:var(--gold-bright);' : ''}">2.積極備戰</button>
+              <button class="btn-ghost" data-dom-policy="rest" style="padding:3px 4px;font-size:11px;${g.delegationPolicy === 'rest' ? 'border-color:var(--gold-bright);color:var(--gold-bright);' : ''}">3.休養存資</button>
+            </div>
+            <button id="btn-delegate-city" class="btn-primary" style="width:100%;font-size:12px;" ${(city.ap ?? 0) <= 0 ? 'disabled' : ''}>${t('autoBuildCity')}（自動耗盡剩餘 AP）</button>
+          </div>
+        ` : ''}
       </aside>
     </div>
   `;
@@ -967,6 +1099,24 @@ function renderDomesticScreen() {
       appState.selectedTile = hit;
       renderDomesticScreen();
     }
+  });
+
+  screenRoot.querySelectorAll('[data-dom-policy]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      SFX.click();
+      g.delegationPolicy = btn.dataset.domPolicy;
+      saveGame();
+      renderDomesticScreen();
+    });
+  });
+
+  document.getElementById('btn-delegate-city')?.addEventListener('click', () => {
+    const res = delegateCityBuild(g, city.id, g.delegationPolicy || 'internal');
+    if (!res.ok) { SFX.warn(); return showToast(res.error); }
+    SFX.build();
+    showToast(res.msg);
+    saveGame();
+    renderDomesticScreen();
   });
 
   document.getElementById('btn-back-map')?.addEventListener('click', () => {
@@ -1217,7 +1367,7 @@ function openRosterModal() {
               ${renderAptBadgesHtml(gm)}
             </div>
             <div style="font-size:11px; color:var(--ink-muted);">
-              功勳 ${gs.xp}${nextXp ? `/${nextXp}` : '（滿級）'}｜+${Math.round(bonus.atkBonus * 100)}% 攻防
+              功勳 ${gs.xp || 0}${nextXp ? `/${nextXp}` : '（滿級）'}｜+${Math.round((bonus.atkBonus || 0) * 100)}% 攻防
               ${gs.defeatedThisSeason ? '｜<span style="color:#fca5a5;">本季休養</span>' : ''}
             </div>
             <div style="font-size:11px; margin-top:2px;">
@@ -1421,6 +1571,7 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
       `;
     }).join('');
 
+    const quickInfo = isAttack ? canQuickResolveBattle(g, originCityId, currentTargetId, squads) : { eligible: false, ratio: 0 };
     openModal(`
       <div class="modal-header">
         <div class="modal-title">${icon('swords', 16)} ${isAttack ? `從 ${origin.name} 出征攻城` : `防守 ${origin.name}（${FACTIONS[defenseInfo.attackerFaction]?.name || ''}來犯！）`}</div>
@@ -1439,9 +1590,9 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
         </div>
       ` : `<div style="margin-bottom:6px; font-size:12.5px; color:#fde68a;">敵軍自 <strong>${g.cities[defenseInfo.originCityId]?.name}</strong> 進犯！可用守軍（含傷兵）：<strong>${maxTroopsPool}</strong></div>`}
 
-      <div style="display:grid; grid-template-columns:1.32fr 0.88fr; gap:10px; align-items:stretch;">
-        <div style="display:flex; flex-direction:column; gap:5px;">
-          <div style="display:flex; justify-content:space-between; align-items:center;">
+      <div class="deploy-grid">
+        <div class="deploy-left-col">
+          <div style="display:flex; justify-content:space-between; align-items:center; position:sticky; top:0; background:#1d140d; padding:2px 0 4px; z-index:2;">
             <span style="font-size:12px; font-weight:800; color:var(--gold-soft);">出戰編組（${squads.length}/${deployLimit} 隊・消耗城兵 ${totalCommon}/${maxTroopsPool}）</span>
             ${squads.length < deployLimit ? `<button id="btn-add-squad" class="btn-ghost" ${remainingCommon < 100 ? 'disabled' : ''} style="padding:2px 8px; font-size:11px; border-color:var(--gold-bright); color:var(--gold-bright);">＋新增編組</button>` : ''}
           </div>
@@ -1458,9 +1609,10 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
             <div style="font-size:10.5px; color:var(--ink-muted); margin-top:2px;">先點左側編組，再點格子移動或互換位置</div>
             <div class="formation-grid-3x3">${gridHtml}</div>
           </div>
-          <div class="deploy-actions-inline">
+          <div class="deploy-actions-inline" style="flex-wrap:wrap;">
             ${isAttack ? '<button id="btn-deploy-cancel" class="btn-ghost">返回地圖</button>' : ''}
-            <button id="btn-launch-battle" class="btn-danger">${icon('swords', 14)} 鳴鼓開戰！</button>
+            ${isAttack && quickInfo.eligible ? `<button id="btn-quick-resolve" class="btn-primary">${t('quickResolve')} (${quickInfo.ratio.toFixed(1)}x)</button>` : ''}
+            <button id="btn-launch-battle" class="btn-danger">${icon('swords', 14)} ${t('launchBattle')}</button>
           </div>
         </div>
       </div>
@@ -1602,6 +1754,48 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
       });
     });
 
+    document.getElementById('btn-quick-resolve')?.addEventListener('click', () => {
+      const val = validateDeployment(g, originCityId, squads, true);
+      if (!val.ok) return showToast(val.error);
+      g.orders = Math.max(0, (g.orders ?? 1) - 1);
+      g.treasuries[fac].food = Math.max(0, g.treasuries[fac].food - val.foodCost);
+      const battleContext = {
+        mode: 'attack',
+        isAttack: true,
+        originCityId,
+        enemyOriginCityId: null,
+        targetCityId: currentTargetId,
+        enemyFaction: targetCity.owner,
+        playerSquads: squads,
+        foodCost: val.foodCost,
+        isBlitzFromUnpacified: false,
+      };
+      const report = executeQuickResolveBattle(g, battleContext);
+      if (!appState.firstSiegeTracked) {
+        appState.firstSiegeTracked = true;
+        Platform.trackEvent('FirstSiege_Win', { quickResolve: true });
+      }
+      saveGame();
+      SFX.win();
+      closeModal();
+      const lines = (report.lines || []).map((m) => `<li style="margin-bottom:4px;">${m}</li>`).join('');
+      openModal(`
+        <div class="modal-header">
+          <div class="modal-title" style="color:#86efac;">一鍵速戰・大獲全勝！</div>
+        </div>
+        <ul style="margin:6px 0 12px 18px; font-size:12.5px; line-height:1.55;">${lines}</ul>
+        <div class="modal-footer">
+          <button id="btn-qr-continue" class="btn-primary">繼續霸業</button>
+        </div>
+      `, { closeOnBackdrop: false });
+      document.getElementById('btn-qr-continue')?.addEventListener('click', () => {
+        closeModal();
+        if (g.gameOver) { openGameOverModal(); return; }
+        if (report.promotion) openPromotionModal(report.promotion, () => renderWorldMap());
+        else renderWorldMap();
+      });
+    });
+
     document.getElementById('btn-launch-battle')?.addEventListener('click', () => {
       const val = validateDeployment(g, originCityId, squads, isAttack);
       if (!val.ok) return showToast(val.error);
@@ -1698,6 +1892,7 @@ function launchBattle(stateRef, config, battleContext) {
             </div>
             <div class="fort-bar-track"><div id="hud-def-bar" class="fort-bar-fill" style="width:100%; background:#ef4444;"></div></div>
           </div>
+          <button id="btn-battle-pause" class="btn-ghost" style="padding:4px 8px; font-size:11px;">暫停</button>
           <button id="btn-battle-speed" class="btn-ghost" style="padding:4px 8px; font-size:11px;">1x</button>
           <button id="btn-battle-mute" class="btn-icon" style="width:28px; height:28px;">${icon(SFX.muted ? 'volumeX' : 'volume2', 13)}</button>
         </div>
@@ -1727,6 +1922,13 @@ function launchBattle(stateRef, config, battleContext) {
   const renderer = createBattleRenderer(canvas);
   appState.battleRenderer = renderer;
 
+  const btnPause = document.getElementById('btn-battle-pause');
+  btnPause?.addEventListener('click', () => {
+    engine.paused = !engine.paused;
+    btnPause.textContent = engine.paused ? '繼續' : '暫停';
+    SFX.click();
+  });
+
   const btnSpeed = document.getElementById('btn-battle-speed');
   btnSpeed?.addEventListener('click', () => {
     engine.speed = engine.speed === 1 ? 2 : 1;
@@ -1742,7 +1944,7 @@ function launchBattle(stateRef, config, battleContext) {
   document.getElementById('btn-skip-coldopen')?.addEventListener('click', () => {
     engine.finished = true;
     cleanupActiveViews();
-    finishColdOpen();
+    finishColdOpen(true);
   });
 
 
@@ -1849,6 +2051,10 @@ function onBattleFinished(outcome) {
   const g = appState.game;
   const ctx = appState.battleContext;
   const report = resolveBattleResult(g, ctx, outcome);
+  if (!appState.firstSiegeTracked) {
+    appState.firstSiegeTracked = true;
+    Platform.trackEvent(outcome.playerWon ? 'FirstSiege_Win' : 'FirstSiege_Loss', { city: ctx.targetCityId });
+  }
   saveGame();
 
   if (outcome.playerWon) SFX.win();
@@ -1958,6 +2164,7 @@ function handleSeasonStepResult(step) {
   }
 
   // 成功推進至下一季
+  Platform.trackEvent('SeasonReached', { season: g.season });
   saveGame();
   const eff = getSeasonEffect(g.season);
   playInkTransition(
@@ -2001,11 +2208,78 @@ function openDynamicEventModal(ev) {
 }
 
 // ================= 9. 統一大結局與名將殿堂 =================
+function exportShareCard(summary, ratioMode = '9:16') {
+  const w = 1080;
+  const h = ratioMode === '4:5' ? 1350 : 1920;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  const grad = ctx.createLinearGradient(0, 0, w, h);
+  grad.addColorStop(0, '#1c120b');
+  grad.addColorStop(0.5, '#2b1b10');
+  grad.addColorStop(1, '#120b07');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.strokeStyle = '#d4a853';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(36, 36, w - 72, h - 72);
+
+  ctx.fillStyle = '#fde047';
+  ctx.font = 'bold 72px serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('墨甲三國・統一戰報', w / 2, 190);
+
+  ctx.fillStyle = summary.unified ? '#86efac' : '#fca5a5';
+  ctx.font = 'bold 46px sans-serif';
+  ctx.fillText(summary.unified ? '天下歸心・十二名城一統' : '沙場征戰・霸業紀實', w / 2, 275);
+
+  const mvpId = summary.collectedGenerals?.[0] || 'caocao';
+  const mvpName = getGeneralMeta(mvpId).name;
+  const rows = [
+    ['主戰勢力', summary.factionName],
+    ['歷經季數', `${summary.chronicle}（${summary.seasons} 季）`],
+    ['總勝場／勝率', `${summary.battlesWon} 勝（${summary.winRate}%）`],
+    ['最高城池繁榮度', `${summary.maxCityProsperity}`],
+    ['麾下代表名將', `${mvpName} 等 ${summary.generalsCount} 人`],
+  ];
+
+  ctx.textAlign = 'left';
+  rows.forEach(([k, v], idx) => {
+    const y = 460 + idx * 140;
+    ctx.fillStyle = 'rgba(212,168,83,0.14)';
+    ctx.fillRect(110, y - 62, w - 220, 96);
+    ctx.fillStyle = '#c4b299';
+    ctx.font = 'bold 34px sans-serif';
+    ctx.fillText(k, 150, y);
+    ctx.fillStyle = '#fff6dc';
+    ctx.textAlign = 'right';
+    ctx.fillText(v, w - 150, y);
+    ctx.textAlign = 'left';
+  });
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#d4a853';
+  ctx.font = 'bold 34px sans-serif';
+  ctx.fillText('Kintovale Studio｜https://three-kingdoms-93b.pages.dev/', w / 2, h - 110);
+
+  const link = document.createElement('a');
+  link.download = `inksteel-kingdoms-report-${ratioMode.replace(':', 'x')}.png`;
+  link.href = canvas.toDataURL('image/png');
+  link.click();
+  showToast(`已匯出 ${ratioMode} 墨甲統一戰報圖卡！`);
+}
+
 function openGameOverModal() {
   const g = appState.game;
   const summary = computeHallOfFameSummary(g);
+  recordDiscoveredGenerals(summary.collectedGenerals || []);
   if (summary.unified) {
     recordHallOfFame(summary);
+    Platform.trackEvent('CampaignClear', { faction: summary.faction, seasons: summary.seasons });
     SFX.win();
   } else {
     SFX.lose();
@@ -2022,17 +2296,228 @@ function openGameOverModal() {
       <div class="sidebar-kv"><span>歷經紀年</span><strong>${summary.chronicle}（共 ${summary.seasons} 季）</strong></div>
       <div class="sidebar-kv"><span>總勝場／勝率</span><strong>${summary.battlesWon} 勝（${summary.winRate}%）</strong></div>
       <div class="sidebar-kv"><span>最高城池繁榮度</span><strong>${summary.maxCityProsperity}</strong></div>
-      <div class="sidebar-kv"><span>收集墨甲名將</span><strong>${summary.generalsCount} 人</strong></div>
+      <div class="sidebar-kv"><span>收集墨甲名將</span><strong>${summary.generalsCount} 人（已保存圖鑑）</strong></div>
     </div>
     ${summary.unified ? '<p style="font-size:12.5px; color:#86efac;">已登錄「名將殿堂」並永久解鎖「自由模式（全武將開局）」！</p>' : ''}
-    <div class="modal-footer">
+    <div class="modal-footer" style="flex-wrap:wrap;">
+      <button id="btn-share-916" class="btn-ghost">匯出 9:16 戰報圖卡</button>
+      <button id="btn-share-45" class="btn-ghost">匯出 4:5 戰報圖卡</button>
       <button id="btn-go-home" class="btn-primary">返回主選單</button>
     </div>
   `, { closeOnBackdrop: false });
 
+  document.getElementById('btn-share-916')?.addEventListener('click', () => { SFX.click(); exportShareCard(summary, '9:16'); });
+  document.getElementById('btn-share-45')?.addEventListener('click', () => { SFX.click(); exportShareCard(summary, '4:5'); });
   document.getElementById('btn-go-home')?.addEventListener('click', () => {
     closeModal();
     renderTitleScreen();
+  });
+}
+
+
+// ================= 10. 設定、音量滑桿、3 槽位存檔與匯出匯入 =================
+function openSettingsModal() {
+  let confirmReset = false;
+
+  function renderSettings() {
+    const bgmPct = Math.round(SFX.getBgmVolume() * 100);
+    const sfxPct = Math.round(SFX.getSfxVolume() * 100);
+    const lang = getLang();
+
+    const slotRows = SAVE_SLOTS.map((sKey, idx) => {
+      const data = loadFromSlot(sKey);
+      const label = data ? `${FACTIONS[data.playerFaction]?.name || ''}・${getSeasonLabel(data.season)}（${getFactionCities(data, data.playerFaction).length}/12城）` : '空槽位';
+      return `
+        <div class="save-slot-row">
+          <span><strong>槽位 ${idx + 1}</strong>：${label}</span>
+          <div style="display:flex;gap:5px;">
+            <button class="btn-ghost" data-save-slot="${sKey}" style="padding:2px 8px;font-size:11px;" ${!appState.game ? 'disabled' : ''}>儲存</button>
+            <button class="btn-ghost" data-load-slot="${sKey}" style="padding:2px 8px;font-size:11px;" ${!data ? 'disabled' : ''}>讀取</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    openModal(`
+      <div class="modal-header">
+        <div class="modal-title">${t('settings')}</div>
+        <button class="btn-ghost" id="btn-close-modal">關閉</button>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        <div class="sidebar-card">
+          <div class="sidebar-kv"><span>${t('bgmVolume')}</span><strong id="lbl-bgm-pct">${bgmPct}%</strong></div>
+          <div class="vol-row">
+            <button class="btn-ghost" id="btn-bgm-dec" style="padding:2px 8px;font-size:11px;">-10%</button>
+            <div class="vol-slider-track" id="track-bgm"><div class="vol-slider-fill" style="width:${bgmPct}%;"></div></div>
+            <button class="btn-ghost" id="btn-bgm-inc" style="padding:2px 8px;font-size:11px;">+10%</button>
+          </div>
+
+          <div class="sidebar-kv" style="margin-top:6px;"><span>${t('sfxVolume')}</span><strong id="lbl-sfx-pct">${sfxPct}%</strong></div>
+          <div class="vol-row">
+            <button class="btn-ghost" id="btn-sfx-dec" style="padding:2px 8px;font-size:11px;">-10%</button>
+            <div class="vol-slider-track" id="track-sfx"><div class="vol-slider-fill" style="width:${sfxPct}%;"></div></div>
+            <button class="btn-ghost" id="btn-sfx-inc" style="padding:2px 8px;font-size:11px;">+10%</button>
+          </div>
+        </div>
+
+        <div class="sidebar-card">
+          <div class="sidebar-kv">
+            <span>${t('languageLabel')}</span>
+            <div style="display:flex;gap:6px;">
+              <button class="btn-ghost" data-lang="zh-TW" style="padding:2px 9px;font-size:11px;${lang === 'zh-TW' ? 'border-color:var(--gold-bright);color:var(--gold-bright);' : ''}">繁體中文</button>
+              <button class="btn-ghost" data-lang="en" style="padding:2px 9px;font-size:11px;${lang === 'en' ? 'border-color:var(--gold-bright);color:var(--gold-bright);' : ''}">English</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="sidebar-card">
+          <div style="font-weight:800;color:var(--gold-soft);font-size:12px;margin-bottom:4px;">${t('saveSlotsTitle')}</div>
+          ${slotRows}
+        </div>
+
+        <div class="sidebar-card">
+          <div style="font-weight:800;color:var(--gold-soft);font-size:12px;margin-bottom:4px;">${t('exportImportTitle')}</div>
+          <textarea id="save-string-box" class="ink-textarea" placeholder="貼上存檔字串並點擊「匯入載入」，或按「匯出目前進度」..."></textarea>
+          <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;">
+            <button id="btn-export-str" class="btn-ghost" style="font-size:11.5px;" ${!appState.game ? 'disabled' : ''}>匯出目前進度</button>
+            <button id="btn-import-str" class="btn-primary" style="font-size:11.5px;">匯入字串載入</button>
+            <a href="./privacy.html" target="_blank" rel="noopener" class="btn-ghost" style="margin-left:auto;text-decoration:none;font-size:11.5px;">${t('privacyPolicy')}</a>
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          ${confirmReset
+            ? `<div style="display:flex;gap:6px;align-items:center;"><span style="font-size:12px;color:#fca5a5;">確定清除自動存檔？</span><button id="btn-reset-confirm" class="btn-danger" style="font-size:11.5px;">確認清除</button><button id="btn-reset-cancel" class="btn-ghost" style="font-size:11.5px;">取消</button></div>`
+            : `<button id="btn-reset-ask" class="btn-danger" style="font-size:11.5px;">${t('resetAllSaves')}</button>`}
+        </div>
+      </div>
+    `);
+
+    document.getElementById('btn-close-modal')?.addEventListener('click', closeModal);
+
+    const bindTrack = (trackId, setter) => {
+      const trk = document.getElementById(trackId);
+      if (!trk) return;
+      trk.addEventListener('click', (e) => {
+        const rect = trk.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        setter(Math.round(ratio * 20) / 20);
+        SFX.click();
+        renderSettings();
+      });
+    };
+    bindTrack('track-bgm', (v) => SFX.setBgmVolume(v));
+    bindTrack('track-sfx', (v) => SFX.setSfxVolume(v));
+    document.getElementById('btn-bgm-dec')?.addEventListener('click', () => { SFX.setBgmVolume(SFX.getBgmVolume() - 0.1); SFX.click(); renderSettings(); });
+    document.getElementById('btn-bgm-inc')?.addEventListener('click', () => { SFX.setBgmVolume(SFX.getBgmVolume() + 0.1); SFX.click(); renderSettings(); });
+    document.getElementById('btn-sfx-dec')?.addEventListener('click', () => { SFX.setSfxVolume(SFX.getSfxVolume() - 0.1); SFX.click(); renderSettings(); });
+    document.getElementById('btn-sfx-inc')?.addEventListener('click', () => { SFX.setSfxVolume(SFX.getSfxVolume() + 0.1); SFX.click(); renderSettings(); });
+
+    modalBox.querySelectorAll('[data-lang]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        setLang(btn.dataset.lang);
+        SFX.click();
+        renderSettings();
+        if (appState.screen === 'title') renderTitleScreen();
+        else if (appState.screen === 'map') renderWorldMap();
+        else if (appState.screen === 'domestic') renderDomesticScreen();
+      });
+    });
+
+    modalBox.querySelectorAll('[data-save-slot]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (saveToSlot(btn.dataset.saveSlot)) {
+          SFX.click();
+          showToast('已儲存至手動槽位！');
+          renderSettings();
+        }
+      });
+    });
+
+    modalBox.querySelectorAll('[data-load-slot]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const loaded = loadFromSlot(btn.dataset.loadSlot);
+        if (!loaded) return showToast('讀取失敗');
+        SFX.click();
+        appState.game = loaded;
+        appState.selectedCityId = getFactionCities(loaded, loaded.playerFaction)[0]?.id || 'xuchang';
+        saveGame();
+        closeModal();
+        renderWorldMap();
+        showToast('已讀取存檔進度！');
+      });
+    });
+
+    document.getElementById('btn-export-str')?.addEventListener('click', () => {
+      const box = document.getElementById('save-string-box');
+      if (!box || !appState.game) return;
+      const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(appState.game))));
+      box.value = encoded;
+      box.select();
+      try { navigator.clipboard?.writeText(encoded); } catch {}
+      SFX.click();
+      showToast('已匯出存檔字串！');
+    });
+
+    document.getElementById('btn-import-str')?.addEventListener('click', () => {
+      const box = document.getElementById('save-string-box');
+      const raw = box?.value?.trim();
+      if (!raw) return showToast('請先貼上存檔字串');
+      try {
+        const jsonStr = raw.startsWith('{') ? raw : decodeURIComponent(escape(atob(raw)));
+        const parsed = JSON.parse(jsonStr);
+        if (!parsed || !parsed.cities || !parsed.playerFaction) throw new Error('invalid');
+        sanitizeGenerals(parsed);
+        appState.game = parsed;
+        appState.selectedCityId = getFactionCities(parsed, parsed.playerFaction)[0]?.id || 'xuchang';
+        saveGame();
+        SFX.click();
+        closeModal();
+        renderWorldMap();
+        showToast('已成功匯入存檔！');
+      } catch {
+        SFX.warn();
+        showToast('存檔字串格式無效');
+      }
+    });
+
+    document.getElementById('btn-reset-ask')?.addEventListener('click', () => { confirmReset = true; SFX.click(); renderSettings(); });
+    document.getElementById('btn-reset-cancel')?.addEventListener('click', () => { confirmReset = false; SFX.click(); renderSettings(); });
+    document.getElementById('btn-reset-confirm')?.addEventListener('click', () => {
+      try { localStorage.removeItem(SAVE_KEY); } catch {}
+      SFX.warn();
+      confirmReset = false;
+      showToast('已清除自動存檔');
+      closeModal();
+      if (appState.screen === 'title') renderTitleScreen();
+    });
+  }
+
+  renderSettings();
+}
+
+// ================= PC 快捷鍵（Space=戰場暫停 / 1-5=施放武將大絕 / Esc=關閉視窗） =================
+if (typeof window !== 'undefined') {
+  window.addEventListener('keydown', (e) => {
+    const tag = e.target?.tagName;
+    if (tag === 'TEXTAREA' || tag === 'INPUT') return;
+    if (e.key === 'Escape') {
+      if (modalBackdrop && !modalBackdrop.classList.contains('hidden')) {
+        closeModal();
+      }
+      return;
+    }
+    if (appState.screen === 'battle' && appState.battleEngine && !appState.battleEngine.finished) {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        document.getElementById('btn-battle-pause')?.click();
+      } else if (['1', '2', '3', '4', '5'].includes(e.key)) {
+        const idx = parseInt(e.key, 10) - 1;
+        const btns = document.querySelectorAll('.ult-card');
+        if (btns[idx] && !btns[idx].disabled) btns[idx].click();
+      }
+    }
   });
 }
 

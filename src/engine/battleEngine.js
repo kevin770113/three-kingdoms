@@ -436,6 +436,12 @@ export function createBattleEngine(state, config) {
         lubu: evo ? 6.5 : 5.0,
         zhaoyun: 2.5,
         huangyueying: 2.5,
+        xiahoudun: evo ? 5.5 : 4.0,
+        zhangliao: 2.8,
+        guanyu: 3.0,
+        zhugeliang: evo ? 5.0 : 4.0,
+        zhouyu: evo ? 5.0 : 4.0,
+        sunshangxiang: evo ? 6.5 : 5.0,
       };
       const bannerDur = durMap[generalId] || 3.2;
       this.activeUltBanner = {
@@ -545,6 +551,66 @@ export function createBattleEngine(state, config) {
             },
           });
         }
+      } else if (generalId === 'xiahoudun') {
+        const dur = evo ? 5.5 : 4.0;
+        caster.buffs.dmgReduce = evo ? 0.42 : 0.30;
+        caster.buffs.dmgReduceTimer = dur;
+        for (const e of enemies) {
+          if (dist(caster, e) <= 200) {
+            e.x += (caster.x - e.x) * 0.25;
+            if (evo) applyDamageToUnit(this, caster, e, caster.baseAtk * 0.9, 0.1, true);
+          }
+        }
+      } else if (generalId === 'zhangliao') {
+        const dmgM = evo ? 1.75 : 1.30;
+        caster.x = Math.max(140, Math.min(BATTLE_W - 140, caster.x + dir * 110));
+        for (const e of enemies) {
+          if (Math.abs(e.x - caster.x) <= 220 && Math.abs(e.y - caster.y) <= 95) {
+            applyDamageToUnit(this, caster, e, caster.baseAtk * dmgM, 0.15, true);
+            if (e.buffs.immuneCcTimer <= 0) e.x = Math.max(120, Math.min(BATTLE_W - 120, e.x + dir * 50));
+          }
+        }
+      } else if (generalId === 'guanyu') {
+        const dmgM = evo ? 2.10 : 1.60;
+        const debuff = evo ? 0.78 : 0.85;
+        for (const e of enemies) {
+          if (dist(caster, e) <= 130) {
+            applyDamageToUnit(this, caster, e, caster.baseAtk * dmgM, 0.2, true);
+            e.buffs.atkMult = Math.min(e.buffs.atkMult || 1, debuff);
+            e.buffs.atkTimer = 4.0;
+          }
+        }
+        if (dist(caster, enemyFort) <= 130 + FORT_RADIUS) {
+          applyDamageToFort(this, caster, enemyFort, caster.baseAtk * dmgM);
+        }
+      } else if (generalId === 'zhugeliang') {
+        const dmgM = evo ? 1.65 : 1.20;
+        const center = enemies[0] || enemyFort;
+        for (const e of enemies) {
+          if (dist(center, e) <= 150) {
+            applyDamageToUnit(this, caster, e, caster.baseAtk * dmgM, 0.2, true);
+            e.buffs.spdMult = 0.70; e.buffs.spdTimer = evo ? 5.0 : 4.0;
+          }
+        }
+        pushDecal(this, { x: center.x, y: center.y + 8, kind: 'scorch', r: 44, life: 14, maxLife: 14 });
+      } else if (generalId === 'zhouyu') {
+        const dmgM = evo ? 1.85 : 1.35;
+        const center = enemies[0] || enemyFort;
+        for (const e of enemies) {
+          if (Math.abs(e.x - center.x) <= 165 && Math.abs(e.y - center.y) <= 125) {
+            applyDamageToUnit(this, caster, e, caster.baseAtk * dmgM, 0.2, true);
+          }
+        }
+        if (Math.abs(enemyFort.x - center.x) <= 185) {
+          applyDamageToFort(this, caster, enemyFort, caster.baseAtk * (dmgM * 0.75));
+        }
+        pushDecal(this, { x: center.x, y: center.y + 8, kind: 'scorch', r: 52, life: 16, maxLife: 16 });
+      } else if (generalId === 'sunshangxiang') {
+        const dur = evo ? 6.5 : 5.0;
+        caster.buffs.aspdMult = evo ? 1.42 : 1.30;
+        caster.buffs.aspdTimer = dur;
+        caster.buffs.pierceBonus = evo ? 0.35 : 0.25;
+        caster.buffs.pierceTimer = dur;
       }
 
       return { general: g, desc: this.activeUltBanner.desc };
@@ -926,6 +992,55 @@ function triggerAutoSkill(engine, u, enemies, enemyFort) {
     } else if (enemies[0]) {
       applyDamageToUnit(engine, u, enemies[0], atk * 1.40, 0.15, true);
     }
+  } else if (u.generalId === 'xiahoudun') {
+    const shPct = u.autoEvo ? 0.12 : 0.08;
+    u.buffs.shield = Math.round(u.maxHp * shPct);
+    u.buffs.shieldTimer = 4.5;
+    for (const e of enemies) {
+      if (dist(u, e) <= 95) applyDamageToUnit(engine, u, e, atk * (u.autoEvo ? 1.10 : 0.80), 0.1, true);
+    }
+  } else if (u.generalId === 'zhangliao') {
+    for (const e of enemies) {
+      if (dist(u, e) <= 115) {
+        applyDamageToUnit(engine, u, e, atk * (u.autoEvo ? 1.60 : 1.25), 0.12, true);
+        e.buffs.defDebuff = u.autoEvo ? 0.28 : 0.20;
+        e.buffs.defDebuffTimer = u.autoEvo ? 4.0 : 3.0;
+      }
+    }
+  } else if (u.generalId === 'guanyu') {
+    for (const e of enemies) {
+      if (dist(u, e) <= 125) {
+        applyDamageToUnit(engine, u, e, atk * (u.autoEvo ? 1.70 : 1.30), 0.15, true);
+        spawnVisualKnockbackFodder(engine, e.x, e.y, dir, 3, '#1c1917');
+      }
+    }
+  } else if (u.generalId === 'zhugeliang') {
+    const target = [...enemies].sort((a, b) => dist(u, a) - dist(u, b))[0];
+    if (target && dist(u, target) <= 300) {
+      for (const e of enemies) {
+        if (dist(target, e) <= 85) {
+          e.buffs.spdMult = u.autoEvo ? 0.70 : 0.80; e.buffs.spdTimer = u.autoEvo ? 4.2 : 3.0;
+          e.buffs.aspdMult = u.autoEvo ? 0.75 : 0.82; e.buffs.aspdTimer = u.autoEvo ? 4.2 : 3.0;
+        }
+      }
+    }
+  } else if (u.generalId === 'zhouyu') {
+    const target = [...enemies].sort((a, b) => dist(u, a) - dist(u, b))[0];
+    if (target) {
+      for (const e of enemies) {
+        if (dist(target, e) <= 95) {
+          applyDamageToUnit(engine, u, e, atk * (u.autoEvo ? 1.20 : 0.88), 0.12, true);
+        }
+      }
+    }
+  } else if (u.generalId === 'sunshangxiang') {
+    const sorted = [...enemies].filter((e) => dist(u, e) <= 310).sort((a, b) => dist(u, b) - dist(u, a));
+    const backline = sorted[0];
+    if (backline) {
+      const m = u.autoEvo ? 0.85 : 0.65;
+      applyDamageToUnit(engine, u, backline, atk * m, 0.15, true);
+      applyDamageToUnit(engine, u, backline, atk * m, 0.15, true);
+    }
   }
 }
 
@@ -936,8 +1051,10 @@ function applyDamageToUnit(engine, attacker, target, rawAtk, pierce, isSkill) {
 
   const attMeta = UNIT_TYPES[attacker.unitType];
   const counterMult = attMeta.counters === target.baseClass ? 1.25 : 1.0;
-  const effDef = Math.max(0, target.baseDef * (1 - (target.buffs.defDebuffTimer > 0 ? target.buffs.defDebuff : 0)) * (1 - pierce));
-  let dmg = Math.max(4, Math.round(rawAtk * counterMult * (100 / (100 + effDef))));
+  const extraPierce = attacker.buffs.pierceTimer > 0 ? (attacker.buffs.pierceBonus || 0) : 0;
+  const effDef = Math.max(0, target.baseDef * (1 - (target.buffs.defDebuffTimer > 0 ? target.buffs.defDebuff : 0)) * (1 - Math.min(0.9, pierce + extraPierce)));
+  const dr = target.buffs.dmgReduceTimer > 0 ? (target.buffs.dmgReduce || 0) : 0;
+  let dmg = Math.max(4, Math.round(rawAtk * counterMult * (100 / (100 + effDef)) * (1 - dr)));
 
   if (target.buffs.shield > 0) {
     const absorb = Math.min(target.buffs.shield, dmg);

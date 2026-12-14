@@ -6,6 +6,8 @@ import {
   CITIES, GENERALS, UNIT_TYPES, BUILDINGS, SPECIAL_BUILDINGS,
   DYNAMIC_EVENTS, NPC_LIEUTENANT_IDS, GENERAL_MAX_LEVEL, GENERAL_XP_CURVE,
   isNpcGeneralId,
+  getGeneralMeta,
+  APTITUDE_LABELS,
   RANK_TIERS,
 } from '../config/data.js';
 
@@ -81,6 +83,12 @@ export function createNewGame(playerFaction = 'wei', options = {}) {
     else if (g.id === 'zhaoyun') { owner = 'neutral'; cityId = 'changan'; }
     else if (g.id === 'lubu') { owner = 'neutral'; cityId = 'luoyang'; }
     else if (g.id === 'huangyueying') { owner = 'neutral'; cityId = 'xiangyang'; }
+    else if (g.id === 'xiahoudun') { owner = 'neutral'; cityId = 'ye'; }
+    else if (g.id === 'zhangliao') { owner = 'neutral'; cityId = 'guandu'; }
+    else if (g.id === 'guanyu') { owner = 'neutral'; cityId = 'hanzhong'; }
+    else if (g.id === 'zhugeliang') { owner = 'neutral'; cityId = 'zitong'; }
+    else if (g.id === 'zhouyu') { owner = 'neutral'; cityId = 'chibi'; }
+    else if (g.id === 'sunshangxiang') { owner = 'neutral'; cityId = 'kuaiji'; }
     generals[g.id] = {
       id: g.id,
       owner,
@@ -116,6 +124,7 @@ export function createNewGame(playerFaction = 'wei', options = {}) {
     season: 1,
     rankTier: 0,
     orders: 3,
+    delegationPolicy: 'internal',
     maxOrders: 3,
     selectedCityId: capId,
     cities,
@@ -160,11 +169,15 @@ export function getAvailableFactionGenerals(state, faction) {
 }
 
 export function getGeneralLevelBonus(genState) {
-  const lv = genState?.level || 1;
+  const rawLv = Number(genState?.level);
+  const lv = Number.isFinite(rawLv) && rawLv >= 1 ? Math.min(GENERAL_MAX_LEVEL, Math.floor(rawLv)) : 1;
+  const pct = (lv - 1) * 0.02;
   return {
     level: lv,
-    statMult: 1 + (lv - 1) * 0.03,
+    statMult: 1 + pct,
+    atkBonus: pct,
     autoEvo: lv >= 4,
+    skillEvo: lv >= 4,
     ultEvo: lv >= 7,
   };
 }
@@ -318,14 +331,18 @@ export function computeCityOutputs(state, city) {
   let govMarketBonus = 0;
   let govBarracksBonus = 0;
   let govAllBonus = 0;
+  let hasZhuGeLiangStationed = false;
   for (const gs of stationed) {
     const meta = GENERALS[gs.id];
     if (!meta) continue;
     if (gs.id === 'liubei') govFarmBonus += 0.15;
     else if (gs.id === 'sunquan') govMarketBonus += 0.15;
     else if (gs.id === 'caocao' || gs.id === 'zhaoyun') govBarracksBonus += 0.12;
+    else if (gs.id === 'xiahoudun') govBarracksBonus += 0.20;
+    else if (gs.id === 'zhugeliang') hasZhuGeLiangStationed = true;
     else if (gs.id === 'huangyueying') govAllBonus += 0.10;
   }
+  const adjGlobalMult = hasZhuGeLiangStationed ? 1.5 : 1.0;
 
   let gold = 40;
   let food = 40;
@@ -347,13 +364,13 @@ export function computeCityOutputs(state, city) {
       if (cell.type === 'farm') {
         // v3.1：良田僅相鄰水車 +25%（最多 4 面），移除良田互疊
         const waterwheels = adj.filter((x) => x.type === 'waterwheel').length;
-        const adjStep = 0.25 * (hasLiuBei ? 1.2 : 1.0);
+        const adjStep = 0.25 * (hasLiuBei ? 1.2 : 1.0) * adjGlobalMult;
         food += Math.round(val * (1 + waterwheels * adjStep) * (talent.farmMult || 1.0));
       } else if (cell.type === 'waterwheel') {
         food += val;
       } else if (cell.type === 'market') {
         const houses = adj.filter((x) => x.type === 'house').length;
-        const adjStep = 0.25 * (hasLiuBei ? 1.2 : 1.0);
+        const adjStep = 0.25 * (hasLiuBei ? 1.2 : 1.0) * adjGlobalMult;
         let mGold = val * (1 + houses * adjStep) * (talent.marketMult || 1.0);
         if (hasSunQuan) mGold *= 1.25;
         gold += Math.round(mGold);
@@ -361,17 +378,17 @@ export function computeCityOutputs(state, city) {
         gold += Math.round((b.goldBonus || 40) * (talent.houseMult || 1.0));
       } else if (cell.type === 'barracks') {
         const helpers = adj.filter((x) => x.type === 'forge' || x.type === 'house').length;
-        troops += Math.round(val * (1 + helpers * 0.20) * (talent.barracksMult || 1.0));
+        troops += Math.round(val * (1 + helpers * 0.20 * adjGlobalMult) * (talent.barracksMult || 1.0));
       } else if (cell.type === 'forge') {
         atkBonusPct += Math.round(val * (talent.forgeMult || 1.0));
       } else if (cell.type === 'granary') {
         grainBonusSec += val;
         const farms = adj.filter((x) => x.type === 'farm').length;
-        food += Math.round(farms * 40 * (talent.granaryMult || 1.0));
+        food += Math.round(farms * 40 * adjGlobalMult * (talent.granaryMult || 1.0));
       } else if (cell.type === 'beacon') {
         defGaugeBonus += 10;
         const bars = adj.filter((x) => x.type === 'barracks').length;
-        defDefBonusPct += bars * 8;
+        defDefBonusPct += Math.round(bars * 8 * adjGlobalMult);
       }
     }
   }
@@ -858,13 +875,14 @@ export function resolveBattleResult(state, battleContext, outcome) {
       }
 
       const lootMult = hasGeneral(state, fac, 'lubu') ? 2 : 1;
-      const lootGold = (120 + targetCity.level * 60) * lootMult;
+      const guanyuGoldMult = hasGeneral(state, fac, 'guanyu') ? 1.25 : 1.0;
+      const lootGold = Math.round((120 + targetCity.level * 60) * lootMult * guanyuGoldMult);
       const lootFood = (100 + targetCity.level * 50) * lootMult;
       tr.gold += lootGold;
       tr.food += lootFood;
       lines.push(`攻克【${targetCity.name}】！掠奪 +${lootGold} 銅錢、+${lootFood} 糧草（城防 50%）`);
 
-      if (targetCity.mvpFirstCaptureBonus && !targetCity.firstCaptured) {
+      if (targetCity.mvpFirstCaptureBonus && !targetCity.firstCaptured && !targetCity.discoverGeneral) {
         targetCity.firstCaptured = true;
         tr.gold += 300;
         tr.food += 200;
@@ -1355,4 +1373,196 @@ export function computeHallOfFameSummary(state) {
     collectedGenerals,
     unified: state.winnerFaction === fac,
   };
+}
+
+// ================= @DELEGATION: 官階解鎖單城／全國一鍵委任（只耗銅錢與本城AP） =================
+export function canUseSingleCityDelegation(state) {
+  return (state?.rankTier || 0) >= 1;
+}
+
+export function canUseEmpireDelegation(state) {
+  return (state?.rankTier || 0) >= 2;
+}
+
+function scoreAdjacencyForSlot(grid, r, c, bType) {
+  const adj = getAdjacentCells(grid, r, c);
+  let score = 0;
+  for (const nb of adj) {
+    if (!nb || nb.type === 'hall') continue;
+    if (bType === 'farm' && (nb.type === 'waterwheel' || nb.type === 'granary')) score += 3;
+    else if (bType === 'waterwheel' && nb.type === 'farm') score += 3;
+    else if (bType === 'market' && nb.type === 'house') score += 3;
+    else if (bType === 'house' && (nb.type === 'market' || nb.type === 'barracks')) score += 2.5;
+    else if (bType === 'barracks' && (nb.type === 'forge' || nb.type === 'house' || nb.type === 'beacon')) score += 2.5;
+    else if ((bType === 'forge' || bType === 'beacon') && nb.type === 'barracks') score += 2.5;
+    else if (bType === 'granary' && nb.type === 'farm') score += 2.5;
+  }
+  return score;
+}
+
+export function delegateCityBuild(state, cityId, policy = 'internal') {
+  const city = state?.cities?.[cityId];
+  if (!city || city.owner !== state.playerFaction) return { ok: false, error: '無效的城池' };
+  if (policy === 'rest') {
+    return { ok: true, actions: [], spentGold: 0, msg: `${city.name}：休養存資源（保留銅錢與 ${city.ap} AP）` };
+  }
+  if ((city.ap || 0) <= 0) {
+    return { ok: false, error: `${city.name} 本季內政 AP 已用盡` };
+  }
+
+  const fac = state.playerFaction;
+  const talent = city.terrainTalent || {};
+  let baseList = policy === 'military'
+    ? ['barracks', 'forge', 'house', 'beacon', 'granary']
+    : ['farm', 'waterwheel', 'market', 'house'];
+
+  // 依據城池地形天賦微調優先權
+  if (policy === 'internal') {
+    if (talent.marketMult && !talent.farmMult) baseList = ['market', 'house', 'farm', 'waterwheel'];
+    else if (talent.houseMult) baseList = ['house', 'market', 'farm', 'waterwheel'];
+  }
+
+  const actions = [];
+  let guard = 10;
+  while ((city.ap || 0) > 0 && guard-- > 0) {
+    const gold = state.treasuries[fac].gold;
+    // Step 1: 優先升級場上符合方針且等級 < 3 的建築
+    let bestUpgrade = null;
+    for (let r = 0; r < city.grid.length; r++) {
+      for (let c = 0; c < city.grid[r].length; c++) {
+        const cell = city.grid[r][c];
+        if (!cell || cell.type === 'hall' || cell.level >= 3) continue;
+        const prioIdx = baseList.indexOf(cell.type);
+        if (prioIdx === -1) continue;
+        const cost = getUpgradeBuildingCost(state, fac, cell.type, cell.level + 1);
+        if (gold >= cost) {
+          const score = (10 - prioIdx) * 10 - cell.level * 2;
+          if (!bestUpgrade || score > bestUpgrade.score) {
+            bestUpgrade = { r, c, type: cell.type, nextLv: cell.level + 1, cost, score };
+          }
+        }
+      }
+    }
+    if (bestUpgrade) {
+      const res = upgradeBuilding(state, cityId, bestUpgrade.r, bestUpgrade.c);
+      if (res.ok) {
+        actions.push(`升級 ${BUILDINGS[bestUpgrade.type].name} Lv.${bestUpgrade.nextLv}`);
+        continue;
+      }
+    }
+
+    // Step 2: 在空地尋找「正交相鄰分數最高」且銅錢足夠的建造方案
+    let bestBuild = null;
+    for (let r = 0; r < city.grid.length; r++) {
+      for (let c = 0; c < city.grid[r].length; c++) {
+        if (city.grid[r][c] !== null) continue;
+        for (let pi = 0; pi < baseList.length; pi++) {
+          const bType = baseList[pi];
+          const cost = getBuildCost(state, fac, bType);
+          if (gold < cost) continue;
+          const adjScore = scoreAdjacencyForSlot(city.grid, r, c, bType);
+          const totalScore = adjScore * 10 + (baseList.length - pi);
+          if (!bestBuild || totalScore > bestBuild.score) {
+            bestBuild = { r, c, bType, cost, score: totalScore };
+          }
+        }
+      }
+    }
+    if (bestBuild) {
+      const res = buildBuilding(state, cityId, bestBuild.r, bestBuild.c, bestBuild.bType);
+      if (res.ok) {
+        actions.push(`建造 ${BUILDINGS[bestBuild.bType].name}`);
+        continue;
+      }
+    }
+    break;
+  }
+
+  if (actions.length === 0) {
+    return { ok: false, error: `${city.name} 銅錢不足或已無合適空地可託管` };
+  }
+  return { ok: true, actions, msg: `${city.name} 託管完成：${actions.join('、')}` };
+}
+
+export function delegateAllCities(state, policy = 'internal') {
+  if (!canUseEmpireDelegation(state)) return { ok: false, error: '需晉升【大將軍】（佔領 6 城）方可使用全國一鍵委任' };
+  if (policy === 'rest') return { ok: true, totalActions: 0, msg: '全國休養方針：保留銅錢與內政 AP' };
+  const myCities = getFactionCities(state, state.playerFaction);
+  let totalActions = 0;
+  const summaries = [];
+  for (const c of myCities) {
+    if ((c.ap || 0) <= 0) continue;
+    const res = delegateCityBuild(state, c.id, policy);
+    if (res.ok && res.actions.length > 0) {
+      totalActions += res.actions.length;
+      summaries.push(`${c.name}(${res.actions.length})`);
+    }
+  }
+  if (totalActions === 0) return { ok: false, error: '各城已無剩餘 AP 或銅錢不足' };
+  return { ok: true, totalActions, msg: `全國委任完成：${summaries.join('、')}` };
+}
+
+// ================= 一鍵速戰（戰力 >= 2.0x 跳過戰場直接結算） =================
+export function estimateSquadsPower(state, originCityId, squads, isPlayer = true) {
+  let total = 0;
+  const originCity = originCityId ? state.cities[originCityId] : null;
+  const atkPct = (isPlayer && originCity) ? (computeCityOutputs(state, originCity).atkBonusPct || 0) / 100 : 0;
+  for (const sq of squads) {
+    const unit = UNIT_TYPES[sq.unitType] || UNIT_TYPES.infantry;
+    const gm = getGeneralMeta(sq.generalId);
+    const gs = state.generals?.[sq.generalId];
+    const lvBonus = getGeneralLevelBonus(gs);
+    const aptLv = gm?.aptitude?.[unit.baseClass] ?? 2;
+    const aptBonus = APTITUDE_LABELS[aptLv]?.bonus || 0;
+    const effHp = (sq.troops / 100) * unit.hp100 * (1 + aptBonus) * lvBonus.statMult;
+    const effAtk = (sq.troops / 100) * unit.atk100 * (1 + aptBonus) * lvBonus.statMult * (1 + atkPct);
+    total += effHp * 0.45 + effAtk * 4.2 + unit.def * 1.1;
+  }
+  return Math.round(total);
+}
+
+export function canQuickResolveBattle(state, originCityId, targetCityId, squads) {
+  const targetCity = state.cities?.[targetCityId];
+  if (!targetCity) return { eligible: false, atkPower: 0, defPower: 1, ratio: 0 };
+  const atkPower = estimateSquadsPower(state, originCityId, squads, true);
+  const enemySquads = buildEnemyDefenderSquads(state, targetCityId);
+  const fortPower = (targetCity.fortHp || 800) * 0.35;
+  const defPower = Math.max(1, estimateSquadsPower(state, targetCityId, enemySquads, false) + fortPower);
+  const ratio = atkPower / defPower;
+  return { eligible: ratio >= 2.0, atkPower, defPower, ratio };
+}
+
+export function executeQuickResolveBattle(state, battleContext) {
+  const totalDeployedCommon = battleContext.playerSquads.reduce((s, sq) => s + calcSquadCommonUsed(sq), 0);
+  const targetCity = state.cities[battleContext.targetCityId];
+  const enemySquads = buildEnemyDefenderSquads(state, battleContext.targetCityId);
+  const enemyTotalCommon = enemySquads.reduce((s, sq) => s + calcSquadCommonUsed(sq), 0);
+
+  // 壓倒性勝仗標準戰損（約 8% 總兵力陣亡，其中 30% 轉傷兵）
+  const playerLostTotal = Math.max(10, Math.round(totalDeployedCommon * 0.08));
+  const playerSurvivingCommon = Math.max(0, totalDeployedCommon - playerLostTotal);
+  const ratioSurv = totalDeployedCommon > 0 ? playerSurvivingCommon / totalDeployedCommon : 1;
+
+  const outcome = {
+    playerWon: true,
+    isQuickResolve: true,
+    playerUnits: battleContext.playerSquads.map((sq) => ({
+      generalId: sq.generalId,
+      unitType: sq.unitType,
+      initTroops: sq.troops,
+      maxHp: 1000,
+      hp: Math.max(50, Math.round(1000 * ratioSurv)),
+      alive: true,
+    })),
+    enemyUnits: enemySquads.map((sq) => ({
+      generalId: sq.generalId,
+      unitType: sq.unitType,
+      initTroops: sq.troops,
+      maxHp: 1000,
+      hp: 0,
+      alive: false,
+    })),
+    defenderFortHp: 0,
+  };
+  return resolveBattleResult(state, battleContext, outcome);
 }

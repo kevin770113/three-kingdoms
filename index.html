@@ -5,9 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>墨甲三國｜Kintovale Studio</title>
   <meta name="description" content="橫屏水墨策略三國：墨甲武將×十二名城爭霸×四季城內種田×2.5D 橫向陣型攻城！" />
-  <meta property="og:title" content="墨甲三國" />
+  <meta property="og:title" content="墨甲三國 Inksteel Kingdoms" />
   <meta property="og:description" content="墨甲武將領軍，四季種田經營、十二名城地形博弈、2.5D 橫向無雙攻城，一統天下！" />
-  <meta property="og:image" content="./assets/og-cover.webp" />
+  <meta property="og:url" content="https://three-kingdoms-93b.pages.dev/" />
+  <meta property="og:image" content="https://three-kingdoms-93b.pages.dev/assets/og-cover.webp" />
+  <meta property="og:image:secure_url" content="https://three-kingdoms-93b.pages.dev/assets/og-cover.webp" />
+  <meta property="og:image:alt" content="墨甲三國 Inksteel Kingdoms 橫屏沙盤與攻城戰場" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="https://three-kingdoms-93b.pages.dev/assets/og-cover.png" />
   <meta property="og:type" content="website" />
   <link rel="stylesheet" href="./styles/main.css" />
 </head>
@@ -54,10 +59,10 @@
       </div>
     </div>
 
-    <!-- 主將大絕全螢幕 Cut-in 動畫層 -->
+    <!-- 主將大絕全螢幕 Cut-in 動畫層（動態掛載立繪，避免空 src 佔位） -->
     <div id="cutin-layer" class="cutin-layer hidden">
       <div class="cutin-bg"></div>
-      <img id="cutin-img" class="cutin-img" alt="大絕立繪" />
+      <div id="cutin-img-slot" class="cutin-img-slot"></div>
       <div class="cutin-banner">
         <div id="cutin-name" class="cutin-name"></div>
         <div id="cutin-skill" class="cutin-skill"></div>

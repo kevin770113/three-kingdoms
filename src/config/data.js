@@ -2,7 +2,7 @@
  * 《墨甲三國》v3.1 完整靜態數值與設定表（無時限精神時光屋＋橫屏 16:9 史詩攻城）
  */
 
-export const GAME_VERSION = 'v3.2.3';
+export const GAME_VERSION = 'v3.2.4';
 export const SEASON_NAMES = ['春', '夏', '秋', '冬'];
 
 export const SEASON_EFFECTS = {
@@ -99,13 +99,13 @@ export const CITIES = [
   {
     id: 'ye', name: '鄴城', initialOwner: 'neutral', homeFaction: 'wei', tier: 'outer',
     x: 0.60, y: 0.24, neighbors: ['xuchang', 'guandu', 'changan'],
-    initTroops: 450, initFortHp: 800, discoverGeneral: null, futureGeneral: '夏侯惇', mvpFirstCaptureBonus: true,
+    initTroops: 450, initFortHp: 800, discoverGeneral: 'xiahoudun', mvpFirstCaptureBonus: false,
     terrainTalent: { name: '河北重鎮', desc: '本城兵營與鍛造坊效果 +15%', barracksMult: 1.15, forgeMult: 1.15 },
   },
   {
     id: 'guandu', name: '官渡', initialOwner: 'neutral', homeFaction: 'wei', tier: 'outer',
     x: 0.64, y: 0.37, neighbors: ['xuchang', 'ye', 'luoyang', 'kuaiji'], seaLinks: ['kuaiji'],
-    initTroops: 450, initFortHp: 800, discoverGeneral: null, futureGeneral: '張遼', mvpFirstCaptureBonus: true,
+    initTroops: 450, initFortHp: 800, discoverGeneral: 'zhangliao', mvpFirstCaptureBonus: false,
     terrainTalent: { name: '轉運要衝', desc: '自本城出征耗糧 -15%', marchFoodMult: 0.85 },
   },
   {
@@ -117,13 +117,13 @@ export const CITIES = [
   {
     id: 'hanzhong', name: '漢中', initialOwner: 'neutral', homeFaction: 'shu', tier: 'outer',
     x: 0.35, y: 0.55, neighbors: ['chengdu', 'zitong', 'changan'],
-    initTroops: 450, initFortHp: 800, discoverGeneral: null, futureGeneral: '關羽', mvpFirstCaptureBonus: true,
+    initTroops: 450, initFortHp: 800, discoverGeneral: 'guanyu', mvpFirstCaptureBonus: false,
     terrainTalent: { name: '天險關隘', desc: '本城主堡血量 +20%', fortHpMult: 1.20 },
   },
   {
     id: 'zitong', name: '梓潼', initialOwner: 'neutral', homeFaction: 'shu', tier: 'outer',
     x: 0.35, y: 0.76, neighbors: ['chengdu', 'hanzhong', 'xiangyang'],
-    initTroops: 450, initFortHp: 800, discoverGeneral: null, futureGeneral: '諸葛亮', mvpFirstCaptureBonus: true,
+    initTroops: 450, initFortHp: 800, discoverGeneral: 'zhugeliang', mvpFirstCaptureBonus: false,
     terrainTalent: { name: '蜀道商埠', desc: '本城市集銅錢 +20%', marketMult: 1.20 },
   },
   {
@@ -135,13 +135,13 @@ export const CITIES = [
   {
     id: 'chibi', name: '赤壁', initialOwner: 'neutral', homeFaction: 'wu', tier: 'outer',
     x: 0.60, y: 0.72, neighbors: ['jianye', 'kuaiji', 'xiangyang', 'luoyang'],
-    initTroops: 450, initFortHp: 800, discoverGeneral: null, futureGeneral: '周瑜', mvpFirstCaptureBonus: true,
+    initTroops: 450, initFortHp: 800, discoverGeneral: 'zhouyu', mvpFirstCaptureBonus: false,
     terrainTalent: { name: '長江水寨', desc: '自本城出征氣條起跳 +15%', startGaugeBonus: 15 },
   },
   {
     id: 'kuaiji', name: '會稽', initialOwner: 'neutral', homeFaction: 'wu', tier: 'outer',
     x: 0.81, y: 0.75, neighbors: ['jianye', 'chibi', 'guandu'], seaLinks: ['guandu'],
-    initTroops: 450, initFortHp: 800, discoverGeneral: null, futureGeneral: '孫尚香', mvpFirstCaptureBonus: true,
+    initTroops: 450, initFortHp: 800, discoverGeneral: 'sunshangxiang', mvpFirstCaptureBonus: false,
     terrainTalent: { name: '東南富庶', desc: '本城民居銅錢與兵力上限 +15%', houseMult: 1.15 },
   },
   {
@@ -164,7 +164,26 @@ export const CITIES = [
   },
 ];
 
-// 6 位首發墨甲武將（支援 Lv.1->Lv.10 成長、Lv.4/Lv.7 技能進化與太守專精）
+
+function makeFallbackSvgUri(name, accent = '#d4a853', tag = '墨甲武將', w = 240, h = 300) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+    <defs>
+      <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#24180f"/>
+        <stop offset="55%" stop-color="#140d08"/>
+        <stop offset="100%" stop-color="${accent}" stop-opacity="0.35"/>
+      </linearGradient>
+    </defs>
+    <rect width="${w}" height="${h}" rx="16" fill="url(#bg)"/>
+    <rect x="8" y="8" width="${w - 16}" height="${h - 16}" rx="12" fill="none" stroke="${accent}" stroke-width="2" stroke-opacity="0.7"/>
+    <circle cx="${w / 2}" cy="${h * 0.42}" r="${Math.min(w, h) * 0.24}" fill="none" stroke="${accent}" stroke-width="2.5" stroke-opacity="0.55"/>
+    <text x="${w / 2}" y="${h * 0.46}" text-anchor="middle" fill="#fff6dc" font-family="serif" font-weight="900" font-size="${Math.round(w * 0.20)}">${name}</text>
+    <text x="${w / 2}" y="${h * 0.78}" text-anchor="middle" fill="${accent}" font-family="sans-serif" font-weight="700" font-size="${Math.round(w * 0.08)}">${tag}</text>
+  </svg>`;
+  return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+}
+
+// 12 位全開墨甲武將（6 位精繪＋6 位名將備援圖卡，支援 Lv.1->Lv.10 成長與太守專精）（支援 Lv.1->Lv.10 成長、Lv.4/Lv.7 技能進化與太守專精）
 export const GENERALS = {
   caocao: {
     id: 'caocao', name: '曹操', courtesy: '孟德', faction: 'wei',
@@ -219,6 +238,66 @@ export const GENERALS = {
     autoSkill: { name: '機關破城弩', cd: 8, desc: '優先鎖定敵主堡造成 140% ATK 巨箭傷害', evoDesc: 'Lv.4 強化：巨箭傷害提升至 185% ATK' },
     ultSkill: { name: '木牛流馬砲陣', quote: '機關已成！三矢連發，直破敵城！', desc: '立即補 3 秒軍糧，連射 3 發 60% ATK 巨箭', evoDesc: 'Lv.7 強化：補 5 秒軍糧、連射 4 發 80% 巨箭' },
     passive: { name: '巧匠天工', desc: '全國城池升級與建造費用 -20%' },
+  },
+  xiahoudun: {
+    id: 'xiahoudun', name: '夏侯惇', courtesy: '元讓', faction: 'wei', isFallbackArt: true, defaultUnit: 'infantry',
+    weapon: '玄鋼重槍盾', accent: '#2563eb', govRole: 'military', govDesc: '駐守太守：本城兵營產兵 +20%',
+    cardImg: makeFallbackSvgUri('夏侯惇', '#3b82f6', '魏・剛毅重將'),
+    avatarImg: makeFallbackSvgUri('惇', '#3b82f6', '魏', 120, 120),
+    aptitude: { infantry: 5, cavalry: 3, archer: 1 },
+    autoSkill: { name: '剛烈護盾', cd: 8, desc: '獲 8% 最大 HP 護盾，碎裂時對周圍造成 80% ATK', evoDesc: 'Lv.4 強化：護盾 12% HP，碎裂傷害 110% ATK' },
+    ultSkill: { name: '獨眼死戰', quote: '父精母血，不可棄也——來戰！', desc: '4s 內自身減傷 30% 並嘲諷 R=200 敵軍', evoDesc: 'Lv.7 強化：減傷 42%（5.5s）並震傷周圍敵軍' },
+    passive: { name: '剛毅屯防', desc: '駐守城池兵營產兵 +20%' },
+  },
+  zhangliao: {
+    id: 'zhangliao', name: '張遼', courtesy: '文遠', faction: 'wei', isFallbackArt: true, defaultUnit: 'cavalry',
+    weapon: '鉤鐮墨鐵戟', accent: '#1d4ed8', govRole: 'military', govDesc: '駐守太守：騎兵出征額外 +10% 免費兵力',
+    cardImg: makeFallbackSvgUri('張遼', '#60a5fa', '魏・突襲先鋒'),
+    avatarImg: makeFallbackSvgUri('遼', '#60a5fa', '魏', 120, 120),
+    aptitude: { infantry: 3, cavalry: 5, archer: 2 },
+    autoSkill: { name: '疾風貫陣', cd: 6, desc: '面前 100×80 造成 125% ATK 並降防 20%（3s）', evoDesc: 'Lv.4 強化：傷害 160%、降防 28%（4s）' },
+    ultSkill: { name: '威震逍遙津', quote: '張文遠在此，誰敢越雷池一步！', desc: '貫穿 320×140 造成 130% ATK 並大幅擊退', evoDesc: 'Lv.7 強化：傷害 175% ATK 並震懾敵軍' },
+    passive: { name: '輕騎速徵', desc: '麾下騎兵部隊出征額外 +10% 免費先鋒兵' },
+  },
+  guanyu: {
+    id: 'guanyu', name: '關羽', courtesy: '雲長', faction: 'shu', isFallbackArt: true, defaultUnit: 'infantry',
+    weapon: '青龍偃月重刀', accent: '#16a34a', govRole: 'military', govDesc: '駐守太守：攻城勝仗功勳與銅錢 +25%',
+    cardImg: makeFallbackSvgUri('關羽', '#22c55e', '蜀・武聖威望'),
+    avatarImg: makeFallbackSvgUri('羽', '#22c55e', '蜀', 120, 120),
+    aptitude: { infantry: 5, cavalry: 4, archer: 2 },
+    autoSkill: { name: '青龍斬月', cd: 7, desc: '面前 110×110 揮斬造成 130% ATK 破陣傷害', evoDesc: 'Lv.4 強化：傷害提升至 170% ATK' },
+    ultSkill: { name: '威震華夏', quote: '玉可碎而不可改其白，青龍斬！', desc: 'R=100 造成 160% ATK 重創並降敵 ATK 15%', evoDesc: 'Lv.7 強化：傷害 210% ATK、降敵 ATK 22%' },
+    passive: { name: '武聖威望', desc: '攻城戰勝後武將功勳與戰利銅錢 +25%' },
+  },
+  zhugeliang: {
+    id: 'zhugeliang', name: '諸葛亮', courtesy: '孔明', faction: 'shu', isFallbackArt: true, defaultUnit: 'archer',
+    weapon: '玄鐵八卦羽扇', accent: '#10b981', govRole: 'agro', govDesc: '駐守太守：本城建築相鄰加成 1.5 倍',
+    cardImg: makeFallbackSvgUri('諸葛亮', '#34d399', '蜀・奇門巧築'),
+    avatarImg: makeFallbackSvgUri('亮', '#34d399', '蜀', 120, 120),
+    aptitude: { infantry: 2, cavalry: 1, archer: 4 },
+    autoSkill: { name: '八陣緩兵', cd: 8, desc: '對 280 內敵陣施加 R=70 緩速與降攻速 20%（3s）', evoDesc: 'Lv.4 強化：緩速降攻速 30%（4.2s）' },
+    ultSkill: { name: '東風借箭', quote: '萬事俱備，只欠東風——火矢齊發！', desc: 'R=140 持續 4s 每秒 30% ATK 灼燒並緩速', evoDesc: 'Lv.7 強化：持續 5s 每秒 42% ATK 灼燒' },
+    passive: { name: '奇門巧築', desc: '駐守城池所有相鄰建築加成效果 1.5 倍' },
+  },
+  zhouyu: {
+    id: 'zhouyu', name: '周瑜', courtesy: '公瑾', faction: 'wu', isFallbackArt: true, defaultUnit: 'archer',
+    weapon: '赤壁火紋長弓', accent: '#dc2626', govRole: 'commerce', govDesc: '駐守太守：戰場軍令氣條充能 +20%',
+    cardImg: makeFallbackSvgUri('周瑜', '#ef4444', '吳・水師都督'),
+    avatarImg: makeFallbackSvgUri('瑜', '#ef4444', '吳', 120, 120),
+    aptitude: { infantry: 3, cavalry: 2, archer: 4 },
+    autoSkill: { name: '業火連箭', cd: 7, desc: 'R=80 範圍火矢灼燒 4s（每秒 22% ATK）', evoDesc: 'Lv.4 強化：灼燒每秒 30% ATK' },
+    ultSkill: { name: '火燒赤壁', quote: '談笑間，檣櫓灰飛煙滅——火起！', desc: '300×220 大範圍烈焰 4s（每秒 28% ATK）', evoDesc: 'Lv.7 強化：持續 5s 每秒 38% ATK' },
+    passive: { name: '水師軍略', desc: '戰鬥中軍令氣條充能效率 +20%' },
+  },
+  sunshangxiang: {
+    id: 'sunshangxiang', name: '孫尚香', courtesy: '梟姬', faction: 'wu', isFallbackArt: true, defaultUnit: 'archer',
+    weapon: '雙輪墨金連弩', accent: '#f43f5e', govRole: 'commerce', govDesc: '駐守太守：弓兵出征額外 +10% 免費兵力',
+    cardImg: makeFallbackSvgUri('孫尚香', '#fb7185', '吳・弓腰梟姬'),
+    avatarImg: makeFallbackSvgUri('香', '#fb7185', '吳', 120, 120),
+    aptitude: { infantry: 2, cavalry: 3, archer: 5 },
+    autoSkill: { name: '連弩點射', cd: 6, desc: '鎖定 280 內敵後排連射 2 發 65% ATK', evoDesc: 'Lv.4 強化：連射 2 發 85% ATK' },
+    ultSkill: { name: '梟姬亂舞', quote: '誰說女子不如男？看我百步穿楊！', desc: '5s 內攻速 +30%、破甲 +25%', evoDesc: 'Lv.7 強化：6.5s 內攻速 +42%、破甲 +35%' },
+    passive: { name: '弓馬嫻熟', desc: '麾下弓兵部隊出征額外 +10% 免費先鋒兵' },
   },
 };
 

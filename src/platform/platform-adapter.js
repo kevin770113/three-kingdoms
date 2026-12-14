@@ -1,9 +1,10 @@
 /**
- * Zero-build Multi-Platform Adapter for HTML5 Mini-Games
- * Supports: 'cloudflare', 'itch', 'playdrop', 'crazygames'
+ * Zero-build Multi-Platform Adapter & Analytics for HTML5 / Desktop Mini-Games
+ * Supports: 'cloudflare', 'itch', 'crazygames', 'steam'
  */
 
-const VALID_PLATFORMS = ['cloudflare', 'itch', 'playdrop', 'crazygames'];
+const VALID_PLATFORMS = ['cloudflare', 'itch', 'crazygames', 'steam'];
+const ANALYTICS_LOG_KEY = 'tk_v32_analytics_events';
 
 function detectPlatform() {
   if (typeof window === 'undefined') return 'cloudflare';
@@ -20,7 +21,7 @@ function detectPlatform() {
   const host = (window.location && window.location.hostname) || '';
   if (host.includes('crazygames')) return 'crazygames';
   if (host.includes('itch.zone') || host.includes('itch.io')) return 'itch';
-  if (host.includes('playdrop')) return 'playdrop';
+  if (typeof window.steamworks !== 'undefined' || navigator.userAgent?.includes('Electron')) return 'steam';
   return 'cloudflare';
 }
 
@@ -30,6 +31,7 @@ export const Platform = {
   _muteListeners: new Set(),
   _cgSdk: null,
   _memoryStore: {},
+  _trackedEvents: [],
 
   async init() {
     this.name = detectPlatform();
@@ -42,6 +44,37 @@ export const Platform = {
       }
     }
     return this.name;
+  },
+
+  isAdFreePlatform() {
+    return this.name === 'itch' || this.name === 'steam' || (this.name === 'crazygames' && !this._cgSdk);
+  },
+
+  trackEvent(eventName, payload = {}) {
+    const entry = {
+      event: eventName,
+      platform: this.name,
+      ts: Date.now(),
+      ...payload,
+    };
+    this._trackedEvents.push(entry);
+    if (this._trackedEvents.length > 50) this._trackedEvents.shift();
+
+    try {
+      if (typeof window !== 'undefined') {
+        if (window.zaraz?.track) window.zaraz.track(eventName, payload);
+        else if (typeof window.gtag === 'function') window.gtag('event', eventName, payload);
+        else if (window.cfAnalytics?.track) window.cfAnalytics.track(eventName, payload);
+
+        if (window.localStorage) {
+          const prev = JSON.parse(window.localStorage.getItem(ANALYTICS_LOG_KEY) || '[]');
+          prev.push(entry);
+          if (prev.length > 40) prev.splice(0, prev.length - 40);
+          window.localStorage.setItem(ANALYTICS_LOG_KEY, JSON.stringify(prev));
+        }
+      }
+    } catch {}
+    return entry;
   },
 
   gameplayStart() {
@@ -74,7 +107,7 @@ export const Platform = {
   },
 
   async showInterstitial(placementName = 'between_rounds') {
-    if (this.name === 'itch' || this.name === 'playdrop') return false;
+    if (this.isAdFreePlatform()) return false;
     if (this._cgSdk?.ad?.requestAd) {
       return new Promise((resolve) => {
         const prev = this.muted;
@@ -101,6 +134,7 @@ export const Platform = {
   },
 
   async showRewarded(placementName = 'reward_bonus') {
+    if (this.isAdFreePlatform()) return false;
     if (this._cgSdk?.ad?.requestAd) {
       return new Promise((resolve) => {
         const prev = this.muted;
