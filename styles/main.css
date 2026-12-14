@@ -1536,6 +1536,8 @@ button {
   flex-direction: column;
   gap: 8px;
   align-items: center;
+  position: sticky;
+  top: 0;
 }
 
 .general-detail-portrait-wrap {
@@ -1560,9 +1562,8 @@ button {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-height: 62dvh;
-  overflow-y: auto;
-  padding-right: 4px;
+  min-width: 0;
+  padding-right: 2px;
 }
 
 .detail-section {
