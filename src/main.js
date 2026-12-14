@@ -53,6 +53,7 @@ import {
   getAttackableTargets,
   validateDeployment,
   buildEnemyDefenderSquads,
+  buildEnemyAttackerSquads,
   resolveBattleResult,
   startEndSeason,
   popNextPendingDefense,
@@ -1612,7 +1613,7 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
 
       const enemySquads = isAttack
         ? buildEnemyDefenderSquads(g, currentTargetId)
-        : defenseInfo.attackerSquads;
+        : (defenseInfo.attackerSquads || buildEnemyAttackerSquads(g, defenseInfo));
 
       const config = isAttack ? {
         mode: 'attack',
@@ -1642,6 +1643,7 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
         originCityId: isAttack ? originCityId : defenseInfo.originCityId,
         enemyOriginCityId: isAttack ? null : defenseInfo.originCityId,
         targetCityId: isAttack ? currentTargetId : originCityId,
+        enemyFaction: isAttack ? targetCity.owner : defenseInfo.attackerFaction,
         playerSquads: squads,
         foodCost: val.foodCost,
         isBlitzFromUnpacified: false,

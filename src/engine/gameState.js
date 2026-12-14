@@ -759,6 +759,31 @@ export function buildEnemyDefenderSquads(state, targetCityId) {
   }));
 }
 
+export function buildEnemyAttackerSquads(state, defenseInfo) {
+  const fac = defenseInfo?.attackerFaction || 'neutral';
+  const originCityId = defenseInfo?.originCityId;
+  const totalTroops = Math.max(150, defenseInfo?.sendTroops || 250);
+  const stationedGens = Object.values(state.generals).filter((g) => g.owner === fac && (!originCityId || g.cityId === originCityId));
+  const fallbackGens = stationedGens.length
+    ? stationedGens
+    : Object.values(state.generals).filter((g) => g.owner === fac);
+  const deployCap = getDeployLimit(state, fac);
+  const maxByTroops = Math.max(1, Math.min(deployCap, Math.floor(totalTroops / 150) || 1));
+  const chosenIds = fallbackGens.slice(0, maxByTroops).map((g) => g.id);
+  let npcIdx = 0;
+  while (chosenIds.length < maxByTroops && npcIdx < NPC_LIEUTENANT_IDS.length) {
+    chosenIds.push(NPC_LIEUTENANT_IDS[npcIdx++]);
+  }
+  const count = Math.max(1, chosenIds.length);
+  const per = Math.max(100, Math.floor(totalTroops / count));
+  const classes = ['cavalry', 'infantry', 'archer', 'infantry', 'archer'];
+  return chosenIds.map((gid, i) => ({
+    generalId: gid,
+    unitType: classes[i % classes.length],
+    troops: i === 0 ? Math.max(100, totalTroops - per * (count - 1)) : per,
+  }));
+}
+
 export function resolveBattleResult(state, battleContext, outcome) {
   const fac = state.playerFaction;
   const tr = state.treasuries[fac];
