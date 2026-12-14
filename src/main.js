@@ -280,7 +280,7 @@ function runInkTransition(badge, title, sub, onSwitch) {
   seasonInkLayer.classList.remove('quick-wipe');
   void seasonInkLayer.offsetWidth;
   seasonInkLayer.classList.add('quick-wipe');
-  seasonInkBadge.textContent = badge || '墨甲三國';
+  seasonInkBadge.textContent = badge || t('gameTitle');
   seasonInkTitle.textContent = title || '';
   seasonInkSub.textContent = sub || '';
   seasonInkLayer.classList.remove('hidden');
@@ -612,7 +612,7 @@ function startColdOpen() {
     mode: 'attack',
     originCityId: 'xuchang',
     targetCityId: 'luoyang',
-    targetCityName: '虎牢關',
+    targetCityName: tPair('虎牢關', 'Hulao Pass'),
     enemyFaction: 'neutral',
     playerFormation: 'wedge',
     enemyFormation: 'square',
@@ -1303,7 +1303,7 @@ function renderDomesticScreen() {
     const res = emergencyRecruit(g, city.id);
     if (!res.ok) return showToast(res.error);
     SFX.click();
-    showToast(res.toast || '緊急徵兵完成！');
+    showToast(res.toast || tPair('緊急徵兵完成！', 'Emergency recruitment complete!'));
     saveGame();
     renderDomesticScreen();
   });
@@ -1312,7 +1312,7 @@ function renderDomesticScreen() {
     const res = disbandTroops(g, city.id, 100);
     if (!res.ok) return showToast(res.error);
     SFX.click();
-    showToast(res.toast || '已遣散 100 名士兵');
+    showToast(res.toast || tPair('已遣散 100 名士兵', 'Disbanded 100 troops'));
     saveGame();
     renderDomesticScreen();
   });
@@ -1341,7 +1341,7 @@ function renderDomesticScreen() {
     const res = upgradeBuilding(g, city.id, selTile.r, selTile.c);
     if (!res.ok) return showToast(res.error);
     SFX.build();
-    showToast(res.toast || '建築升級成功！');
+    showToast(res.toast || tPair('建築升級成功！', 'Building upgraded!'));
     saveGame();
     renderDomesticScreen();
     if (appState.isoRenderer) {
@@ -1354,7 +1354,7 @@ function renderDomesticScreen() {
     const res = demolishBuilding(g, city.id, selTile.r, selTile.c);
     if (!res.ok) return showToast(res.error);
     SFX.click();
-    showToast(res.toast || '已拆除建築');
+    showToast(res.toast || tPair('已拆除建築', 'Building demolished'));
     saveGame();
     renderDomesticScreen();
   });
@@ -1456,7 +1456,7 @@ function openTransferModal(fromCityId) {
       const res = transferTroops(g, fromCityId, targetId, transferAmt);
       if (!res.ok) return showToast(res.error);
       SFX.click();
-      showToast(res.toast || '調兵完成！');
+      showToast(res.toast || tPair('調兵完成！', 'Troops transferred!'));
       saveGame();
       closeModal();
       renderWorldMap();
@@ -1466,7 +1466,7 @@ function openTransferModal(fromCityId) {
         const res = assignGeneral(g, btn.dataset.assignGen, fromCityId);
         if (!res.ok) return showToast(res.error);
         SFX.click();
-        showToast(res.toast || '已指派駐守武將');
+        showToast(res.toast || tPair('已指派駐守武將', 'Governor assigned'));
         saveGame();
         renderTransfer();
       });
@@ -2032,13 +2032,14 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
         const budget = remainingCommon + oldCost;
         const maxAff = Math.floor(budget / newRatio / 50) * 50;
         if (maxAff < 100) {
-          showToast(`${UNIT_TYPES[uk]?.name}須消耗 ${100 * newRatio} 城兵（目前可用額度 ${budget}）`);
+          const uName = tData('units', uk, 'name', UNIT_TYPES[uk]?.name || uk);
+          showToast(tPair(`${uName}須消耗 ${100 * newRatio} 城兵（目前可用額度 ${budget}）`, `${uName} requires ${100 * newRatio} garrison troops (available: ${budget})`));
           return;
         }
         sq.unitType = uk;
         if (sq.troops * newRatio > budget) {
           sq.troops = Math.max(100, Math.min(500, maxAff));
-          showToast(`已依 2:1 耗兵自動調整為 ${sq.troops} 精銳（耗 ${sq.troops * newRatio} 城兵）`);
+          showToast(tPair(`已依 2:1 耗兵自動調整為 ${sq.troops} 精銳（耗 ${sq.troops * newRatio} 城兵）`, `Auto-adjusted to ${sq.troops} elite troops at 2:1 cost (${sq.troops * newRatio} garrison)`));
         }
         SFX.click();
         renderDeployBody();
@@ -2219,7 +2220,8 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
       };
 
       closeModal();
-      runInkTransition(tPair('鳴鼓出征', 'Sound the Drums'), tData('cities', config.targetCityId, 'name', config.targetCityName), isAttack ? tPair('破城奪關・勢如破竹', 'Breach the Gates!') : tPair('固守城池・禦敵於外', 'Hold the Walls!'), () => launchBattle(g, config, battleContext));
+      const transTitle = config.isColdOpen ? tPair('虎牢關', 'Hulao Pass') : tData('cities', config.targetCityId, 'name', config.targetCityName);
+      runInkTransition(tPair('鳴鼓出征', 'Sound the Drums'), transTitle, isAttack ? tPair('破城奪關・勢如破竹', 'Breach the Gates!') : tPair('固守城池・禦敵於外', 'Hold the Walls!'), () => launchBattle(g, config, battleContext));
     });
   }
 
@@ -3278,10 +3280,16 @@ function openMarketModal() {
     let compareText = '';
     if (selMeta) {
       const sameTierOwned = (g.warehouse || []).filter((w) => ITEMS[w.itemId]?.type === selMeta.type).length;
+      const emptyCount = selMeta.type === 'equip'
+        ? getFactionGenerals(g, g.playerFaction).filter((gs) => !getGeneralEquippedItem(g, gs.id)).length
+        : 0;
+      const emptySuffix = selMeta.type === 'equip'
+        ? tPair(`｜未裝備武將：${emptyCount} 人`, ` | Unequipped Generals: ${emptyCount}`)
+        : '';
       compareText = tPair(
         `預覽【${selMeta.name}】：${selMeta.desc}｜倉庫同類物品：${sameTierOwned} 件`,
         `Selected [${tData('items', selMeta.id, 'name', selMeta.name)}]: ${tData('items', selMeta.id, 'desc', selMeta.desc)} | Owned similar: ${sameTierOwned}`
-      );
+      ) + emptySuffix;
     }
 
     openModal(`

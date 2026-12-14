@@ -1733,17 +1733,17 @@ export function finalizeSeasonAdvance(state, aiLogs = []) {
 
 export function applyDynamicEventChoice(state, eventId, choiceIdx) {
   const ev = DYNAMIC_EVENTS.find((e) => e.id === eventId);
-  if (!ev || !ev.choices[choiceIdx]) return { ok: false, error: '無效選項' };
+  if (!ev || !ev.choices[choiceIdx]) return { ok: false, error: tPair('無效選項', 'Invalid choice') };
   const choice = ev.choices[choiceIdx];
   const eff = choice.effect || {};
   const fac = state.playerFaction;
   const tr = state.treasuries[fac];
 
   if (eff.gold && eff.gold < 0 && tr.gold < Math.abs(eff.gold)) {
-    return { ok: false, error: `銅錢不足（需 ${Math.abs(eff.gold)}，目前 ${tr.gold}）。` };
+    return { ok: false, error: tPair(`銅錢不足（需 ${Math.abs(eff.gold)}，目前 ${tr.gold}）。`, `Not enough Gold (need ${Math.abs(eff.gold)}, have ${tr.gold}).`) };
   }
   if (eff.food && eff.food < 0 && tr.food < Math.abs(eff.food)) {
-    return { ok: false, error: `糧草不足（需 ${Math.abs(eff.food)}，目前 ${tr.food}）。` };
+    return { ok: false, error: tPair(`糧草不足（需 ${Math.abs(eff.food)}，目前 ${tr.food}）。`, `Not enough Food (need ${Math.abs(eff.food)}, have ${tr.food}).`) };
   }
 
   if (eff.gold) tr.gold = Math.max(0, tr.gold + eff.gold);

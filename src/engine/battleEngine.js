@@ -143,9 +143,11 @@ export function createBattleEngine(state, config) {
     if (hasGeneral(state, playerFac, 'zhaoyun')) grainTimer += 4;
     if (hasLv3City(state, playerFac, 'chengdu')) grainTimer += 6;
     if (state.activeEffects?.nextAtkRationsBuff) grainTimer += 5;
-    if ((config.playerSquads || []).some((sc) => getGeneralEquippedItem(state, sc.generalId)?.effect?.grainBonusSec)) {
-      grainTimer += 4;
-    }
+    const maxEquipGrainBonus = (config.playerSquads || []).reduce(
+      (mx, sc) => Math.max(mx, getGeneralEquippedItem(state, sc.generalId)?.effect?.grainBonusSec || 0),
+      0
+    );
+    if (maxEquipGrainBonus > 0) grainTimer += maxEquipGrainBonus;
   }
 
   const attFortMax = isColdOpen ? 1600 : (isPlayerAttacker ? 1000 : getCityMaxFortHp(state, originCity || targetCity));
