@@ -73,7 +73,7 @@ import { createIsoCityRenderer } from './ui/isoCityRenderer.js';
 import { SFX } from './ui/sfx.js';
 import { icon, cityPinSvg } from './ui/icons.js';
 import { Platform } from './platform/platform-adapter.js';
-import { t, getLang, setLang } from './config/i18n.js';
+import { t, tData, getLang, setLang } from './config/i18n.js';
 
 const SAVE_KEY = 'tk_v31_save_state';
 const SAVE_SLOTS = ['tk_v31_save_slot_1', 'tk_v31_save_slot_2', 'tk_v31_save_slot_3'];
@@ -182,6 +182,14 @@ function getDiscoveredGenerals() {
   } catch {
     return [];
   }
+}
+
+function tSeasonLabel(seasonNum) {
+  if (getLang() !== 'en') return getSeasonLabel(seasonNum);
+  const idx = getSeasonIdx(seasonNum);
+  const yr = Math.floor((seasonNum - 1) / 4) + 1;
+  const sName = tData('seasons', idx, 'name', SEASON_EFFECTS[idx]?.name || '');
+  return `Yr.${yr} ${sName}`;
 }
 
 function saveToSlot(slotKey) {
@@ -399,8 +407,8 @@ function renderTitleScreen() {
       <div class="faction-card ${k === facKey ? 'selected' : ''}" data-fac="${k}">
         <img class="faction-card-img" src="${g.cardImg}" alt="${g.name}" />
         <div class="faction-card-meta">
-          <div class="faction-card-name" style="color:${f.color}">${f.name}</div>
-          <div class="faction-card-leader">${g.name} 領軍</div>
+          <div class="faction-card-name" style="color:${f.color}">${tData('factions', k, 'name', f.name)}</div>
+          <div class="faction-card-leader">${tData('generals', g.id, 'name', g.name)} ${t('leadBy')}</div>
         </div>
       </div>
     `;
@@ -418,8 +426,8 @@ function renderTitleScreen() {
           </div>
         </div>
         <div class="title-hero">
-          <h1 class="title-logo">墨甲三國</h1>
-          <span class="title-sub">四季種田經營・十二名城地形博弈・2.5D 橫向無雙攻城</span>
+          <h1 class="title-logo">${t('gameTitle')}</h1>
+          <span class="title-sub">${t('subtitle')}</span>
         </div>
         <div class="faction-cards">${factionCardsHtml}</div>
       </div>
@@ -427,36 +435,32 @@ function renderTitleScreen() {
       <div class="title-right">
         <div>
           <div class="faction-detail-head">
-            <div class="faction-detail-title">${fac.name}・主帥 ${leader.name}</div>
-            <span class="pill">起家：${CITIES.find((c) => c.id === fac.capitalId)?.name || ''}</span>
+            <div class="faction-detail-title">${tData('factions', facKey, 'name', fac.name)}・${tData('generals', leader.id, 'name', leader.name)}</div>
+            <span class="pill">${t('startingCity')} ${tData('cities', fac.capitalId, 'name', CITIES.find((c) => c.id === fac.capitalId)?.name || '')}</span>
           </div>
           <div class="faction-detail-list" style="margin-top:8px;">
-            <div class="faction-detail-row"><strong>勢力特性：</strong>${fac.desc}</div>
-            <div class="faction-detail-row"><strong>主將內政：</strong>${leader.govDesc || leader.passive?.desc || ''}</div>
-            <div class="faction-detail-row"><strong>自動戰法：</strong>${leader.autoSkill?.name || ''} — ${leader.autoSkill?.desc || ''}</div>
-            <div class="faction-detail-row"><strong>無雙大絕：</strong>${leader.ultSkill?.name || ''} — ${leader.ultSkill?.desc || ''}</div>
+            <div class="faction-detail-row"><strong>${t('factionTrait')}</strong>${tData('factions', facKey, 'desc', fac.desc)}</div>
+            <div class="faction-detail-row"><strong>${t('leaderDomestic')}</strong>${tData('generals', leader.id, 'govDesc', leader.govDesc || leader.passive?.desc || '')}</div>
+            <div class="faction-detail-row"><strong>${t('autoSkillLabel')}</strong>${tData('generals', leader.id, 'autoName', leader.autoSkill?.name || '')}${getLang() === 'en' ? '' : ` — ${leader.autoSkill?.desc || ''}`}</div>
+            <div class="faction-detail-row"><strong>${t('ultSkillLabel')}</strong>${tData('generals', leader.id, 'ultName', leader.ultSkill?.name || '')}${getLang() === 'en' ? '' : ` — ${leader.ultSkill?.desc || ''}`}</div>
           </div>
         </div>
 
         <div class="title-actions">
           <button id="btn-start-new" class="btn-primary" style="width:100%; padding:10px;">
-            ${icon('swords', 15)} 以【${fac.name}】${t('startNew')}
+            ${icon('swords', 15)} ${tData('factions', facKey, 'name', fac.name)} · ${t('startNew')}
           </button>
           <div class="title-actions-row">
             ${saved
-              ? `<button id="btn-continue" class="btn-ghost">${icon('play', 14)} ${t('continueGame')}（${getSeasonLabel(saved.season)}）</button>`
+              ? `<button id="btn-continue" class="btn-ghost">${icon('play', 14)} ${t('continueGame')} (${tSeasonLabel(saved.season)})</button>`
               : `<button id="btn-replay-coldopen" class="btn-ghost">${icon('flame', 14)} ${t('coldOpenTutorial')}</button>`}
             <button id="btn-hof" class="btn-ghost">${icon('crown', 14)} ${t('hallOfFame')}（${hof.length}）</button>
           </div>
-          ${(saved || freeUnlocked) ? `
-            <div class="title-actions-row">
-              ${saved ? `<button id="btn-replay-coldopen" class="btn-ghost">${icon('flame', 13)} ${t('replayColdOpen')}</button>` : ''}
-              ${freeUnlocked ? `<button id="btn-start-free" class="btn-ghost" style="border-color:var(--gold-bright);color:var(--gold-bright);">${icon('crown', 13)} ${t('freeMode')}</button>` : ''}
-              <a href="./privacy.html" target="_blank" rel="noopener" class="btn-ghost" style="text-decoration:none;text-align:center;">${t('privacyPolicy')}</a>
-            </div>` : `
-            <div style="text-align:right;margin-top:2px;">
-              <a href="./privacy.html" target="_blank" rel="noopener" style="font-size:11px;color:var(--ink-muted);text-decoration:underline;">${t('privacyPolicy')}</a>
-            </div>`}
+          <div class="title-actions-row">
+            ${saved ? `<button id="btn-replay-coldopen" class="btn-ghost">${icon('flame', 13)} ${t('replayColdOpen')}</button>` : ''}
+            <button id="btn-start-free" class="btn-ghost" style="opacity:0.62;border-style:dashed;">${icon('crown', 13)} ${t('freeModeSoon')}</button>
+            <button id="btn-title-privacy" class="btn-ghost">${t('privacyPolicy')}</button>
+          </div>
         </div>
       </div>
     </section>
@@ -490,13 +494,13 @@ function renderTitleScreen() {
   });
 
   document.getElementById('btn-start-free')?.addEventListener('click', () => {
-    SFX.unlockAndPlay();
     SFX.click();
-    appState.game = createNewGame(facKey, { freeMode: true, startingGenerals: Object.keys(GENERALS) });
-    appState.selectedCityId = FACTIONS[facKey].capitalId;
-    saveGame();
-    showToast('自由模式已開啟：全三國名將已歸入麾下！');
-    runInkTransition(FACTIONS[facKey].name, '自由模式', '全三國名將齊聚帳下', () => renderWorldMap());
+    showToast(t('freeModeLockedToast'));
+  });
+
+  document.getElementById('btn-title-privacy')?.addEventListener('click', () => {
+    SFX.click();
+    openPrivacyModal();
   });
 
   document.getElementById('btn-continue')?.addEventListener('click', () => {
@@ -599,15 +603,15 @@ function renderTopHudHtml(extraLeftHtml = '', domesticCity = null) {
     <header class="top-hud">
       <div class="top-hud-group">
         ${extraLeftHtml}
-        <span class="pill pill-gold">${getSeasonLabel(g.season)}</span>
+        <span class="pill pill-gold">${tSeasonLabel(g.season)}</span>
         <span class="pill">${icon('castle', 13)} ${myCities.length}/12</span>
         <span class="pill">${icon('coins', 13)} ${tr.gold}</span>
         <span class="pill ${g.starving ? 'pill-danger' : ''}">${icon('wheat', 13)} ${tr.food} <small style="opacity:0.75;">(-${upkeepFood}/季)</small></span>
-        <span class="pill pill-gold">${icon('swords', 13)} ${rankMeta.title}｜軍令 ${g.orders}/${g.maxOrders}</span>
-        ${domesticCity ? `<span class="pill pill-gold">${icon('zap', 13)} 本城內政 ${domesticCity.ap}/${domesticCity.maxAp || 3} AP</span>` : ''}
+        <span class="pill pill-gold">${icon('swords', 13)} ${tData('ranks', rankMeta.tier, 'title', rankMeta.title)}｜${t('ordersLabel')} ${g.orders}/${g.maxOrders}</span>
+        ${domesticCity ? `<span class="pill pill-gold">${icon('zap', 13)} ${t('domesticApLabel')} ${domesticCity.ap}/${domesticCity.maxAp || 3}</span>` : ''}
       </div>
       <div class="top-hud-group">
-        <button id="hud-roster" class="btn-ghost">${icon('users', 13)} 武將</button>
+        <button id="hud-roster" class="btn-ghost">${icon('users', 13)} ${t('roster')}</button>
         <button id="hud-logs" class="btn-ghost">${icon('scroll', 13)} ${t('logs')}</button>
         <button id="hud-settings" class="btn-ghost">${t('settings')}</button>
         <button id="hud-fs" class="btn-icon" title="全螢幕">${icon('expand', 14)}</button>
@@ -712,7 +716,7 @@ function renderWorldMap() {
           <span class="city-pin-aura" style="background:radial-gradient(ellipse at center, ${ownerColor} 0%, rgba(0,0,0,0) 72%);"></span>
           <img class="city-pin-sprite" src="${spriteSrc}" alt="${c.name}" />
         </div>
-        <div class="city-pin-tag">${c.name}</div>
+        <div class="city-pin-tag">${tData('cities', c.id, 'name', c.name)}</div>
       </div>
     `;
   }).join('');
@@ -731,7 +735,7 @@ function renderWorldMap() {
     <div class="map-layout">
       <div id="map-viewport" class="map-viewport">
         <div class="map-season-badge">
-          <strong>${seasonEff.name}・${seasonEff.role}：</strong>${seasonEff.shortDesc}
+          <strong>${tData('seasons', getSeasonIdx(g.season), 'name', seasonEff.name)}・${tData('seasons', getSeasonIdx(g.season), 'role', seasonEff.role)}: </strong>${tData('seasons', getSeasonIdx(g.season), 'shortDesc', seasonEff.shortDesc)}
         </div>
         ${(g.season <= 2 && !appState.guideDismissed) ? `
           <div class="map-guide-banner" id="map-guide-banner">
@@ -758,14 +762,14 @@ function renderWorldMap() {
       <aside class="map-sidebar">
         <div style="display:flex; flex-direction:column; gap:7px;">
           <div class="sidebar-city-head">
-            <div class="sidebar-city-name">${selCity.name} <small style="font-size:12px; color:${FACTIONS[selCity.owner]?.color || '#ccc'};">（Lv.${selCity.level}・${FACTIONS[selCity.owner]?.name || '中立'}）</small></div>
+            <div class="sidebar-city-name">${tData('cities', selCity.id, 'name', selCity.name)} <small style="font-size:12px; color:${FACTIONS[selCity.owner]?.color || '#ccc'};">(Lv.${selCity.level} · ${tData('factions', selCity.owner, 'name', FACTIONS[selCity.owner]?.name || t('neutral'))})</small></div>
           </div>
 
           <div style="display:flex; flex-wrap:wrap; gap:4px;">
-            ${selCity.terrainTalent ? `<span class="pill pill-gold">${selCity.terrainTalent.name}</span>` : ''}
+            ${selCity.terrainTalent ? `<span class="pill pill-gold">${tData('cities', selCity.id, 'talentName', selCity.terrainTalent.name)}</span>` : ''}
             ${isMine && selCity.wounded > 0 ? `<span class="pill pill-danger">傷兵 ${selCity.wounded}（僅防守）</span>` : ''}
           </div>
-          ${selCity.terrainTalent ? `<div style="font-size:11px; color:var(--ink-muted);">${selCity.terrainTalent.desc}</div>` : ''}
+          ${selCity.terrainTalent ? `<div style="font-size:11px; color:var(--ink-muted);">${tData('cities', selCity.id, 'talentDesc', selCity.terrainTalent.desc)}</div>` : ''}
 
           ${isMine ? `
             <div class="sidebar-card">
@@ -797,10 +801,10 @@ function renderWorldMap() {
           `}
           <div class="sidebar-intel-card">
             <div style="display:flex;justify-content:space-between;color:var(--gold-soft);font-weight:700;">
-              <span>下季預告：${getSeasonEffect(g.season + 1).name}・${getSeasonEffect(g.season + 1).role}</span>
-              <span>戰力階級：${RANK_TIERS[g.rankTier || 0]?.title}</span>
+              <span>${t('nextSeasonLabel')} ${tData('seasons', getSeasonIdx(g.season + 1), 'name', getSeasonEffect(g.season + 1).name)}・${tData('seasons', getSeasonIdx(g.season + 1), 'role', getSeasonEffect(g.season + 1).role)}</span>
+              <span>${t('rankClassLabel')} ${tData('ranks', g.rankTier || 0, 'title', RANK_TIERS[g.rankTier || 0]?.title)}</span>
             </div>
-            <div>${getSeasonEffect(g.season + 1).shortDesc}</div>
+            <div>${tData('seasons', getSeasonIdx(g.season + 1), 'shortDesc', getSeasonEffect(g.season + 1).shortDesc)}</div>
             ${canUseEmpireDelegation(g) ? `
               <div style="margin-top:4px;padding-top:5px;border-top:1px solid rgba(212,168,83,0.18);">
                 <div class="policy-btn-row" style="margin-bottom:4px;">
@@ -815,10 +819,10 @@ function renderWorldMap() {
         </div>
 
         <div class="sidebar-actions">
-          <button id="btn-enter-domestic" class="btn-primary" ${!isMine ? 'disabled' : ''}>${icon('castle', 14)} 進入內政</button>
-          <button id="btn-transfer" class="btn-ghost" ${!isMine ? 'disabled' : ''}>${icon('repeat', 14)} 調兵／駐將</button>
-          <button id="btn-attack" class="btn-danger" ${(!canAttackFromHere && !canAttackSelected) ? 'disabled' : ''}>${icon('swords', 14)} ${canAttackSelected ? '攻打此城' : '從此出兵'}</button>
-          <button id="btn-end-season" class="btn-ghost" style="border-color:var(--gold-bright); color:var(--gold-bright);">${icon('fastForward', 14)} 結束本季</button>
+          <button id="btn-enter-domestic" class="btn-primary" ${!isMine ? 'disabled' : ''}>${icon('castle', 14)} ${t('enterDomestic')}</button>
+          <button id="btn-transfer" class="btn-ghost" ${!isMine ? 'disabled' : ''}>${icon('repeat', 14)} ${t('transferAssign')}</button>
+          <button id="btn-attack" class="btn-danger" ${(!canAttackFromHere && !canAttackSelected) ? 'disabled' : ''}>${icon('swords', 14)} ${canAttackSelected ? t('attackThisCity') : t('attackFromHere')}</button>
+          <button id="btn-end-season" class="btn-ghost" style="border-color:var(--gold-bright); color:var(--gold-bright);">${icon('fastForward', 14)} ${t('endSeason')}</button>
         </div>
       </aside>
     </div>
@@ -980,8 +984,8 @@ function renderDomesticScreen() {
   if (!selTile) {
     tilePanelHtml = `
       <div class="sidebar-card">
-        <div style="font-weight:800; color:var(--gold-soft);">點擊左側菱形地塊即可建造或升級</div>
-        <div style="font-size:11.5px; color:var(--ink-muted);">提示：良田相鄰「水車」每座額外 +25% 糧產；市集相鄰「民居」每座 +20% 銅錢。</div>
+        <div style="font-weight:800; color:var(--gold-soft);">${t('clickTileHint')}</div>
+        <div style="font-size:11.5px; color:var(--ink-muted);">${t('clickTileTip')}</div>
       </div>
     `;
   } else if (!selCell) {
@@ -990,7 +994,7 @@ function renderDomesticScreen() {
       const canAfford = g.treasuries[fac].gold >= cost && (city.ap ?? 0) >= 1;
       return `
         <button class="build-item" data-build="${b.id}" ${!canAfford ? 'disabled' : ''}>
-          <div class="build-item-name">${b.name}（${cost}錢）</div>
+          <div class="build-item-name">${tData('buildings', b.id, 'name', b.name)} (${cost})</div>
           <div class="build-item-meta">+${b.outputs[0]} ${b.unitLabel}｜${b.adjText}</div>
         </button>
       `;
@@ -1028,12 +1032,12 @@ function renderDomesticScreen() {
   }
 
   screenRoot.innerHTML = `
-    ${renderTopHudHtml(`<button id="btn-back-map" class="btn-ghost">${icon('arrowLeft', 14)} 返回大地圖</button>`, city)}
+    ${renderTopHudHtml(`<button id="btn-back-map" class="btn-ghost">${icon('arrowLeft', 14)} ${t('backToMap')}</button>`, city)}
     <div class="domestic-layout">
       <div class="domestic-stage">
         <canvas id="iso-city-canvas" class="iso-canvas"></canvas>
         <div class="domestic-stage-hud">
-          <span class="pill pill-gold">${city.name} Lv.${city.level}（${getCityGridDims(city.level).rows}×${getCityGridDims(city.level).cols}）</span>
+          <span class="pill pill-gold">${tData('cities', city.id, 'name', city.name)} Lv.${city.level}（${getCityGridDims(city.level).rows}×${getCityGridDims(city.level).cols}）</span>
           <span class="pill">${seasonEff.name}・${seasonEff.role}：${seasonEff.shortDesc}</span>
         </div>
       </div>
@@ -1870,7 +1874,7 @@ function launchBattle(stateRef, config, battleContext) {
           <div class="battle-fort-card">
             <div class="fort-bar-wrap">
               <div class="fort-bar-label">
-                <span>${config.mode === 'attack' ? '我方大營' : '敵軍攻營'}</span>
+                <span>${config.mode === 'attack' ? t('ourCamp') : t('enemyCamp')}</span>
                 <span id="hud-att-hp">${Math.round(engine.forts.attacker.hp)}</span>
               </div>
               <div class="fort-bar-track"><div id="hud-att-bar" class="fort-bar-fill" style="width:100%; background:#3b82f6;"></div></div>
@@ -1880,7 +1884,7 @@ function launchBattle(stateRef, config, battleContext) {
         </div>
 
         <div class="battle-timer-pill">
-          <div style="font-size:10px; color:var(--ink-muted);">軍糧時限</div>
+          <div style="font-size:10px; color:var(--ink-muted);">${t('grainTimer')}</div>
           <div id="hud-battle-time" class="battle-timer-val">${engine.timeLeft.toFixed(1)}s</div>
         </div>
 
@@ -1892,7 +1896,7 @@ function launchBattle(stateRef, config, battleContext) {
             </div>
             <div class="fort-bar-track"><div id="hud-def-bar" class="fort-bar-fill" style="width:100%; background:#ef4444;"></div></div>
           </div>
-          <button id="btn-battle-pause" class="btn-ghost" style="padding:4px 8px; font-size:11px;">暫停</button>
+          <button id="btn-battle-pause" class="btn-ghost" style="padding:4px 8px; font-size:11px;">${t('pause')}</button>
           <button id="btn-battle-speed" class="btn-ghost" style="padding:4px 8px; font-size:11px;">1x</button>
           <button id="btn-battle-mute" class="btn-icon" style="width:28px; height:28px;">${icon(SFX.muted ? 'volumeX' : 'volume2', 13)}</button>
         </div>
@@ -1907,7 +1911,7 @@ function launchBattle(stateRef, config, battleContext) {
 
       <div class="battle-bottom-cluster">
         <div class="gauge-bar-box">
-          <span style="font-size:11px; font-weight:800; color:var(--gold-soft);">軍令氣條</span>
+          <span style="font-size:11px; font-weight:800; color:var(--gold-soft);">${t('gaugeLabel')}</span>
           <div class="gauge-track"><div id="hud-gauge-fill" class="gauge-fill" style="width:0%;"></div></div>
           <span id="hud-gauge-val" style="font-size:11px; font-weight:900; min-width:34px; text-align:right;">0%</span>
         </div>
@@ -1925,7 +1929,7 @@ function launchBattle(stateRef, config, battleContext) {
   const btnPause = document.getElementById('btn-battle-pause');
   btnPause?.addEventListener('click', () => {
     engine.paused = !engine.paused;
-    btnPause.textContent = engine.paused ? '繼續' : '暫停';
+    btnPause.textContent = engine.paused ? t('resume') : t('pause');
     SFX.click();
   });
 
@@ -1957,7 +1961,7 @@ function launchBattle(stateRef, config, battleContext) {
     return `
       <button class="ult-card" data-ult-gid="${u.generalId}">
         <img src="${gm.avatarImg || gm.cardImg || './assets/avatars/caocao.webp'}" alt="${u.name}" />
-        <div class="ult-card-name">${u.name}</div>
+        <div class="ult-card-name">${tData('generals', u.generalId, 'name', u.name)}</div>
       </button>
     `;
   }).join('');
@@ -2298,7 +2302,7 @@ function openGameOverModal() {
       <div class="sidebar-kv"><span>最高城池繁榮度</span><strong>${summary.maxCityProsperity}</strong></div>
       <div class="sidebar-kv"><span>收集墨甲名將</span><strong>${summary.generalsCount} 人（已保存圖鑑）</strong></div>
     </div>
-    ${summary.unified ? '<p style="font-size:12.5px; color:#86efac;">已登錄「名將殿堂」並永久解鎖「自由模式（全武將開局）」！</p>' : ''}
+    ${summary.unified ? `<p style="font-size:12.5px; color:#86efac;">${t('hofRecordedOnly')}</p>` : ''}
     <div class="modal-footer" style="flex-wrap:wrap;">
       <button id="btn-share-916" class="btn-ghost">匯出 9:16 戰報圖卡</button>
       <button id="btn-share-45" class="btn-ghost">匯出 4:5 戰報圖卡</button>
@@ -2314,6 +2318,37 @@ function openGameOverModal() {
   });
 }
 
+
+
+function openPrivacyModal() {
+  const isEn = getLang() === 'en';
+  openModal(`
+    <div class="modal-header">
+      <div class="modal-title">${isEn ? 'Privacy Policy｜Inksteel Kingdoms' : '隱私權政策｜墨甲三國'}</div>
+      <button class="btn-ghost" id="btn-close-modal">${t('close')}</button>
+    </div>
+    <div style="max-height:58dvh;overflow-y:auto;padding-right:6px;font-size:12.5px;line-height:1.65;color:var(--ink-text);">
+      ${isEn ? `
+        <p style="color:var(--ink-muted);margin-bottom:8px;">Kintovale Studio｜Last Updated: 2026-12-14</p>
+        <p><strong>1. Local Saves &amp; Preferences:</strong> Campaign saves (Auto + 3 manual slots), Hall of Fame records, discovered generals, language, and audio settings are stored locally in your browser's <code>localStorage</code> (or host platform storage). We do not upload personal identity data to our own servers.</p>
+        <p><strong>2. Anonymous Analytics:</strong> Web builds may use privacy-first analytics (Cloudflare Web Analytics) to record aggregate page views and anonymized gameplay milestones (tutorial completion, first siege outcome, season reached, campaign clear) to improve game balance.</p>
+        <p><strong>3. Third-Party Platforms:</strong> No external ad networks are loaded on itch.io, Steam, or ad-free builds.</p>
+        <p><strong>4. Contact:</strong> <span style="color:var(--gold-soft);">kintovale.studio@gmail.com</span></p>
+      ` : `
+        <p style="color:var(--ink-muted);margin-bottom:8px;">Kintovale Studio｜更新日期：2026-12-14</p>
+        <p><strong>1. 本機存檔與設定：</strong>您的戰役進度（自動存檔＋3 組手動槽位）、名將殿堂紀錄、已發掘武將圖鑑、語言與音量設定皆僅儲存於您裝置瀏覽器的 <code>localStorage</code>（或所屬平台本機存檔），本工作室不會將您的個人身分資料上傳至自建伺服器。</p>
+        <p><strong>2. 匿名流量與遊戲事件分析：</strong>網頁版可能透過 Cloudflare Web Analytics 收集去識別化的頁面瀏覽與基本遊戲里程碑事件（教學完成、初戰勝負、季數進度、統一破關），用於改善遊戲平衡與效能，不含姓名、電郵或精確定位。</p>
+        <p><strong>3. 第三方平台與廣告：</strong>於 itch.io、Steam 或無廣告版本中不載入外部廣告。</p>
+        <p><strong>4. 聯絡我們：</strong><span style="color:var(--gold-soft);">kintovale.studio@gmail.com</span></p>
+      `}
+    </div>
+    <div class="modal-footer">
+      <button id="btn-privacy-ok" class="btn-primary">${t('confirm')}</button>
+    </div>
+  `);
+  document.getElementById('btn-close-modal')?.addEventListener('click', closeModal);
+  document.getElementById('btn-privacy-ok')?.addEventListener('click', closeModal);
+}
 
 // ================= 10. 設定、音量滑桿、3 槽位存檔與匯出匯入 =================
 function openSettingsModal() {
@@ -2382,7 +2417,7 @@ function openSettingsModal() {
           <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;">
             <button id="btn-export-str" class="btn-ghost" style="font-size:11.5px;" ${!appState.game ? 'disabled' : ''}>匯出目前進度</button>
             <button id="btn-import-str" class="btn-primary" style="font-size:11.5px;">匯入字串載入</button>
-            <a href="./privacy.html" target="_blank" rel="noopener" class="btn-ghost" style="margin-left:auto;text-decoration:none;font-size:11.5px;">${t('privacyPolicy')}</a>
+            <button id="btn-settings-privacy" class="btn-ghost" style="margin-left:auto;font-size:11.5px;">${t('privacyPolicy')}</button>
           </div>
         </div>
 
@@ -2482,6 +2517,7 @@ function openSettingsModal() {
       }
     });
 
+    document.getElementById('btn-settings-privacy')?.addEventListener('click', () => { SFX.click(); openPrivacyModal(); });
     document.getElementById('btn-reset-ask')?.addEventListener('click', () => { confirmReset = true; SFX.click(); renderSettings(); });
     document.getElementById('btn-reset-cancel')?.addEventListener('click', () => { confirmReset = false; SFX.click(); renderSettings(); });
     document.getElementById('btn-reset-confirm')?.addEventListener('click', () => {
