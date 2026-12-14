@@ -213,6 +213,11 @@ function tSeasonLabel(seasonNum) {
   return `Yr.${yr} ${sName}`;
 }
 
+function tSeasonShort(seasonNum) {
+  if (getLang() === 'en') return tSeasonLabel(seasonNum);
+  return getSeasonLabel(seasonNum).replace(/[（(][^）)]*[）)]/g, '').trim();
+}
+
 function saveToSlot(slotKey) {
   if (!appState.game) return false;
   try {
@@ -651,12 +656,13 @@ function renderTopHudHtml(extraLeftHtml = '', domesticCity = null) {
     <header class="top-hud">
       <div class="top-hud-group">
         ${extraLeftHtml}
-        <span class="pill pill-gold">${tSeasonLabel(g.season)}</span>
+        <span class="pill pill-gold">${tSeasonShort(g.season)}</span>
         <span class="pill">${icon('castle', 13)} ${myCities.length}/12</span>
         <span class="pill">${icon('coins', 13)} ${tr.gold}</span>
         <span class="pill ${g.starving ? 'pill-danger' : ''}">${icon('wheat', 13)} ${tr.food} <small style="opacity:0.75;">(-${upkeepFood}${t('perSeasonShort')})</small></span>
-        <span class="pill pill-gold">${icon('swords', 13)} ${tData('ranks', rankMeta.tier, 'title', rankMeta.title)}｜${t('ordersLabel')} ${g.orders}/${g.maxOrders}</span>
-        ${domesticCity ? `<span class="pill pill-gold">${icon('zap', 13)} ${t('domesticApLabel')} ${domesticCity.ap}/${domesticCity.maxAp || 3}</span>` : ''}
+        ${domesticCity
+          ? `<span class="pill pill-gold">${icon('zap', 13)} AP ${domesticCity.ap}/${domesticCity.maxAp || 3}</span>`
+          : `<span class="pill pill-gold">${icon('swords', 13)} ${tData('ranks', rankMeta.tier, 'title', rankMeta.title)}｜${t('ordersLabel')} ${g.orders}/${g.maxOrders}</span>`}
       </div>
       <div class="top-hud-group">
         <div class="affairs-drawer-wrap">
@@ -1171,7 +1177,7 @@ function renderDomesticScreen() {
 
   const sIdx = getSeasonIdx(g.season);
   screenRoot.innerHTML = `
-    ${renderTopHudHtml(`<button id="btn-back-map" class="btn-ghost">${icon('arrowLeft', 14)} ${t('backToMap')}</button>`, city)}
+    ${renderTopHudHtml(`<button id="btn-back-map" class="btn-ghost">${icon('arrowLeft', 14)} ${t('mapShort')}</button>`, city)}
     <div class="domestic-layout">
       <div class="domestic-stage">
         <canvas id="iso-city-canvas" class="iso-canvas"></canvas>
@@ -3227,14 +3233,19 @@ function openMarketModal() {
       if (!meta) return '';
       const iName = tData('items', meta.id, 'name', meta.name);
       const iDesc = tData('items', meta.id, 'desc', meta.desc);
+      const tierLabel = meta.tier === 'gold' ? t('tierGold') : meta.tier === 'blue' ? t('tierBlue') : t('tierWhite');
+      const tierColor = meta.tier === 'gold' ? '#fde047' : meta.tier === 'blue' ? '#93c5fd' : '#cbd5e1';
       const canBuy = !sl.sold && tr.gold >= meta.cost;
       return `
         <div class="item-card tier-${meta.tier} ${idx === selectedSlotIdx ? 'selected' : ''} ${sl.sold ? 'sold' : ''}" data-mk-slot="${idx}">
           <div style="display:flex;align-items:center;gap:7px;">
             <div class="item-icon-box"><img src="${meta.img}" alt="${iName}" /></div>
             <div style="min-width:0;">
-              <div style="font-size:12px;font-weight:800;color:${meta.tier === 'gold' ? '#fde047' : meta.tier === 'blue' ? '#93c5fd' : '#f1f5f9'};">${iName}</div>
-              <div style="font-size:11px;color:var(--gold-soft);font-weight:700;">${meta.cost} ${t('goldUnit')}</div>
+              <div style="font-size:12px;font-weight:800;color:${tierColor};">${iName}</div>
+              <div style="font-size:10.5px;color:var(--gold-soft);font-weight:700;display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                <span>${meta.cost} ${t('goldUnit')}</span>
+                <span style="font-size:9.5px;padding:0 5px;border-radius:999px;border:1px solid ${tierColor};color:${tierColor};">${tierLabel}</span>
+              </div>
             </div>
           </div>
           <div style="font-size:10.5px;color:#e7e5e4;line-height:1.35;flex:1;">${iDesc}</div>
@@ -3286,9 +3297,10 @@ function openMarketModal() {
       const emptySuffix = selMeta.type === 'equip'
         ? tPair(`｜未裝備武將：${emptyCount} 人`, ` | Unequipped Generals: ${emptyCount}`)
         : '';
+      const selTierLabel = selMeta.tier === 'gold' ? t('tierGold') : selMeta.tier === 'blue' ? t('tierBlue') : t('tierWhite');
       compareText = tPair(
-        `預覽【${selMeta.name}】：${selMeta.desc}｜倉庫同類物品：${sameTierOwned} 件`,
-        `Selected [${tData('items', selMeta.id, 'name', selMeta.name)}]: ${tData('items', selMeta.id, 'desc', selMeta.desc)} | Owned similar: ${sameTierOwned}`
+        `預覽【${selTierLabel}・${selMeta.name}】：${selMeta.desc}｜倉庫同類物品：${sameTierOwned} 件`,
+        `Selected [${selTierLabel} · ${tData('items', selMeta.id, 'name', selMeta.name)}]: ${tData('items', selMeta.id, 'desc', selMeta.desc)} | Owned similar: ${sameTierOwned}`
       ) + emptySuffix;
     }
 
@@ -3301,7 +3313,7 @@ function openMarketModal() {
         </div>
       </div>
       <div class="market-shell">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;flex-shrink:0;">
           <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
             <span class="pill pill-gold">${icon('coins', 12)} ${tr.gold}</span>
             <span class="pill">${t('marketGoldRate')} ${cfg.goldPct}% (${cfg.slots} ${tPair('格', 'Slots')})</span>

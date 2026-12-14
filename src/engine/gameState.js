@@ -2046,18 +2046,21 @@ export function refreshMarketShelf(state, isManual = false) {
   }
 
   const ownedGoldIds = new Set((state.warehouse || []).filter((w) => ITEMS[w.itemId]?.uniquePerRun).map((w) => w.itemId));
-  const shelfGoldIds = new Set();
   const consumables = ITEM_LIST.filter((i) => i.tier === 'white');
   const blues = ITEM_LIST.filter((i) => i.tier === 'blue');
   const golds = ITEM_LIST.filter((i) => i.tier === 'gold');
+  const availGolds = golds.filter((g) => !ownedGoldIds.has(g.id));
+
+  // 方案 A：整輪先骰一次是否出現傳說級（最多 1 件），有中再從未擁有的傳說級中隨機挑 1 件塞入隨機 1 格
+  const spawnGold = availGolds.length > 0 && Math.random() < cfg.goldChance;
+  const goldSlotIdx = spawnGold ? Math.floor(Math.random() * cfg.slots) : -1;
+  const goldPicked = spawnGold ? availGolds[Math.floor(Math.random() * availGolds.length)] : null;
 
   const shelf = [];
   for (let i = 0; i < cfg.slots; i++) {
-    const availGolds = golds.filter((g) => !ownedGoldIds.has(g.id) && !shelfGoldIds.has(g.id));
     let picked = null;
-    if (availGolds.length > 0 && Math.random() < cfg.goldChance) {
-      picked = availGolds[Math.floor(Math.random() * availGolds.length)];
-      shelfGoldIds.add(picked.id);
+    if (i === goldSlotIdx && goldPicked) {
+      picked = goldPicked;
     } else if (Math.random() < 0.55) {
       picked = blues[Math.floor(Math.random() * blues.length)];
     } else {
@@ -2087,7 +2090,7 @@ export function buyMarketItem(state, slotIdx) {
   }
   if (!Array.isArray(state.warehouse)) state.warehouse = [];
   if (item.uniquePerRun && state.warehouse.some((w) => w.itemId === item.id)) {
-    return { ok: false, error: tPair('此傳奇金寶每局限擁 1 件。', 'Unique Gold Treasure: limit 1 per campaign.') };
+    return { ok: false, error: tPair('此傳說級裝備每局限擁 1 件。', 'Legendary gear: limit 1 per campaign.') };
   }
 
   tr.gold -= item.cost;
@@ -2115,7 +2118,7 @@ export function sellWarehouseItem(state, uid) {
   const entry = state.warehouse[idx];
   const item = ITEMS[entry.itemId];
   if (!item) return { ok: false, error: tPair('無效物品。', 'Invalid item.') };
-  if (item.lockedNoSell) return { ok: false, error: tPair('傳奇金寶已鎖定，不可出售。', 'Unique Gold Treasures are locked and cannot be sold.') };
+  if (item.lockedNoSell) return { ok: false, error: tPair('傳說級裝備已鎖定，不可出售。', 'Legendary gear is locked and cannot be sold.') };
   if (item.type === 'consumable' || !item.sellPrice) return { ok: false, error: tPair('消耗品不可出售。', 'Consumables cannot be sold.') };
   if (entry.equippedBy) return { ok: false, error: tPair('此裝備正由武將配戴中，請先卸下再出售。', 'Unequip this item before selling.') };
 

@@ -629,21 +629,21 @@ export const ITEMS = {
     id: 't1_redhare', code: 'T1', name: '赤兔馬', tier: 'gold', type: 'equip', target: 'equip',
     cost: 750, sellPrice: 0, lockedNoSell: true, uniquePerRun: true,
     img: './assets/items/t1_redhare.webp',
-    desc: '部隊移速 +25%、開場軍令氣條 +10%（傳奇唯一，不可出售）',
+    desc: '部隊移速 +25%、開場軍令氣條 +10%（傳說級唯一，不可出售）',
     effect: { squadSpdBonus: 0.25, startGaugeBonus: 10 },
   },
   t2_halberd: {
     id: 't2_halberd', code: 'T2', name: '方天畫戟', tier: 'gold', type: 'equip', target: 'equip',
     cost: 800, sellPrice: 0, lockedNoSell: true, uniquePerRun: true,
     img: './assets/items/t2_halberd.webp',
-    desc: '部隊 ATK +12%、普攻破甲 +20%（傳奇唯一，不可出售）',
+    desc: '部隊 ATK +12%、普攻破甲 +20%（傳說級唯一，不可出售）',
     effect: { squadAtkBonus: 0.12, armorPierce: 0.20 },
   },
   t3_guandao: {
     id: 't3_guandao', code: 'T3', name: '青龍偃月刀', tier: 'gold', type: 'equip', target: 'equip',
     cost: 800, sellPrice: 0, lockedNoSell: true, uniquePerRun: true,
     img: './assets/items/t3_guandao.webp',
-    desc: '部隊 ATK +10%、斬殺敵將額外回氣 +15%（傳奇唯一，不可出售）',
+    desc: '部隊 ATK +10%、斬殺敵將額外回氣 +15%（傳說級唯一，不可出售）',
     effect: { squadAtkBonus: 0.10, killGaugeBonus: 15 },
   },
   t4_sunzi: {
@@ -657,7 +657,7 @@ export const ITEMS = {
     id: 't5_qingnang', code: 'T5', name: '青囊書', tier: 'gold', type: 'equip', target: 'equip',
     cost: 700, sellPrice: 0, lockedNoSell: true, uniquePerRun: true,
     img: './assets/items/t5_qingnang.webp',
-    desc: '本隊或駐守城池戰後傷兵回收 +15%（傳奇唯一，不可出售）',
+    desc: '本隊或駐守城池戰後傷兵回收 +15%（傳說級唯一，不可出售）',
     effect: { woundedRecoveryBonus: 0.15 },
   },
   t6_oxcart: {

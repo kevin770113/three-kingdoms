@@ -1722,6 +1722,7 @@ button {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  height: min(76dvh, 460px);
 }
 .market-shell::before {
   content: '';
@@ -1737,9 +1738,10 @@ button {
 .market-split {
   display: grid;
   grid-template-columns: 55fr 45fr;
+  grid-template-rows: minmax(0, 1fr);
   gap: 10px;
-  min-height: 230px;
-  max-height: 54dvh;
+  flex: 1;
+  min-height: 0;
 }
 .market-pane {
   background: rgba(20, 13, 8, 0.84);
@@ -1749,7 +1751,10 @@ button {
   display: flex;
   flex-direction: column;
   gap: 7px;
+  min-height: 0;
+  height: 100%;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 .market-shelf-grid {
   display: grid;
@@ -1791,6 +1796,7 @@ button {
   display: block;
 }
 .market-compare-strip {
+  flex-shrink: 0;
   background: rgba(20, 13, 8, 0.92);
   border: 1px solid rgba(212, 168, 83, 0.35);
   border-radius: 8px;
