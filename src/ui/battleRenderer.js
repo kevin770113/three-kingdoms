@@ -6,6 +6,7 @@
  */
 import { FACTIONS, GENERALS, UNIT_TYPES, getGeneralMeta } from '../config/data.js';
 import { BATTLE_W, BATTLE_H } from '../engine/battleEngine.js';
+import { t, tData, getLang } from '../config/i18n.js';
 
 const imgCache = new Map();
 function loadImg(src) {
@@ -143,7 +144,7 @@ export function createBattleRenderer(canvas) {
     const queue = [];
     queue.push({
       y: engine.forts.attacker.y,
-      fn: () => drawFort(ctx, toScreen(engine.forts.attacker.x, engine.forts.attacker.y), engine.forts.attacker, attCol, engine.isPlayerAttacker ? '我方大營' : '敵方大營', loadImg('./assets/buildings/barracks.webp'), true, t, sc),
+      fn: () => drawFort(ctx, toScreen(engine.forts.attacker.x, engine.forts.attacker.y), engine.forts.attacker, attCol, engine.isPlayerAttacker ? t('ourCamp') : t('enemyCamp'), loadImg('./assets/buildings/barracks.webp'), true, t, sc),
     });
     queue.push({
       y: engine.forts.defender.y,
@@ -455,10 +456,13 @@ function drawLeader(ctx, sp, u, col, t, sc) {
   ctx.textAlign = 'center';
   ctx.strokeStyle = 'rgba(0,0,0,0.9)';
   ctx.lineWidth = 2.6;
-  const badge = UNIT_TYPES[u.unitType]?.badge ? `[${UNIT_TYPES[u.unitType].badge}]` : '';
-  const lvTag = !u.isNpc && u.level > 1 ? `Lv${u.level}` : '';
-  ctx.strokeText(`${badge}${u.name}${lvTag}`, x + (av ? 5 : 0), by - 4);
-  ctx.fillText(`${badge}${u.name}${lvTag}`, x + (av ? 5 : 0), by - 4);
+  const rawBadge = UNIT_TYPES[u.unitType]?.badge || '';
+  const locBadge = getLang() === 'en' ? tData('units', u.unitType, 'badge', rawBadge) : rawBadge;
+  const badge = locBadge ? `[${locBadge}]` : '';
+  const locName = tData('generals', u.generalId, 'name', u.name);
+  const lvTag = !u.isNpc && u.level > 1 ? ` Lv${u.level}` : '';
+  ctx.strokeText(`${badge}${locName}${lvTag}`, x + (av ? 5 : 0), by - 4);
+  ctx.fillText(`${badge}${locName}${lvTag}`, x + (av ? 5 : 0), by - 4);
   ctx.restore();
 }
 

@@ -1483,3 +1483,125 @@ button {
   padding: 6px 8px;
   box-sizing: border-box;
 }
+
+/* ================= v3.2.6 名城奇觀卡片與武將詳情大視窗 ================= */
+.build-item-wonder {
+  grid-column: 1 / -1;
+  background: linear-gradient(135deg, rgba(84, 56, 16, 0.92), rgba(40, 26, 12, 0.95));
+  border: 1.5px solid #fde047;
+  box-shadow: 0 0 14px rgba(250, 204, 21, 0.25);
+  padding: 9px 10px;
+}
+
+.build-item-wonder .build-item-name {
+  color: #fef08a;
+  font-size: 13px;
+}
+
+.roster-card-clickable {
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.roster-card-clickable:hover {
+  transform: translateY(-2px);
+  border-color: var(--gold-bright);
+  box-shadow: 0 6px 18px rgba(212, 168, 83, 0.22);
+}
+
+.modal-box-wide {
+  width: min(820px, 95vw);
+}
+
+.general-detail-grid {
+  display: grid;
+  grid-template-columns: 230px 1fr;
+  gap: 14px;
+  align-items: start;
+}
+
+.general-detail-left {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+}
+
+.general-detail-portrait-wrap {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 2px solid var(--gold-bright);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+  background: #140d08;
+}
+
+.general-detail-portrait {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  display: block;
+}
+
+.general-detail-right {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 62dvh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.detail-section {
+  background: rgba(18, 12, 8, 0.72);
+  border: 1px solid rgba(212, 168, 83, 0.28);
+  border-radius: 9px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.detail-section-title {
+  font-size: 11px;
+  font-weight: 900;
+  color: var(--gold-soft);
+  letter-spacing: 0.04em;
+}
+
+.detail-evo-row {
+  font-size: 11px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  border-left: 2.5px solid rgba(212, 168, 83, 0.45);
+}
+
+.detail-evo-row.unlocked {
+  background: rgba(74, 222, 128, 0.10);
+  border-left-color: #4ade80;
+  color: #dcfce7;
+}
+
+.merit-bar-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.merit-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #d97706, #fde047);
+  border-radius: 999px;
+}
+
+@media (max-width: 680px) {
+  .general-detail-grid {
+    grid-template-columns: 165px 1fr;
+    gap: 10px;
+  }
+}

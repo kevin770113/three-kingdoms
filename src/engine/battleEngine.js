@@ -14,6 +14,7 @@ import {
   computeCityOutputs, getCityMaxFortHp, hasGeneral, hasLv3City,
   getSeasonEffect, getGeneralLevelBonus, getCityStationedGenerals,
 } from './gameState.js';
+import { tData, tPair } from '../config/i18n.js';
 
 export const BATTLE_W = 1280;
 export const BATTLE_H = 600;
@@ -313,7 +314,7 @@ export function createBattleEngine(state, config) {
     isPlayerAttacker,
     playerFaction: playerFac,
     enemyFaction: enemyFac,
-    cityName: isColdOpen ? '虎牢關' : (targetCity?.name || '敵城'),
+    cityName: isColdOpen ? tPair('虎牢關', 'Hulao Pass') : (targetCity ? tData('cities', targetCity.id, 'name', targetCity.name) : tPair('敵城', 'Enemy City')),
     seasonIdx,
     elapsed: 0,
     showcaseTimer: 0.6,
@@ -404,7 +405,7 @@ export function createBattleEngine(state, config) {
       if (pUnits[0]) {
         this.fx.texts.push({
           x: pUnits[0].x, y: pUnits[0].y - 52,
-          text: '全軍衝鋒！', color: '#fde047', life: 1.2, maxLife: 1.2, big: true,
+          text: tPair('全軍衝鋒！', 'ALL CHARGE!'), color: '#fde047', life: 1.2, maxLife: 1.2, big: true,
         });
       }
       return true;
@@ -428,7 +429,11 @@ export function createBattleEngine(state, config) {
       this.screenShake = Math.max(this.screenShake, 0.42);
       this.ultSpotlightTimer = 0.65;
       this.ultSpotlightColor = g.accent || '#fde047';
-      const ultDesc = evo && g.ultSkill.evoDesc ? g.ultSkill.evoDesc : g.ultSkill.desc;
+      const locGName = tData('generals', generalId, 'name', g.name);
+      const locUltName = tData('generals', generalId, 'ultName', g.ultSkill.name);
+      const ultDesc = evo && g.ultSkill.evoDesc
+        ? tData('generals', generalId, 'ultEvoDesc', g.ultSkill.evoDesc)
+        : tData('generals', generalId, 'ultDesc', g.ultSkill.desc);
       const durMap = {
         caocao: evo ? 6.5 : 5.0,
         liubei: evo ? 6.0 : 4.0,
@@ -445,7 +450,7 @@ export function createBattleEngine(state, config) {
       };
       const bannerDur = durMap[generalId] || 3.2;
       this.activeUltBanner = {
-        title: `${g.name}【${g.ultSkill.name}】${evo ? '・進化' : ''}`,
+        title: `${locGName} [${locUltName}]${evo ? tPair('・進化', ' EVO') : ''}`,
         desc: ultDesc,
         color: g.accent || '#fde047',
         life: bannerDur,
@@ -453,7 +458,7 @@ export function createBattleEngine(state, config) {
       this.activeBuffBanners = this.activeBuffBanners.filter((b) => b.gid !== generalId);
       this.activeBuffBanners.push({
         gid: generalId,
-        title: `${g.name}【${g.ultSkill.name}】`,
+        title: `${locGName} [${locUltName}]`,
         desc: ultDesc,
         color: g.accent || '#fde047',
         life: bannerDur,
@@ -468,7 +473,7 @@ export function createBattleEngine(state, config) {
         life: 0.85, maxLife: 0.85,
       });
       this.fx.rings.push({ x: caster.x, y: caster.y, r: 190, color: g.accent || '#fde047', life: 0.8, maxLife: 0.8 });
-      this.fx.texts.push({ x: caster.x, y: caster.y - 54, text: `【${g.ultSkill.name}】`, color: '#fde047', life: 1.7, maxLife: 1.7, big: true });
+      this.fx.texts.push({ x: caster.x, y: caster.y - 54, text: `[${locUltName}]`, color: '#fde047', life: 1.7, maxLife: 1.7, big: true });
       spawnBurstParticles(this, caster.x, caster.y, 24, g.accent || '#fde047', 'spark');
 
       // 大絕純視覺無雙清場演出（掃飛大片敵軍雜兵爆成墨煙！）
@@ -936,7 +941,8 @@ function triggerAutoSkill(engine, u, enemies, enemyFort) {
   if (!g?.autoSkill) return;
   const dir = u.facingRight ? 1 : -1;
   engine.fx.rings.push({ x: u.x, y: u.y, r: 78, color: g.accent || '#fde047', life: 0.52, maxLife: 0.52 });
-  engine.fx.texts.push({ x: u.x, y: u.y - 44, text: `【${g.autoSkill.name}】`, color: '#fde047', life: 1.25, maxLife: 1.25, big: true });
+  const locAutoName = tData('generals', u.generalId, 'autoName', g.autoSkill.name);
+  engine.fx.texts.push({ x: u.x, y: u.y - 44, text: `[${locAutoName}]`, color: '#fde047', life: 1.25, maxLife: 1.25, big: true });
   spawnBurstParticles(engine, u.x, u.y, 10, g.accent || '#fde047', 'spark');
 
   const atk = u.baseAtk * (u.buffs.atkTimer > 0 ? u.buffs.atkMult : 1) * u.skillDmgMult;
@@ -1082,7 +1088,7 @@ function applyDamageToUnit(engine, attacker, target, rawAtk, pierce, isSkill) {
   engine.fx.texts.push({
     x: target.x + (Math.random() - 0.5) * 18,
     y: target.y - 30,
-    text: `${counterMult > 1 ? '剋!' : ''}-${dmg}`,
+    text: `${counterMult > 1 ? tPair('剋!', 'CRIT! ') : ''}-${dmg}`,
     color: isSkill ? '#fde047' : (counterMult > 1 ? '#fb923c' : '#f5f5f4'),
     life: 0.72, maxLife: 0.72,
   });
@@ -1096,9 +1102,11 @@ function applyDamageToUnit(engine, attacker, target, rawAtk, pierce, isSkill) {
       engine.hitStopTimer = 0.12;
       engine.screenShake = Math.max(engine.screenShake, 0.28);
       engine.fx.rings.push({ x: target.x, y: target.y, r: 95, color: '#fde047', life: 0.65, maxLife: 0.65 });
-      engine.fx.texts.push({ x: target.x, y: target.y - 46, text: `斬將！${target.name}敗退 (+12%氣條)`, color: '#fde047', life: 1.5, maxLife: 1.5, big: true });
+      const locTgt = tData('generals', target.generalId, 'name', target.name);
+      engine.fx.texts.push({ x: target.x, y: target.y - 46, text: tPair(`斬將！${locTgt}敗退 (+12%氣條)`, `SLAIN! ${locTgt} (+12% Gauge)`), color: '#fde047', life: 1.5, maxLife: 1.5, big: true });
     } else {
-      engine.fx.texts.push({ x: target.x, y: target.y - 42, text: `${target.name}撤退`, color: '#f87171', life: 1.3, maxLife: 1.3 });
+      const locTgt = tData('generals', target.generalId, 'name', target.name);
+      engine.fx.texts.push({ x: target.x, y: target.y - 42, text: tPair(`${locTgt}撤退`, `${locTgt} Retreated`), color: '#f87171', life: 1.3, maxLife: 1.3 });
     }
   }
 }
@@ -1116,7 +1124,7 @@ function applyFortArrowDamage(engine, target, rawDmg) {
   const lostEquiv = lostRatio * target.initTroops * (UNIT_TYPES[target.unitType]?.ratio || 1);
   engine.gauge = Math.min(100, engine.gauge + (lostEquiv / 100) * 6.0 * engine.gaugeChargeMult);
 
-  engine.fx.texts.push({ x: target.x, y: target.y - 26, text: `箭-${dmg}`, color: '#fca5a5', life: 0.6, maxLife: 0.6 });
+  engine.fx.texts.push({ x: target.x, y: target.y - 26, text: `${tPair('箭', 'ARW')}-${dmg}`, color: '#fca5a5', life: 0.6, maxLife: 0.6 });
   if (target.hp <= 0) {
     target.alive = false;
     spawnBurstParticles(engine, target.x, target.y, 12, '#ef4444', 'rubble');

@@ -3,7 +3,8 @@
  * 結合 4:3 橫向春／夏／秋／冬四張對齊水墨全景底圖 + 9 座去背古建築 + 四季飄落粒子 + 建造落地煙塵與漂浮產出字
  */
 import { BUILDINGS, FACTIONS, SPECIAL_BUILDINGS } from '../config/data.js';
-import { getCityGridDims } from '../engine/gameState.js';
+import { getCityGridDims, hasSpecialBuildingBuilt } from '../engine/gameState.js';
+import { t, tData, tPair } from '../config/i18n.js';
 
 const BLD_SPRITE_PATHS = {
   hall: './assets/buildings/hall.webp',
@@ -15,6 +16,9 @@ const BLD_SPRITE_PATHS = {
   forge: './assets/buildings/forge.webp',
   granary: './assets/buildings/granary.webp',
   beacon: './assets/buildings/beacon.webp',
+  wonder_military: './assets/buildings/wonder-military.webp',
+  wonder_economy: './assets/buildings/wonder-economy.webp',
+  wonder_strategy: './assets/buildings/wonder-strategy.webp',
 };
 
 const SEASON_BG_PATHS = [
@@ -342,10 +346,26 @@ export function createIsoCityRenderer(canvas) {
         ctx.restore();
 
         const isHall = cell.type === 'hall';
-        const sprKey = isHall ? 'hall' : cell.type;
+        const isSpecial = cell.type === 'special';
+        const specMeta = isSpecial ? SPECIAL_BUILDINGS[city.id] : null;
+        const sprKey = isHall ? 'hall' : (isSpecial ? (specMeta?.spriteKey || 'wonder_military') : cell.type);
         const spr = loadAsset(sprKey, BLD_SPRITE_PATHS[sprKey]);
 
-        const scaleMult = isHall ? 0.96 : (0.76 + (cell.level - 1) * 0.04);
+        // 名城奇觀專屬流金光環底座
+        if (isSpecial) {
+          const pulse = 0.55 + 0.35 * Math.sin(elapsed * 3.2);
+          ctx.save();
+          ctx.strokeStyle = `rgba(253, 224, 71, ${pulse.toFixed(2)})`;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.ellipse(pt.x, pt.y + th * 0.06, tw * 0.44, th * 0.36, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = `rgba(250, 204, 21, ${(pulse * 0.22).toFixed(2)})`;
+          ctx.fill();
+          ctx.restore();
+        }
+
+        const scaleMult = isHall ? 0.96 : (isSpecial ? 1.06 : (0.76 + (cell.level - 1) * 0.04));
         const drawSize = tw * scaleMult;
 
         if (spr) {
@@ -353,22 +373,31 @@ export function createIsoCityRenderer(canvas) {
           const sy = pt.y + th * 0.40 - drawSize;
           ctx.drawImage(spr, sx, sy, drawSize, drawSize);
         } else {
-          drawDiamond(ctx, pt.x, pt.y - 6, tw * 0.6, th * 0.6, isHall ? facColor : '#8c6b2d', '#f6d57a', 1.4);
+          drawDiamond(ctx, pt.x, pt.y - 6, tw * 0.6, th * 0.6, isHall ? facColor : (isSpecial ? '#ca8a04' : '#8c6b2d'), '#f6d57a', 1.6);
         }
 
         if (isHall) {
           badgesToDraw.push({
             x: pt.x,
             y: pt.y + th * 0.34,
-            text: `主府 Lv.${city.level}`,
+            text: `${t('mainHallShort')} Lv.${city.level}`,
             accent: facColor,
           });
-        } else {
-          const b = BUILDINGS[cell.type];
+        } else if (isSpecial) {
+          const sName = tData('specials', city.id, 'name', specMeta?.name || '');
           badgesToDraw.push({
             x: pt.x,
             y: pt.y + th * 0.34,
-            text: `${b ? b.name : ''} Lv.${cell.level}`,
+            text: sName,
+            accent: '#fde047',
+          });
+        } else {
+          const b = BUILDINGS[cell.type];
+          const bName = b ? tData('buildings', cell.type, 'name', b.name) : '';
+          badgesToDraw.push({
+            x: pt.x,
+            y: pt.y + th * 0.34,
+            text: `${bName} Lv.${cell.level}`,
             accent: cell.level >= 3 ? '#fde047' : '#d4a853',
           });
         }
@@ -381,8 +410,12 @@ export function createIsoCityRenderer(canvas) {
     }
 
     if (city.level >= 3 && SPECIAL_BUILDINGS[city.id]) {
-      const spec = SPECIAL_BUILDINGS[city.id];
-      drawLevelBadge(ctx, W / 2, H - 18, `名城專屬：${spec.name}`, '#fde047');
+      const specName = tData('specials', city.id, 'name', SPECIAL_BUILDINGS[city.id].name);
+      const built = hasSpecialBuildingBuilt(city);
+      const label = built
+        ? tPair(`奇觀已落成：${specName}`, `Wonder Active: ${specName}`)
+        : tPair(`Lv.3 奇觀待建：${specName}（請點選空地建造）`, `Lv.3 Wonder Ready: ${specName} (Build on empty tile)`);
+      drawLevelBadge(ctx, W / 2, H - 18, label, built ? '#fde047' : '#fb923c');
     }
 
     // 6. 建造落地煙塵與綠色漂浮字

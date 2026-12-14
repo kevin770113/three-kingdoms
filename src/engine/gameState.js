@@ -9,7 +9,25 @@ import {
   getGeneralMeta,
   APTITUDE_LABELS,
   RANK_TIERS,
+  SPECIAL_BUILDING_COST,
 } from '../config/data.js';
+import { getLang, tData, tPair } from '../config/i18n.js';
+
+function locCity(c) {
+  return c ? tData('cities', c.id, 'name', c.name) : '';
+}
+function locFac(fac) {
+  return tData('factions', fac, 'name', FACTIONS[fac]?.name || fac);
+}
+function locGen(gid) {
+  return tData('generals', gid, 'name', GENERALS[gid]?.name || gid);
+}
+function locBldg(bid) {
+  return tData('buildings', bid, 'name', BUILDINGS[bid]?.name || bid);
+}
+function locSpec(cid) {
+  return tData('specials', cid, 'name', SPECIAL_BUILDINGS[cid]?.name || '');
+}
 
 export function getSeasonIdx(season) {
   return (season - 1) % 4;
@@ -23,6 +41,11 @@ export function getSeasonLabel(season) {
   const year = Math.floor((season - 1) / 4) + 1;
   const sIdx = getSeasonIdx(season);
   const eff = SEASON_EFFECTS[sIdx];
+  if (getLang() === 'en') {
+    const sName = tData('seasons', sIdx, 'name', SEASON_NAMES[sIdx]);
+    const sRole = tData('seasons', sIdx, 'role', eff.role);
+    return `Yr.${year} ${sName} (${sRole})`;
+  }
   return `初平${year}年・${SEASON_NAMES[sIdx]}（${eff.role}）`;
 }
 
@@ -149,7 +172,10 @@ export function createNewGame(playerFaction = 'wei', options = {}) {
       maxCityProsperity: 0,
     },
     logs: [
-      `初平1年・春：以【${FACTIONS[playerFaction].name}】開啟無時限一統天下霸業！首 3 季為開局休養保護期。`,
+      tPair(
+        `初平1年・春：以【${FACTIONS[playerFaction].name}】開啟無時限一統天下霸業！首 3 季為開局休養保護期。`,
+        `Yr.1 Spring: Campaign begun as [${locFac(playerFaction)}]! First 3 seasons are opening truce.`
+      ),
     ],
     gameOver: false,
     winnerFaction: null,
@@ -243,9 +269,19 @@ export function hasGeneral(state, faction, generalId) {
   return state.generals[generalId]?.owner === faction;
 }
 
+export function hasSpecialBuildingBuilt(city) {
+  if (!city || !Array.isArray(city.grid)) return false;
+  for (const row of city.grid) {
+    for (const cell of row) {
+      if (cell && cell.type === 'special') return true;
+    }
+  }
+  return false;
+}
+
 export function hasLv3City(state, faction, cityId) {
   const c = state.cities[cityId];
-  return Boolean(c && c.owner === faction && c.level >= 3);
+  return Boolean(c && c.owner === faction && c.level >= 3 && hasSpecialBuildingBuilt(c));
 }
 
 export function getCityGridDims(level) {
@@ -355,7 +391,7 @@ export function computeCityOutputs(state, city) {
   for (let r = 0; r < city.grid.length; r++) {
     for (let c = 0; c < city.grid[r].length; c++) {
       const cell = city.grid[r][c];
-      if (!cell || cell.type === 'hall') continue;
+      if (!cell || cell.type === 'hall' || cell.type === 'special') continue;
       const b = BUILDINGS[cell.type];
       if (!b) continue;
       const val = b.outputs[cell.level - 1];
@@ -436,6 +472,9 @@ export function getCostDiscount(state, faction) {
 }
 
 export function getBuildCost(state, faction, buildingId) {
+  if (buildingId === 'special') {
+    return Math.round(SPECIAL_BUILDING_COST * getCostDiscount(state, faction));
+  }
   if (faction === state.playerFaction && state.activeEffects.freeBuildTickets > 0) {
     return 0;
   }
@@ -460,55 +499,91 @@ export function getCityUpgradeCost(state, faction, nextLevel) {
 export function buildBuilding(state, cityId, r, c, buildingId) {
   const city = state.cities[cityId];
   const fac = state.playerFaction;
-  if (!city || city.owner !== fac) return { ok: false, error: '無法於非我方城池建造。' };
-  if ((city.ap ?? 0) <= 0) return { ok: false, error: `${city.name}本季內政 AP 已用盡，請換季或切換其他城池。` };
-  if (!city.grid[r] || city.grid[r][c] !== null) return { ok: false, error: '此地塊已有建築。' };
+  const cName = locCity(city);
+  if (!city || city.owner !== fac) return { ok: false, error: tPair('無法於非我方城池建造。', 'Cannot build in a city you do not own.') };
+  if ((city.ap ?? 0) <= 0) return { ok: false, error: tPair(`${cName}本季內政 AP 已用盡，請換季或切換其他城池。`, `${cName} has no City AP left this season.`) };
+  if (!city.grid[r] || city.grid[r][c] !== null) return { ok: false, error: tPair('此地塊已有建築。', 'This tile is already occupied.') };
+
+  if (buildingId === 'special') {
+    if (city.level < 3) return { ok: false, error: tPair('須先將城池升至 Lv.3 才可建造名城專屬奇觀。', 'Upgrade city to Lv.3 first to unlock its Unique Wonder.') };
+    if (!SPECIAL_BUILDINGS[city.id]) return { ok: false, error: tPair('此城無專屬奇觀。', 'This city has no Unique Wonder.') };
+    if (hasSpecialBuildingBuilt(city)) return { ok: false, error: tPair('此城已建成名城專屬奇觀（每城限建 1 座）。', 'Unique Wonder already built here (limit 1 per city).') };
+    const cost = getBuildCost(state, fac, 'special');
+    const tr = state.treasuries[fac];
+    if (tr.gold < cost) return { ok: false, error: tPair(`銅錢不足（需要 ${cost}，目前 ${tr.gold}）。`, `Not enough Gold (need ${cost}, have ${tr.gold}).`) };
+    tr.gold -= cost;
+    city.grid[r][c] = { type: 'special', level: 1, specialId: city.id };
+    city.ap -= 1;
+    const sName = locSpec(city.id);
+    return {
+      ok: true,
+      isSpecial: true,
+      toast: tPair(`於${cName}落成名城專屬奇觀「${sName}」(-${cost} 銅錢)`, `Built Unique Wonder "${sName}" in ${cName} (-${cost} Gold)`),
+    };
+  }
 
   const tr = state.treasuries[fac];
   const usedTicket = state.activeEffects.freeBuildTickets > 0;
   const cost = getBuildCost(state, fac, buildingId);
-  if (tr.gold < cost) return { ok: false, error: `銅錢不足（需要 ${cost}，目前 ${tr.gold}）。` };
+  if (tr.gold < cost) return { ok: false, error: tPair(`銅錢不足（需要 ${cost}，目前 ${tr.gold}）。`, `Not enough Gold (need ${cost}, have ${tr.gold}).`) };
 
   tr.gold -= cost;
   if (usedTicket) state.activeEffects.freeBuildTickets -= 1;
   city.grid[r][c] = { type: buildingId, level: 1 };
   city.ap -= 1;
+  const bName = locBldg(buildingId);
   return {
     ok: true,
-    toast: `於${city.name}建造「${BUILDINGS[buildingId].name}」${usedTicket ? '（使用免費券）' : `(-${cost} 銅錢)`}`,
+    toast: tPair(
+      `於${cName}建造「${bName}」${usedTicket ? '（使用免費券）' : `(-${cost} 銅錢)`}`,
+      `Built ${bName} in ${cName} ${usedTicket ? '(Free Ticket)' : `(-${cost} Gold)`}`
+    ),
   };
 }
 
 export function upgradeBuilding(state, cityId, r, c) {
   const city = state.cities[cityId];
   const fac = state.playerFaction;
-  if (!city || city.owner !== fac) return { ok: false, error: '無法於非我方城池升級。' };
-  if ((city.ap ?? 0) <= 0) return { ok: false, error: `${city.name}本季內政 AP 已用盡。` };
+  const cName = locCity(city);
+  if (!city || city.owner !== fac) return { ok: false, error: tPair('無法於非我方城池升級。', 'Cannot upgrade in a non-owned city.') };
+  if ((city.ap ?? 0) <= 0) return { ok: false, error: tPair(`${cName}本季內政 AP 已用盡。`, `${cName} has no City AP left.`) };
   const cell = city.grid[r]?.[c];
-  if (!cell || cell.type === 'hall') return { ok: false, error: '無法升級此地塊。' };
-  if (cell.level >= city.level) return { ok: false, error: `建築等級不可超過城池等級（目前 Lv.${city.level}），請先擴建城池！` };
-  if (cell.level >= 3) return { ok: false, error: '已達最高等級 Lv.3。' };
+  if (!cell || cell.type === 'hall') return { ok: false, error: tPair('無法升級此地塊。', 'Cannot upgrade this tile.') };
+  if (cell.type === 'special') return { ok: false, error: tPair('名城專屬奇觀已達最高效能，無須升級。', 'Unique Wonders are already at maximum effect.') };
+  if (cell.level >= city.level) return { ok: false, error: tPair(`建築等級不可超過城池等級（目前 Lv.${city.level}），請先擴建城池！`, `Building level cannot exceed City Lv.${city.level}. Upgrade the city first!`) };
+  if (cell.level >= 3) return { ok: false, error: tPair('已達最高等級 Lv.3。', 'Already at max Lv.3.') };
 
   const nextLv = cell.level + 1;
   const cost = getUpgradeBuildingCost(state, fac, cell.type, nextLv);
   const tr = state.treasuries[fac];
-  if (tr.gold < cost) return { ok: false, error: `銅錢不足（升級需 ${cost}，目前 ${tr.gold}）。` };
+  if (tr.gold < cost) return { ok: false, error: tPair(`銅錢不足（升級需 ${cost}，目前 ${tr.gold}）。`, `Not enough Gold (need ${cost}, have ${tr.gold}).`) };
 
   tr.gold -= cost;
   cell.level = nextLv;
   city.ap -= 1;
   return {
     ok: true,
-    toast: `${BUILDINGS[cell.type].name}升至 Lv.${nextLv}（-${cost} 銅錢）`,
+    toast: tPair(`${locBldg(cell.type)}升至 Lv.${nextLv}（-${cost} 銅錢）`, `${locBldg(cell.type)} upgraded to Lv.${nextLv} (-${cost} Gold)`),
   };
 }
 
 export function demolishBuilding(state, cityId, r, c) {
   const city = state.cities[cityId];
   const fac = state.playerFaction;
-  if (!city || city.owner !== fac) return { ok: false, error: '無法拆除。' };
+  if (!city || city.owner !== fac) return { ok: false, error: tPair('無法拆除。', 'Cannot demolish.') };
   const cell = city.grid[r]?.[c];
-  if (!cell || cell.type === 'hall') return { ok: false, error: '無法拆除主府。' };
+  if (!cell || cell.type === 'hall') return { ok: false, error: tPair('無法拆除主府。', 'Cannot demolish the Main Hall.') };
+
+  if (cell.type === 'special') {
+    const refund = Math.round(SPECIAL_BUILDING_COST * 0.5);
+    city.grid[r][c] = null;
+    state.treasuries[fac].gold += refund;
+    const sName = locSpec(city.id);
+    return {
+      ok: true,
+      toast: tPair(`拆除名城奇觀「${sName}」（0 AP，退還 +${refund} 銅錢）`, `Demolished "${sName}" (0 AP, +${refund} Gold refunded)`),
+    };
+  }
 
   const b = BUILDINGS[cell.type];
   let totalSpent = b.baseCost;
@@ -517,25 +592,29 @@ export function demolishBuilding(state, cityId, r, c) {
   const refund = Math.round(totalSpent * 0.5);
   city.grid[r][c] = null;
   state.treasuries[fac].gold += refund;
-  return { ok: true, toast: `拆除${b.name}（0 AP，退還 +${refund} 銅錢）` };
+  return {
+    ok: true,
+    toast: tPair(`拆除${locBldg(cell.type)}（0 AP，退還 +${refund} 銅錢）`, `Demolished ${locBldg(cell.type)} (0 AP, +${refund} Gold)`),
+  };
 }
 
 export function upgradeCity(state, cityId) {
   const city = state.cities[cityId];
   const fac = state.playerFaction;
-  if (!city || city.owner !== fac) return { ok: false, error: '非我方城池。' };
-  if ((city.ap ?? 0) <= 0) return { ok: false, error: `${city.name}本季內政 AP 已用盡。` };
-  if (city.level >= 3) return { ok: false, error: '此城已達 Lv.3 核心名城。' };
+  const cName = locCity(city);
+  if (!city || city.owner !== fac) return { ok: false, error: tPair('非我方城池。', 'Not your city.') };
+  if ((city.ap ?? 0) <= 0) return { ok: false, error: tPair(`${cName}本季內政 AP 已用盡。`, `${cName} has no City AP left.`) };
+  if (city.level >= 3) return { ok: false, error: tPair('此城已達 Lv.3 核心名城。', 'City is already at max Lv.3.') };
 
   const nextLv = city.level + 1;
   const req = getCityUpgradeCost(state, fac, nextLv);
   const curSum = getCityTotalBuildingLevels(city);
   if (curSum < req.reqLevels) {
-    return { ok: false, error: `擴建至 Lv.${nextLv} 需本城建築總等級 >= ${req.reqLevels}（目前 ${curSum}）。` };
+    return { ok: false, error: tPair(`擴建至 Lv.${nextLv} 需本城建築總等級 >= ${req.reqLevels}（目前 ${curSum}）。`, `Need total building levels >= ${req.reqLevels} (current ${curSum}).`) };
   }
   const tr = state.treasuries[fac];
   if (tr.gold < req.gold || tr.food < req.food) {
-    return { ok: false, error: `資源不足（需 ${req.gold} 銅錢＋${req.food} 糧草）。` };
+    return { ok: false, error: tPair(`資源不足（需 ${req.gold} 銅錢＋${req.food} 糧草）。`, `Not enough resources (need ${req.gold} Gold + ${req.food} Food).`) };
   }
 
   tr.gold -= req.gold;
@@ -550,21 +629,24 @@ export function upgradeCity(state, cityId) {
     ok: true,
     nextLv,
     spec,
-    toast: `${city.name}擴建至 Lv.${nextLv}！`,
+    toast: spec
+      ? tPair(`${cName}擴建至 Lv.3！已解鎖名城奇觀「${locSpec(city.id)}」，請於空地建造啟用！`, `${cName} upgraded to Lv.3! Unique Wonder "${locSpec(city.id)}" unlocked—build it on an empty tile!`)
+      : tPair(`${cName}擴建至 Lv.${nextLv}！`, `${cName} upgraded to Lv.${nextLv}!`),
   };
 }
 
 export function emergencyRecruit(state, cityId) {
   const city = state.cities[cityId];
   const fac = state.playerFaction;
-  if (!city || city.owner !== fac) return { ok: false, error: '無法於非我方城池徵兵。' };
-  if ((city.ap ?? 0) <= 0) return { ok: false, error: `${city.name}本季內政 AP 已用盡。` };
-  if (city.recruitedThisSeason) return { ok: false, error: `${city.name}本季已執行過緊急徵兵（每城每季限 1 次）。` };
+  const cName = locCity(city);
+  if (!city || city.owner !== fac) return { ok: false, error: tPair('無法於非我方城池徵兵。', 'Cannot recruit in a non-owned city.') };
+  if ((city.ap ?? 0) <= 0) return { ok: false, error: tPair(`${cName}本季內政 AP 已用盡。`, `${cName} has no City AP left.`) };
+  if (city.recruitedThisSeason) return { ok: false, error: tPair(`${cName}本季已執行過緊急徵兵（每城每季限 1 次）。`, `${cName} already recruited this season (1/season).`) };
 
   const cap = getCityTroopCap(city);
-  if (city.troops >= cap) return { ok: false, error: `${city.name}兵力已達上限（${cap}），請多蓋民居或調兵！` };
+  if (city.troops >= cap) return { ok: false, error: tPair(`${cName}兵力已達上限（${cap}），請多蓋民居或調兵！`, `${cName} troop cap reached (${cap}). Build Houses or transfer!`) };
   const tr = state.treasuries[fac];
-  if (tr.gold < 150 || tr.food < 150) return { ok: false, error: '資源不足（緊急徵兵需 150 銅錢＋150 糧草）。' };
+  if (tr.gold < 150 || tr.food < 150) return { ok: false, error: tPair('資源不足（緊急徵兵需 150 銅錢＋150 糧草）。', 'Need 150 Gold + 150 Food for Emergency Levy.') };
 
   tr.gold -= 150;
   tr.food -= 150;
@@ -574,7 +656,7 @@ export function emergencyRecruit(state, cityId) {
   city.ap -= 1;
   return {
     ok: true,
-    toast: `${city.name}緊急徵兵 +${added} 通用兵（-150錢 -150糧）`,
+    toast: tPair(`${cName}緊急徵兵 +${added} 通用兵（-150錢 -150糧）`, `${cName} Emergency Levy +${added} Troops (-150G -150F)`),
   };
 }
 
@@ -582,11 +664,12 @@ export function emergencyRecruit(state, cityId) {
 export function disbandTroops(state, cityId, amount = 100) {
   const city = state.cities[cityId];
   const fac = state.playerFaction;
-  if (!city || city.owner !== fac) return { ok: false, error: '僅能遣散我方城池士兵。' };
+  const cName = locCity(city);
+  if (!city || city.owner !== fac) return { ok: false, error: tPair('僅能遣散我方城池士兵。', 'Can only disband your own troops.') };
   const qty = Math.min(city.troops, Math.max(0, Math.floor(Number(amount) || 0)));
-  if (qty <= 0) return { ok: false, error: '目前無可遣散的健康兵力。' };
+  if (qty <= 0) return { ok: false, error: tPair('目前無可遣散的健康兵力。', 'No active troops to disband.') };
   city.troops -= qty;
-  return { ok: true, toast: `${city.name}已遣散 ${qty} 名士兵（0 AP，減輕季末糧草維持費）` };
+  return { ok: true, toast: tPair(`${cName}已遣散 ${qty} 名士兵（0 AP，減輕季末糧草維持費）`, `${cName} disbanded ${qty} troops (0 AP, lowers Food upkeep)`) };
 }
 
 export function transferTroops(state, fromCityId, toCityId, amount) {
@@ -594,29 +677,29 @@ export function transferTroops(state, fromCityId, toCityId, amount) {
   const to = state.cities[toCityId];
   const fac = state.playerFaction;
   if (!from || !to || from.owner !== fac || to.owner !== fac) {
-    return { ok: false, error: '僅能於我方城池間調兵。' };
+    return { ok: false, error: tPair('僅能於我方城池間調兵。', 'Can only transfer between owned cities.') };
   }
   if (!from.neighbors.includes(toCityId)) {
-    return { ok: false, error: '僅能於相鄰連通的我方城池之間調兵。' };
+    return { ok: false, error: tPair('僅能於相鄰連通的我方城池之間調兵。', 'Can only transfer between adjacent owned cities.') };
   }
   const qty = Math.floor(Number(amount) || 0);
-  if (qty <= 0 || qty > from.troops) return { ok: false, error: '調動健康兵力數量無效（傷兵不可跨城調動）。' };
+  if (qty <= 0 || qty > from.troops) return { ok: false, error: tPair('調動健康兵力數量無效（傷兵不可跨城調動）。', 'Invalid active troop count (wounded cannot transfer).') };
   const cap = getCityTroopCap(to);
   const space = cap - to.troops;
-  if (space <= 0) return { ok: false, error: `${to.name}兵力已達上限（${cap}）。` };
+  if (space <= 0) return { ok: false, error: tPair(`${locCity(to)}兵力已達上限（${cap}）。`, `${locCity(to)} troop cap reached (${cap}).`) };
   const actual = Math.min(qty, space);
   from.troops -= actual;
   to.troops += actual;
-  return { ok: true, toast: `調兵 ${actual}（${from.name} → ${to.name}，0 AP）` };
+  return { ok: true, toast: tPair(`調兵 ${actual}（${locCity(from)} → ${locCity(to)}，0 AP）`, `Transferred ${actual} troops (${locCity(from)} → ${locCity(to)}, 0 AP)`) };
 }
 
 export function assignGeneral(state, generalId, cityId) {
   const g = state.generals[generalId];
   const city = state.cities[cityId];
-  if (!g || g.owner !== state.playerFaction) return { ok: false, error: '非我方武將。' };
-  if (!city || city.owner !== state.playerFaction) return { ok: false, error: '非我方城池。' };
+  if (!g || g.owner !== state.playerFaction) return { ok: false, error: tPair('非我方武將。', 'General not owned.') };
+  if (!city || city.owner !== state.playerFaction) return { ok: false, error: tPair('非我方城池。', 'City not owned.') };
   g.cityId = cityId;
-  return { ok: true, toast: `${GENERALS[generalId].name}已進駐【${city.name}】擔任太守（0 AP）` };
+  return { ok: true, toast: tPair(`${locGen(generalId)}已進駐【${locCity(city)}】擔任太守（0 AP）`, `${locGen(generalId)} stationed as Governor of ${locCity(city)} (0 AP)`) };
 }
 
 export function getCityLevelSum(state, faction) {
@@ -683,31 +766,31 @@ export function validateDeployment(state, originCityId, squads, isAttack) {
   const fac = state.playerFaction;
   const city = state.cities[originCityId];
   if (isAttack && (state.orders ?? 0) < 1) {
-    return { ok: false, error: '本季出征軍令已用盡，請按「結束本季」或升官擴編軍令。' };
+    return { ok: false, error: tPair('本季出征軍令已用盡，請按「結束本季」或升官擴編軍令。', 'No Military Orders left this season. End Season or earn a higher rank.') };
   }
   const limit = getDeployLimit(state, fac);
-  if (!squads.length) return { ok: false, error: '請至少指派 1 名武將出戰。' };
-  if (squads.length > limit) return { ok: false, error: `本場最多出戰 ${limit} 名武將。` };
+  if (!squads.length) return { ok: false, error: tPair('請至少指派 1 名武將出戰。', 'Assign at least 1 general.') };
+  if (squads.length > limit) return { ok: false, error: tPair(`本場最多出戰 ${limit} 名武將。`, `Max ${limit} generals allowed.`) };
 
   const seenGen = new Set();
   let totalCommon = 0;
   const unlocked = new Set(getUnlockedSpecialUnits(state, fac));
   for (const s of squads) {
-    if (seenGen.has(s.generalId)) return { ok: false, error: '同一武將不可重複編隊。' };
+    if (seenGen.has(s.generalId)) return { ok: false, error: tPair('同一武將不可重複編隊。', 'Duplicate general in squads.') };
     seenGen.add(s.generalId);
     const u = UNIT_TYPES[s.unitType];
-    if (!u) return { ok: false, error: '無效兵種。' };
-    if (u.isSpecial && !unlocked.has(u.id)) return { ok: false, error: `尚未解鎖特殊兵種「${u.name}」。` };
-    if (s.troops < 100) return { ok: false, error: '每位出戰武將至少須配置 100 兵力。' };
+    if (!u) return { ok: false, error: tPair('無效兵種。', 'Invalid unit type.') };
+    if (u.isSpecial && !unlocked.has(u.id)) return { ok: false, error: tPair(`尚未解鎖特殊兵種「${u.name}」。`, `Elite unit "${tData('units', u.id, 'name', u.name)}" not unlocked yet.`) };
+    if (s.troops < 100) return { ok: false, error: tPair('每位出戰武將至少須配置 100 兵力。', 'Each squad needs at least 100 troops.') };
     totalCommon += calcSquadCommonUsed(s);
   }
   const availableTroops = isAttack ? city.troops : (city.troops + (city.wounded || 0));
   if (totalCommon > availableTroops) {
-    return { ok: false, error: `${city.name}可用兵力不足（需求 ${totalCommon}，目前 ${availableTroops}）。` };
+    return { ok: false, error: tPair(`${locCity(city)}可用兵力不足（需求 ${totalCommon}，目前 ${availableTroops}）。`, `Not enough troops in ${locCity(city)} (need ${totalCommon}, have ${availableTroops}).`) };
   }
   const foodCost = calcBattleFoodCost(state, originCityId, squads, isAttack);
   if (isAttack && state.treasuries[fac].food < foodCost) {
-    return { ok: false, error: `國庫糧草不足以出征（需 ${foodCost}，目前 ${state.treasuries[fac].food}）。` };
+    return { ok: false, error: tPair(`國庫糧草不足以出征（需 ${foodCost}，目前 ${state.treasuries[fac].food}）。`, `Not enough Food to march (need ${foodCost}, have ${state.treasuries[fac].food}).`) };
   }
   return { ok: true, totalCommon, foodCost };
 }
@@ -849,8 +932,8 @@ export function resolveBattleResult(state, battleContext, outcome) {
 
   if (isAttack) {
     originCity.troops = Math.max(0, originCity.troops - playerCommonDeployed);
-    lines.push(`出征耗糧：-${battleContext.foodCost} 糧草`);
-    lines.push(`我軍戰損：陣亡 ${playerCommonLost}，${playerWounded} 名轉入傷兵營（隔季康復）｜永久損失 ${playerPermLost}`);
+    lines.push(tPair(`出征耗糧：-${battleContext.foodCost} 糧草`, `March Food Cost: -${battleContext.foodCost} Food`));
+    lines.push(tPair(`我軍戰損：陣亡 ${playerCommonLost}，${playerWounded} 名轉入傷兵營（隔季康復）｜永久損失 ${playerPermLost}`, `Casualties: ${playerCommonLost} (${playerWounded} wounded, recover next season | ${playerPermLost} lost)`));
 
     if (outcome.playerWon) {
       state.stats.battlesWon += 1;
@@ -880,7 +963,7 @@ export function resolveBattleResult(state, battleContext, outcome) {
       const lootFood = (100 + targetCity.level * 50) * lootMult;
       tr.gold += lootGold;
       tr.food += lootFood;
-      lines.push(`攻克【${targetCity.name}】！掠奪 +${lootGold} 銅錢、+${lootFood} 糧草（城防 50%）`);
+      lines.push(tPair(`攻克【${locCity(targetCity)}】！掠奪 +${lootGold} 銅錢、+${lootFood} 糧草（城防 50%）`, `Captured ${locCity(targetCity)}! Plundered +${lootGold} Gold, +${lootFood} Food (Fort 50%)`));
 
       if (targetCity.mvpFirstCaptureBonus && !targetCity.firstCaptured && !targetCity.discoverGeneral) {
         targetCity.firstCaptured = true;
@@ -940,7 +1023,7 @@ export function resolveBattleResult(state, battleContext, outcome) {
       targetCity.troops = Math.max(100, enemyCommonAlive);
       targetCity.wounded = (targetCity.wounded || 0) + enemyWounded;
       targetCity.fortHp = Math.max(100, Math.round(outcome.defenderFortHp));
-      lines.push(`攻城受挫！存活 ${playerCommonAlive} 兵與 ${playerWounded} 傷兵撤回【${originCity.name}】。`);
+      lines.push(tPair(`攻城受挫！存活 ${playerCommonAlive} 兵與 ${playerWounded} 傷兵撤回【${locCity(originCity)}】。`, `Siege repelled! ${playerCommonAlive} active & ${playerWounded} wounded retreated to ${locCity(originCity)}.`));
     }
   } else {
     // 守城戰結算
@@ -960,7 +1043,7 @@ export function resolveBattleResult(state, battleContext, outcome) {
       if (enemyOrigin) {
         enemyOrigin.troops = Math.max(100, enemyOrigin.troops - enemyCommonDeployed + enemyCommonAlive);
       }
-      lines.push(`成功守住【${targetCity.name}】！敵軍敗退（我方 ${playerWounded} 傷兵待下季康復）。`);
+      lines.push(tPair(`成功守住【${locCity(targetCity)}】！敵軍敗退（我方 ${playerWounded} 傷兵待下季康復）。`, `Defended ${locCity(targetCity)}! Enemy routed (${playerWounded} wounded recover next season).`));
     } else {
       state.stats.battlesLost += 1;
       const enemyFac = battleContext.enemyFaction;
@@ -1290,7 +1373,10 @@ export function finalizeSeasonAdvance(state, aiLogs = []) {
     state.pendingEvent = triggeredEvent;
   }
 
-  state.logs.unshift(`進入【${getSeasonLabel(state.season)}】：產出 +${yieldSummary.gold}錢 +${yieldSummary.food}糧 -${yieldSummary.upkeepFood}維持糧 +${yieldSummary.troops}兵${yieldSummary.woundedHealed ? `（傷兵康復 +${yieldSummary.woundedHealed}）` : ''}`);
+  state.logs.unshift(tPair(
+    `進入【${getSeasonLabel(state.season)}】：產出 +${yieldSummary.gold}錢 +${yieldSummary.food}糧 -${yieldSummary.upkeepFood}維持糧 +${yieldSummary.troops}兵${yieldSummary.woundedHealed ? `（傷兵康復 +${yieldSummary.woundedHealed}）` : ''}`,
+    `${getSeasonLabel(state.season)}: +${yieldSummary.gold}G +${yieldSummary.food}F -${yieldSummary.upkeepFood} Upkeep +${yieldSummary.troops}T${yieldSummary.woundedHealed ? ` (Healed +${yieldSummary.woundedHealed})` : ''}`
+  ));
   if (state.logs.length > 36) state.logs.length = 36;
 
   return {
@@ -1349,9 +1435,11 @@ export function applyDynamicEventChoice(state, eventId, choiceIdx) {
     }
   }
 
+  const evTitle = tData('events', ev.id, 'title', ev.title);
+  const cLabel = tData('events', ev.id, `c${choiceIdx}`, choice.label);
   state.pendingEvent = null;
-  state.logs.unshift(`三國政令【${ev.title}】：選擇「${choice.label}」`);
-  return { ok: true, toast: `已執行【${ev.title}】決策！` };
+  state.logs.unshift(tPair(`三國政令【${evTitle}】：選擇「${cLabel}」`, `Edict [${evTitle}]: ${cLabel}`));
+  return { ok: true, toast: tPair(`已執行【${evTitle}】決策！`, `Executed edict: ${evTitle}`) };
 }
 
 export function computeHallOfFameSummary(state) {
@@ -1402,12 +1490,13 @@ function scoreAdjacencyForSlot(grid, r, c, bType) {
 
 export function delegateCityBuild(state, cityId, policy = 'internal') {
   const city = state?.cities?.[cityId];
-  if (!city || city.owner !== state.playerFaction) return { ok: false, error: '無效的城池' };
+  const cName = locCity(city);
+  if (!city || city.owner !== state.playerFaction) return { ok: false, error: tPair('無效的城池', 'Invalid city') };
   if (policy === 'rest') {
-    return { ok: true, actions: [], spentGold: 0, msg: `${city.name}：休養存資源（保留銅錢與 ${city.ap} AP）` };
+    return { ok: true, actions: [], spentGold: 0, msg: tPair(`${cName}：休養存資源（保留銅錢與 ${city.ap} AP）`, `${cName}: Rest & Save (kept Gold & ${city.ap} AP)`) };
   }
   if ((city.ap || 0) <= 0) {
-    return { ok: false, error: `${city.name} 本季內政 AP 已用盡` };
+    return { ok: false, error: tPair(`${cName} 本季內政 AP 已用盡`, `${cName} has no City AP left`) };
   }
 
   const fac = state.playerFaction;
@@ -1431,7 +1520,7 @@ export function delegateCityBuild(state, cityId, policy = 'internal') {
     for (let r = 0; r < city.grid.length; r++) {
       for (let c = 0; c < city.grid[r].length; c++) {
         const cell = city.grid[r][c];
-        if (!cell || cell.type === 'hall' || cell.level >= 3) continue;
+        if (!cell || cell.type === 'hall' || cell.type === 'special' || cell.level >= 3) continue;
         const prioIdx = baseList.indexOf(cell.type);
         if (prioIdx === -1) continue;
         const cost = getUpgradeBuildingCost(state, fac, cell.type, cell.level + 1);
@@ -1446,7 +1535,7 @@ export function delegateCityBuild(state, cityId, policy = 'internal') {
     if (bestUpgrade) {
       const res = upgradeBuilding(state, cityId, bestUpgrade.r, bestUpgrade.c);
       if (res.ok) {
-        actions.push(`升級 ${BUILDINGS[bestUpgrade.type].name} Lv.${bestUpgrade.nextLv}`);
+        actions.push(tPair(`升級 ${locBldg(bestUpgrade.type)} Lv.${bestUpgrade.nextLv}`, `Upgraded ${locBldg(bestUpgrade.type)} Lv.${bestUpgrade.nextLv}`));
         continue;
       }
     }
@@ -1471,7 +1560,7 @@ export function delegateCityBuild(state, cityId, policy = 'internal') {
     if (bestBuild) {
       const res = buildBuilding(state, cityId, bestBuild.r, bestBuild.c, bestBuild.bType);
       if (res.ok) {
-        actions.push(`建造 ${BUILDINGS[bestBuild.bType].name}`);
+        actions.push(tPair(`建造 ${locBldg(bestBuild.bType)}`, `Built ${locBldg(bestBuild.bType)}`));
         continue;
       }
     }
@@ -1479,14 +1568,14 @@ export function delegateCityBuild(state, cityId, policy = 'internal') {
   }
 
   if (actions.length === 0) {
-    return { ok: false, error: `${city.name} 銅錢不足或已無合適空地可託管` };
+    return { ok: false, error: tPair(`${cName} 銅錢不足或已無合適空地可託管`, `${cName}: Not enough Gold or no valid empty tile.`) };
   }
-  return { ok: true, actions, msg: `${city.name} 託管完成：${actions.join('、')}` };
+  return { ok: true, actions, msg: tPair(`${cName} 託管完成：${actions.join('、')}`, `${cName} Auto-Build: ${actions.join(', ')}`) };
 }
 
 export function delegateAllCities(state, policy = 'internal') {
-  if (!canUseEmpireDelegation(state)) return { ok: false, error: '需晉升【大將軍】（佔領 6 城）方可使用全國一鍵委任' };
-  if (policy === 'rest') return { ok: true, totalActions: 0, msg: '全國休養方針：保留銅錢與內政 AP' };
+  if (!canUseEmpireDelegation(state)) return { ok: false, error: tPair('需晉升【大將軍】（佔領 6 城）方可使用全國一鍵委任', 'Requires Grand General rank (6 cities) for Empire Auto-Build.') };
+  if (policy === 'rest') return { ok: true, totalActions: 0, msg: tPair('全國休養方針：保留銅錢與內政 AP', 'Empire Rest Policy: saved Gold & City AP.') };
   const myCities = getFactionCities(state, state.playerFaction);
   let totalActions = 0;
   const summaries = [];
@@ -1495,11 +1584,11 @@ export function delegateAllCities(state, policy = 'internal') {
     const res = delegateCityBuild(state, c.id, policy);
     if (res.ok && res.actions.length > 0) {
       totalActions += res.actions.length;
-      summaries.push(`${c.name}(${res.actions.length})`);
+      summaries.push(`${locCity(c)}(${res.actions.length})`);
     }
   }
-  if (totalActions === 0) return { ok: false, error: '各城已無剩餘 AP 或銅錢不足' };
-  return { ok: true, totalActions, msg: `全國委任完成：${summaries.join('、')}` };
+  if (totalActions === 0) return { ok: false, error: tPair('各城已無剩餘 AP 或銅錢不足', 'No City AP left or not enough Gold.') };
+  return { ok: true, totalActions, msg: tPair(`全國委任完成：${summaries.join('、')}`, `Empire Auto-Build done: ${summaries.join(', ')}`) };
 }
 
 // ================= 一鍵速戰（戰力 >= 2.0x 跳過戰場直接結算） =================

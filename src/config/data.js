@@ -2,7 +2,7 @@
  * 《墨甲三國》v3.1 完整靜態數值與設定表（無時限精神時光屋＋橫屏 16:9 史詩攻城）
  */
 
-export const GAME_VERSION = 'v3.2.5';
+export const GAME_VERSION = 'v3.2.6';
 export const SEASON_NAMES = ['春', '夏', '秋', '冬'];
 
 export const SEASON_EFFECTS = {
@@ -73,19 +73,21 @@ export const CITY_LEVEL_CONFIG = {
   3: { rows: 4, cols: 4, usableSlots: 15, fortHp: 2400, baseTroopCap: 2200, upgradeReqLevels: 12, goldCost: 900, foodCost: 450 },
 };
 
+export const SPECIAL_BUILDING_COST = 500;
+
 export const SPECIAL_BUILDINGS = {
-  luoyang: { id: 'luoyang_spec', name: '虎豹鐵騎營', tag: '特殊騎兵', desc: '解鎖特殊騎兵「虎豹騎」(2:1 轉換，極速衝鋒爆發)' },
-  xuchang: { id: 'xuchang_spec', name: '虎衛玄甲營', tag: '特殊步兵', desc: '解鎖特殊步兵「虎衛玄甲軍」(2:1 轉換，重甲格擋盾)' },
-  jianye: { id: 'jianye_spec', name: '錦帆神弩營', tag: '特殊弓兵', desc: '解鎖特殊弓兵「錦帆神弩衛」(2:1 轉換，320射程 0.85s連矢)' },
-  chengdu: { id: 'chengdu_spec', name: '天府大司農屯署', tag: '軍糧續航', desc: '全國每季糧產 +30%，出征軍糧戰鬥時限 +6 秒' },
-  changan: { id: 'changan_spec', name: '西涼鑄甲鍛造司', tag: '全軍攻守', desc: '我方全軍所有出戰單位 HP +12%、DEF +12%' },
-  ye: { id: 'ye_spec', name: '銅雀演武大校場', tag: '出戰上限', desc: '提前解鎖出戰武將人數上限 +1（硬上限 5 名）' },
-  guandu: { id: 'guandu_spec', name: '烏巢軍需轉運站', tag: '遠征補兵', desc: '派兵攻打相鄰城池時，額外附帶 +15% 免費先鋒兵力' },
-  xiangyang: { id: 'xiangyang_spec', name: '隆中軍令觀星台', tag: '軍令氣條', desc: '戰鬥中軍令氣條充能效率 +25%（總加成上限 +50%）' },
-  hanzhong: { id: 'hanzhong_spec', name: '劍閣磐石守備營', tag: '守城主堡', desc: '我方所有城池主堡血量 +35%' },
-  chibi: { id: 'chibi_spec', name: '連環火計兵法閣', tag: '武將技能', desc: '我方全體武將自動技能冷卻 -15%，技能傷害 +15%' },
-  zitong: { id: 'zitong_spec', name: '蜀錦黃金商會', tag: '經濟擴張', desc: '全國每季銅錢稅收 +25%' },
-  kuaiji: { id: 'kuaiji_spec', name: '蓬萊招賢酒館', tag: '招降戰功', desc: '戰後發掘／招降武將機率 +20%' },
+  luoyang: { id: 'luoyang_spec', name: '虎豹鐵騎營', tag: '特殊騎兵', cost: 500, spriteKey: 'wonder_military', desc: '解鎖特殊騎兵「虎豹騎」(2:1 轉換，極速衝鋒爆發)' },
+  xuchang: { id: 'xuchang_spec', name: '虎衛玄甲營', tag: '特殊步兵', cost: 500, spriteKey: 'wonder_military', desc: '解鎖特殊步兵「虎衛玄甲軍」(2:1 轉換，重甲格擋盾)' },
+  jianye: { id: 'jianye_spec', name: '錦帆神弩營', tag: '特殊弓兵', cost: 500, spriteKey: 'wonder_military', desc: '解鎖特殊弓兵「錦帆神弩衛」(2:1 轉換，320射程 0.85s連矢)' },
+  chengdu: { id: 'chengdu_spec', name: '天府大司農屯署', tag: '軍糧續航', cost: 500, spriteKey: 'wonder_economy', desc: '全國每季糧產 +30%，出征軍糧戰鬥時限 +6 秒' },
+  changan: { id: 'changan_spec', name: '西涼鑄甲鍛造司', tag: '全軍攻守', cost: 500, spriteKey: 'wonder_military', desc: '我方全軍所有出戰單位 HP +12%、DEF +12%' },
+  ye: { id: 'ye_spec', name: '銅雀演武大校場', tag: '出戰上限', cost: 500, spriteKey: 'wonder_military', desc: '提前解鎖出戰武將人數上限 +1（硬上限 5 名）' },
+  guandu: { id: 'guandu_spec', name: '烏巢軍需轉運站', tag: '遠征補兵', cost: 500, spriteKey: 'wonder_military', desc: '派兵攻打相鄰城池時，額外附帶 +15% 免費先鋒兵力' },
+  xiangyang: { id: 'xiangyang_spec', name: '隆中軍令觀星台', tag: '軍令氣條', cost: 500, spriteKey: 'wonder_strategy', desc: '戰鬥中軍令氣條充能效率 +25%（總加成上限 +50%）' },
+  hanzhong: { id: 'hanzhong_spec', name: '劍閣磐石守備營', tag: '守城主堡', cost: 500, spriteKey: 'wonder_strategy', desc: '我方所有城池主堡血量 +35%' },
+  chibi: { id: 'chibi_spec', name: '連環火計兵法閣', tag: '武將技能', cost: 500, spriteKey: 'wonder_strategy', desc: '我方全體武將自動技能冷卻 -15%，技能傷害 +15%' },
+  zitong: { id: 'zitong_spec', name: '蜀錦黃金商會', tag: '經濟擴張', cost: 500, spriteKey: 'wonder_economy', desc: '全國每季銅錢稅收 +25%' },
+  kuaiji: { id: 'kuaiji_spec', name: '蓬萊招賢酒館', tag: '招降戰功', cost: 500, spriteKey: 'wonder_economy', desc: '戰後發掘／招降武將機率 +20%' },
 };
 
 // 12 座名城精確座標（對齊新繪 4:3 橫向水墨古地圖 assets/world-map.webp）＋專屬地形天賦
