@@ -418,6 +418,8 @@ button {
 
 /* ================= 共用頂部策略 HUD ================= */
 .top-hud {
+  position: relative;
+  z-index: 1200;
   height: 44px;
   flex-shrink: 0;
   display: flex;
@@ -427,7 +429,7 @@ button {
   padding: 0 10px;
   background: linear-gradient(180deg, rgba(28, 20, 14, 0.98), rgba(18, 13, 9, 0.96));
   border-bottom: 1px solid var(--border-gold);
-  overflow-x: auto;
+  overflow: visible;
 }
 
 .top-hud-group {
@@ -435,6 +437,15 @@ button {
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
+}
+.top-hud-group:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.top-hud-group:first-child::-webkit-scrollbar {
+  display: none;
 }
 
 /* ================= 大地圖頁（70% 地圖 / 30% 右側軍情欄） ================= */

@@ -688,6 +688,17 @@ function renderTopHudHtml(extraLeftHtml = '', domesticCity = null) {
   `;
 }
 
+if (!window.__affairsOutsideClickBound) {
+  window.__affairsOutsideClickBound = true;
+  document.addEventListener('click', (e) => {
+    const m = document.getElementById('hud-affairs-menu');
+    const b = document.getElementById('hud-affairs-btn');
+    if (m && !m.classList.contains('hidden') && !m.contains(e.target) && !(b && b.contains(e.target))) {
+      m.classList.add('hidden');
+    }
+  });
+}
+
 function bindTopHudEvents() {
   const drawerBtn = document.getElementById('hud-affairs-btn');
   const drawerMenu = document.getElementById('hud-affairs-menu');
@@ -697,13 +708,6 @@ function bindTopHudEvents() {
     SFX.click();
     drawerMenu?.classList.toggle('hidden');
   });
-  if (drawerMenu) {
-    document.addEventListener('click', (e) => {
-      if (!drawerMenu.classList.contains('hidden') && !drawerMenu.contains(e.target) && e.target !== drawerBtn) {
-        closeDrawer();
-      }
-    }, { once: false });
-  }
   document.getElementById('hud-roster')?.addEventListener('click', () => { closeDrawer(); SFX.click(); openRosterModal(); });
   document.getElementById('hud-logs')?.addEventListener('click', () => { closeDrawer(); SFX.click(); openLogsModal(); });
   document.getElementById('hud-market')?.addEventListener('click', () => {
