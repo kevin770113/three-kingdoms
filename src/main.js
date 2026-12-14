@@ -3209,7 +3209,7 @@ function openEquipPickerForGeneral(generalId, onBack = null) {
   });
 }
 
-// ================= v3.3 行商市集（16:9 左右分割介面） =================
+// ================= v3.4 行商市集（掛畫卷軸展開＋行商立繪＋方格倉庫） =================
 function openMarketModal() {
   const g = appState.game;
   if (!g.market?.shelf || g.market.shelf.length === 0) {
@@ -3218,8 +3218,16 @@ function openMarketModal() {
   if (g.market) g.market.hasNewStock = false;
   saveGame();
 
+  let inspectMode = 'shelf'; // 'shelf' | 'warehouse'
   let selectedSlotIdx = 0;
+  let selectedWhUid = null;
   let whTab = 'all';
+  let playedOpenAnim = false;
+
+  const hasLegendaryOnShelf = () => (g.market?.shelf || []).some((sl) => !sl.sold && ITEMS[sl.itemId]?.tier === 'gold');
+  let merchantLine = hasLegendaryOnShelf()
+    ? tPair('噓——今日帳中藏有傳說級奇珍，客官切莫錯過！', 'Psst—a Legendary relic is on the shelf today!')
+    : tPair('客官請看，這批皆是走遍九州收來的上等貨色！', 'Welcome, Lord! Finest curios from across the realm.');
 
   function render() {
     const cfg = getMarketConfig(g);
@@ -3227,6 +3235,8 @@ function openMarketModal() {
     const shelf = g.market?.shelf || [];
     const selSlot = shelf[selectedSlotIdx] || shelf[0];
     const selMeta = selSlot ? ITEMS[selSlot.itemId] : null;
+    const animClass = playedOpenAnim ? '' : 'market-unroll-anim';
+    playedOpenAnim = true;
 
     const shelfHtml = shelf.map((sl, idx) => {
       const meta = ITEMS[sl.itemId];
@@ -3236,19 +3246,20 @@ function openMarketModal() {
       const tierLabel = meta.tier === 'gold' ? t('tierGold') : meta.tier === 'blue' ? t('tierBlue') : t('tierWhite');
       const tierColor = meta.tier === 'gold' ? '#fde047' : meta.tier === 'blue' ? '#93c5fd' : '#cbd5e1';
       const canBuy = !sl.sold && tr.gold >= meta.cost;
+      const isSel = inspectMode === 'shelf' && idx === selectedSlotIdx;
       return `
-        <div class="item-card tier-${meta.tier} ${idx === selectedSlotIdx ? 'selected' : ''} ${sl.sold ? 'sold' : ''}" data-mk-slot="${idx}">
-          <div style="display:flex;align-items:center;gap:7px;">
+        <div class="item-card tier-${meta.tier} ${isSel ? 'selected' : ''} ${sl.sold ? 'sold' : ''}" data-mk-slot="${idx}">
+          <div style="display:flex;align-items:center;gap:6px;">
             <div class="item-icon-box"><img src="${meta.img}" alt="${iName}" /></div>
             <div style="min-width:0;">
-              <div style="font-size:12px;font-weight:800;color:${tierColor};">${iName}</div>
-              <div style="font-size:10.5px;color:var(--gold-soft);font-weight:700;display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+              <div style="font-size:11.5px;font-weight:800;color:${tierColor};line-height:1.25;">${iName}</div>
+              <div style="font-size:10px;color:var(--gold-soft);font-weight:700;display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:2px;">
                 <span>${meta.cost} ${t('goldUnit')}</span>
-                <span style="font-size:9.5px;padding:0 5px;border-radius:999px;border:1px solid ${tierColor};color:${tierColor};">${tierLabel}</span>
+                <span style="font-size:9px;padding:0 4px;border-radius:999px;border:1px solid ${tierColor};color:${tierColor};">${tierLabel}</span>
               </div>
             </div>
           </div>
-          <div style="font-size:10.5px;color:#e7e5e4;line-height:1.35;flex:1;">${iDesc}</div>
+          <div style="font-size:10px;color:#e7e5e4;line-height:1.35;flex:1;">${iDesc}</div>
           <button class="btn-primary" data-mk-buy="${idx}" style="width:100%;padding:4px 6px;font-size:11px;" ${!canBuy ? 'disabled' : ''}>
             ${sl.sold ? t('marketSoldOut') : `${t('marketBuy')} (${meta.cost})`}
           </button>
@@ -3264,32 +3275,55 @@ function openMarketModal() {
       return true;
     });
 
-    const whHtml = whList.length === 0
-      ? `<div style="font-size:11.5px;color:var(--ink-muted);padding:12px 4px;">${t('whEmpty')}</div>`
-      : whList.map((w) => {
+    if (inspectMode === 'warehouse' && !whList.some((w) => w.uid === selectedWhUid)) {
+      if (whList.length > 0) selectedWhUid = whList[0].uid;
+      else { inspectMode = 'shelf'; selectedWhUid = null; }
+    }
+
+    const whGridHtml = whList.length === 0
+      ? `<div style="font-size:11px;color:var(--ink-muted);padding:10px 4px;text-align:center;">${t('whEmpty')}</div>`
+      : `<div class="market-wh-grid">${whList.map((w) => {
           const m = ITEMS[w.itemId];
           const iName = tData('items', m.id, 'name', m.name);
-          const eqBy = w.equippedBy ? tData('generals', w.equippedBy, 'name', GENERALS[w.equippedBy]?.name || w.equippedBy) : null;
+          const isSel = inspectMode === 'warehouse' && w.uid === selectedWhUid;
+          const eqGen = w.equippedBy ? getGeneralMeta(w.equippedBy) : null;
+          const eqAvatar = eqGen?.avatarImg || eqGen?.cardImg || '';
+          const qtyTag = (w.qty || 1) > 1 ? `<span class="wh-tile-qty">×${w.qty}</span>` : '';
+          const topBadge = eqGen
+            ? `<span class="wh-tile-eq" title="${tData('generals', eqGen.id, 'name', eqGen.name)}"><img src="${eqAvatar}" alt="" /></span>`
+            : (m.lockedNoSell ? `<span class="wh-tile-lock">${tPair('傳', 'L')}</span>` : '');
           return `
-            <div class="wh-row tier-${m.tier}">
-              <div class="item-icon-box" style="width:34px;height:34px;"><img src="${m.img}" alt="${iName}" /></div>
-              <div style="flex:1;min-width:0;">
-                <div style="font-size:11.5px;font-weight:800;color:${m.tier === 'gold' ? '#fde047' : m.tier === 'blue' ? '#93c5fd' : '#f1f5f9'};">
-                  ${iName}${(w.qty || 1) > 1 ? ` ×${w.qty}` : ''}
-                </div>
-                <div style="font-size:10px;color:var(--ink-muted);">
-                  ${eqBy ? `🔒 ${eqBy} ${t('whEquippedBy')}` : (m.lockedNoSell ? `🔒 ${t('whLockedNoSell')}` : (m.type === 'consumable' ? t('whTabConsumable') : tPair('未裝備', 'Unequipped')))}
-                </div>
-              </div>
-              ${(!eqBy && m.tier === 'blue' && m.sellPrice > 0)
-                ? `<button class="btn-danger" data-mk-sell="${w.uid}" style="padding:2px 7px;font-size:10.5px;">${t('whSell')} +${m.sellPrice}</button>`
-                : ''}
-            </div>
+            <button class="wh-tile tier-${m.tier} ${isSel ? 'selected' : ''}" data-mk-wh="${w.uid}" title="${iName}">
+              <img src="${m.img}" alt="${iName}" />
+              ${topBadge}
+              ${qtyTag}
+            </button>
           `;
-        }).join('');
+        }).join('')}</div>`;
 
-    let compareText = '';
-    if (selMeta) {
+    let compareHtml = '';
+    if (inspectMode === 'warehouse' && selectedWhUid) {
+      const wObj = (g.warehouse || []).find((w) => w.uid === selectedWhUid);
+      const wm = wObj ? ITEMS[wObj.itemId] : null;
+      if (wObj && wm) {
+        const wName = tData('items', wm.id, 'name', wm.name);
+        const wDesc = tData('items', wm.id, 'desc', wm.desc);
+        const wTier = wm.tier === 'gold' ? t('tierGold') : wm.tier === 'blue' ? t('tierBlue') : t('tierWhite');
+        const eqBy = wObj.equippedBy ? tData('generals', wObj.equippedBy, 'name', GENERALS[wObj.equippedBy]?.name || wObj.equippedBy) : null;
+        const statusStr = eqBy
+          ? tPair(`${eqBy} 裝備中`, `Equipped by ${eqBy}`)
+          : (wm.lockedNoSell
+            ? t('whLockedNoSell')
+            : (wm.type === 'consumable' ? `${t('whTabConsumable')} ×${wObj.qty || 1}` : tPair('未裝備', 'Unequipped')));
+        const sellBtn = (!eqBy && wm.tier === 'blue' && wm.sellPrice > 0)
+          ? `<button class="btn-danger" id="btn-mk-sell-selected" data-mk-sell="${wObj.uid}" style="padding:3px 9px;font-size:11px;flex-shrink:0;">${t('whSell')} +${wm.sellPrice}</button>`
+          : '';
+        compareHtml = `
+          <span style="min-width:0;line-height:1.35;">${tPair(`倉庫【${wTier}・${wName}】：${wDesc}｜${statusStr}`, `Warehouse [${wTier} · ${wName}]: ${wDesc} | ${statusStr}`)}</span>
+          ${sellBtn}
+        `;
+      }
+    } else if (selMeta) {
       const sameTierOwned = (g.warehouse || []).filter((w) => ITEMS[w.itemId]?.type === selMeta.type).length;
       const emptyCount = selMeta.type === 'equip'
         ? getFactionGenerals(g, g.playerFaction).filter((gs) => !getGeneralEquippedItem(g, gs.id)).length
@@ -3298,10 +3332,12 @@ function openMarketModal() {
         ? tPair(`｜未裝備武將：${emptyCount} 人`, ` | Unequipped Generals: ${emptyCount}`)
         : '';
       const selTierLabel = selMeta.tier === 'gold' ? t('tierGold') : selMeta.tier === 'blue' ? t('tierBlue') : t('tierWhite');
-      compareText = tPair(
-        `預覽【${selTierLabel}・${selMeta.name}】：${selMeta.desc}｜倉庫同類物品：${sameTierOwned} 件`,
-        `Selected [${selTierLabel} · ${tData('items', selMeta.id, 'name', selMeta.name)}]: ${tData('items', selMeta.id, 'desc', selMeta.desc)} | Owned similar: ${sameTierOwned}`
-      ) + emptySuffix;
+      compareHtml = `
+        <span style="min-width:0;line-height:1.35;">${tPair(
+          `預覽【${selTierLabel}・${selMeta.name}】：${selMeta.desc}｜倉庫同類物品：${sameTierOwned} 件`,
+          `Selected [${selTierLabel} · ${tData('items', selMeta.id, 'name', selMeta.name)}]: ${tData('items', selMeta.id, 'desc', selMeta.desc)} | Owned similar: ${sameTierOwned}`
+        ) + emptySuffix}</span>
+      `;
     }
 
     openModal(`
@@ -3312,7 +3348,8 @@ function openMarketModal() {
           <button class="btn-ghost" id="btn-close-modal">${t('close')}</button>
         </div>
       </div>
-      <div class="market-shell">
+      <div class="market-scroll-roller"></div>
+      <div class="market-shell ${animClass}">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;flex-shrink:0;">
           <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
             <span class="pill pill-gold">${icon('coins', 12)} ${tr.gold}</span>
@@ -3327,21 +3364,30 @@ function openMarketModal() {
           <div class="market-pane">
             <div class="market-shelf-grid">${shelfHtml}</div>
           </div>
-          <div class="market-pane">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-              <strong style="font-size:12px;color:var(--gold-soft);">${t('warehouseTitle')}</strong>
-              <div class="wh-tabs">
-                <button class="wh-tab-btn ${whTab === 'all' ? 'active' : ''}" data-mk-tab="all">${t('whTabAll')}</button>
-                <button class="wh-tab-btn ${whTab === 'equip' ? 'active' : ''}" data-mk-tab="equip">${t('whTabEquip')}</button>
-                <button class="wh-tab-btn ${whTab === 'consumable' ? 'active' : ''}" data-mk-tab="consumable">${t('whTabConsumable')}</button>
+          <div class="market-right-col">
+            <div class="market-merchant-stage">
+              <div class="merchant-speech-bubble">
+                <div class="merchant-name-tag">${tPair('九州行商', 'Wandering Merchant')}</div>
+                <div class="merchant-speech-text">${merchantLine}</div>
               </div>
+              <img class="merchant-portrait" src="./assets/market/merchant.webp" alt="${tPair('九州行商', 'Merchant')}" />
             </div>
-            <div style="display:flex;flex-direction:column;gap:5px;">${whHtml}</div>
+            <div class="market-pane market-wh-pane">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-shrink:0;">
+                <strong style="font-size:11.5px;color:var(--gold-soft);">${t('warehouseTitle')} (${(g.warehouse || []).length})</strong>
+                <div class="wh-tabs">
+                  <button class="wh-tab-btn ${whTab === 'all' ? 'active' : ''}" data-mk-tab="all">${t('whTabAll')}</button>
+                  <button class="wh-tab-btn ${whTab === 'equip' ? 'active' : ''}" data-mk-tab="equip">${t('whTabEquip')}</button>
+                  <button class="wh-tab-btn ${whTab === 'consumable' ? 'active' : ''}" data-mk-tab="consumable">${t('whTabConsumable')}</button>
+                </div>
+              </div>
+              ${whGridHtml}
+            </div>
           </div>
         </div>
 
         <div class="market-compare-strip">
-          <span>${compareText}</span>
+          ${compareHtml}
         </div>
       </div>
     `, { wide: true });
@@ -3354,13 +3400,34 @@ function openMarketModal() {
     document.getElementById('btn-mk-to-wh')?.addEventListener('click', () => { SFX.click(); openWarehouseModal(); });
     document.getElementById('btn-mk-refresh')?.addEventListener('click', () => {
       const r = refreshMarketShelf(g, true);
-      if (r.ok) { SFX.build(); showToast(r.toast); saveGame(); render(); }
-      else showToast(r.error);
+      if (r.ok) {
+        SFX.build();
+        showToast(r.toast);
+        inspectMode = 'shelf';
+        selectedSlotIdx = 0;
+        merchantLine = hasLegendaryOnShelf()
+          ? tPair('剛卸車就開出傳說級稀世奇珍，客官手氣真旺！', 'Fresh off the cart—a Legendary relic awaits!')
+          : tPair('新貨剛卸車，客官快瞧瞧合不合眼緣！', 'Fresh caravan stock just unpacked—take a look!');
+        saveGame();
+        render();
+      } else {
+        showToast(r.error);
+      }
     });
     modalBox.querySelectorAll('[data-mk-slot]').forEach((el) => {
       el.addEventListener('click', (e) => {
         if (e.target.closest('[data-mk-buy]')) return;
+        SFX.click();
+        inspectMode = 'shelf';
         selectedSlotIdx = Number(el.dataset.mkSlot);
+        render();
+      });
+    });
+    modalBox.querySelectorAll('[data-mk-wh]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        SFX.click();
+        inspectMode = 'warehouse';
+        selectedWhUid = btn.dataset.mkWh;
         render();
       });
     });
@@ -3368,15 +3435,30 @@ function openMarketModal() {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         const r = buyMarketItem(g, Number(btn.dataset.mkBuy));
-        if (r.ok) { SFX.build(); showToast(r.toast); saveGame(); render(); }
-        else showToast(r.error);
+        if (r.ok) {
+          SFX.build();
+          showToast(r.toast);
+          merchantLine = tPair('好眼光！這件寶物配您麾下名將再合適不過！', 'Splendid choice! Worthy of your finest generals!');
+          saveGame();
+          render();
+        } else {
+          showToast(r.error);
+        }
       });
     });
     modalBox.querySelectorAll('[data-mk-sell]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const r = sellWarehouseItem(g, btn.dataset.mkSell);
-        if (r.ok) { SFX.click(); showToast(r.toast); saveGame(); render(); }
-        else showToast(r.error);
+        if (r.ok) {
+          SFX.click();
+          showToast(r.toast);
+          selectedWhUid = null;
+          merchantLine = tPair('銀貨兩訖，多謝客官惠顧！', 'Fair coin for fair steel. Pleasure trading!');
+          saveGame();
+          render();
+        } else {
+          showToast(r.error);
+        }
       });
     });
     modalBox.querySelectorAll('[data-mk-tab]').forEach((btn) => {

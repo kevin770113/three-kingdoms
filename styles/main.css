@@ -1735,13 +1735,184 @@ button {
   position: relative;
   z-index: 1;
 }
+.market-scroll-roller {
+  height: 9px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #6d4726 0%, #3a2210 55%, #1e1107 100%);
+  border: 1px solid rgba(212, 168, 83, 0.55);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.65);
+  margin: 0 -2px -4px;
+  position: relative;
+  z-index: 2;
+}
+.market-scroll-roller::before,
+.market-scroll-roller::after {
+  content: '';
+  position: absolute;
+  top: -2px;
+  width: 12px;
+  height: 11px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #f3d285, #9f6f23);
+  border: 1px solid #45290d;
+}
+.market-scroll-roller::before { left: -4px; }
+.market-scroll-roller::after { right: -4px; }
+
+@keyframes marketScrollUnroll {
+  0% {
+    clip-path: inset(0 0 100% 0);
+    transform: translateY(-6px);
+    opacity: 0.45;
+  }
+  100% {
+    clip-path: inset(0 0 0 0);
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+.market-unroll-anim {
+  animation: marketScrollUnroll 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 .market-split {
   display: grid;
-  grid-template-columns: 55fr 45fr;
+  grid-template-columns: 57fr 43fr;
   grid-template-rows: minmax(0, 1fr);
-  gap: 10px;
+  gap: 9px;
   flex: 1;
   min-height: 0;
+}
+.market-right-col {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-height: 0;
+  height: 100%;
+}
+.market-merchant-stage {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 6px;
+  height: 118px;
+  flex-shrink: 0;
+  padding: 6px 8px 0 8px;
+  border-radius: 9px;
+  background: linear-gradient(135deg, rgba(44, 27, 15, 0.85), rgba(18, 11, 7, 0.92));
+  border: 1px solid rgba(212, 168, 83, 0.32);
+  overflow: hidden;
+}
+.merchant-speech-bubble {
+  flex: 1;
+  min-width: 0;
+  align-self: center;
+  background: rgba(16, 11, 7, 0.84);
+  border: 1px solid rgba(212, 168, 83, 0.38);
+  border-radius: 8px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.merchant-name-tag {
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--gold-soft);
+  letter-spacing: 0.04em;
+}
+.merchant-speech-text {
+  font-size: 10.5px;
+  color: #f5efe0;
+  line-height: 1.38;
+}
+.merchant-portrait {
+  height: 114px;
+  width: auto;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.65));
+  pointer-events: none;
+  user-select: none;
+}
+.market-wh-pane {
+  flex: 1;
+  min-height: 0;
+}
+.market-wh-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(46px, 1fr));
+  gap: 6px;
+}
+.wh-tile {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  border-radius: 8px;
+  background: rgba(24, 16, 11, 0.94);
+  border: 1.5px solid rgba(203, 213, 225, 0.38);
+  padding: 4px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
+}
+.wh-tile.tier-blue { border-color: rgba(96, 165, 250, 0.62); }
+.wh-tile.tier-gold { border-color: rgba(250, 204, 21, 0.82); background: linear-gradient(145deg, rgba(58, 39, 14, 0.94), rgba(22, 15, 9, 0.96)); }
+.wh-tile.selected {
+  box-shadow: 0 0 0 2px #fde047, 0 0 10px rgba(253, 224, 71, 0.45);
+  transform: translateY(-1px);
+}
+.wh-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 5px;
+}
+.wh-tile-eq {
+  position: absolute;
+  top: -3px;
+  left: -3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid #fde047;
+  overflow: hidden;
+  background: #140d08;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+}
+.wh-tile-eq img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+}
+.wh-tile-lock {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  font-size: 9px;
+  font-weight: 900;
+  line-height: 1;
+  padding: 1px 3px;
+  border-radius: 4px;
+  background: rgba(250, 204, 21, 0.22);
+  border: 1px solid rgba(250, 204, 21, 0.7);
+  color: #fde047;
+}
+.wh-tile-qty {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  font-size: 9.5px;
+  font-weight: 900;
+  line-height: 1;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(10, 7, 4, 0.88);
+  color: #fef3c7;
+  border: 1px solid rgba(212, 168, 83, 0.4);
 }
 .market-pane {
   background: rgba(20, 13, 8, 0.84);
