@@ -343,7 +343,7 @@ function drawBanner(ctx, x, y, color, h, t) {
   ctx.restore();
 }
 
-function drawSoldier(ctx, sp, u, s, col, elapsed, sc) {
+function drawSoldier(ctx, sp, u, s, col, t, sc) {
   const drawSz = Math.round((u.isSpecial ? 40 : 34) * Math.max(0.75, sc * 1.15));
   const bob = Math.abs(Math.sin(t * 10 + s.seed)) * 1.6;
   const x = sp.x;
@@ -366,7 +366,7 @@ function drawSoldier(ctx, sp, u, s, col, elapsed, sc) {
   }
 }
 
-function drawLeader(ctx, sp, u, col, elapsed, sc) {
+function drawLeader(ctx, sp, u, col, t, sc) {
   const shakeX = u.shakeT > 0 ? Math.sin(t * 95 + u.seed) * 3.5 : 0;
   const lungeX = u.lungeT > 0 ? u.lungeDx * (u.lungeT / 0.14) : 0;
   const lungeY = u.lungeT > 0 ? u.lungeDy * (u.lungeT / 0.14) : 0;
