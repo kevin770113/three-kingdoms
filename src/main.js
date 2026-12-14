@@ -850,11 +850,20 @@ function renderWorldMap() {
       </div>
 
       <aside class="map-sidebar">
-        <div style="display:flex; flex-direction:column; gap:7px;">
+        <div class="sidebar-top-fixed">
           <div class="sidebar-city-head">
             <div class="sidebar-city-name">${tData('cities', selCity.id, 'name', selCity.name)} <small style="font-size:12px; color:${getFactionMeta(g, selCity.owner)?.color || '#ccc'};">(Lv.${selCity.level} · ${selCity.owner === 'neutral' ? t('neutral') : getFactionName(g, selCity.owner)})</small></div>
           </div>
 
+          <div class="sidebar-actions">
+            <button id="btn-enter-domestic" class="btn-primary" ${!isMine ? 'disabled' : ''}>${icon('castle', 14)} ${t('enterDomestic')}</button>
+            <button id="btn-transfer" class="btn-ghost" ${!isMine ? 'disabled' : ''}>${icon('repeat', 14)} ${t('transferAssign')}</button>
+            <button id="btn-attack" class="btn-danger" ${(!canAttackFromHere && !canAttackSelected) ? 'disabled' : ''}>${icon('swords', 14)} ${canAttackSelected ? t('attackThisCity') : t('attackFromHere')}</button>
+            <button id="btn-end-season" class="btn-ghost" style="border-color:var(--gold-bright); color:var(--gold-bright);">${icon('fastForward', 14)} ${t('endSeason')}</button>
+          </div>
+        </div>
+
+        <div class="sidebar-scroll-body">
           <div style="display:flex; flex-wrap:wrap; gap:4px;">
             ${selCity.terrainTalent ? `<span class="pill pill-gold">${tData('cities', selCity.id, 'talentName', selCity.terrainTalent.name)}</span>` : ''}
             ${isMine && selCity.wounded > 0 ? `<span class="pill pill-danger">${t('woundedDefOnly')} ${selCity.wounded}${t('defOnlyTag')}</span>` : ''}
@@ -916,13 +925,6 @@ function renderWorldMap() {
               </div>
             ` : ''}
           </div>
-        </div>
-
-        <div class="sidebar-actions">
-          <button id="btn-enter-domestic" class="btn-primary" ${!isMine ? 'disabled' : ''}>${icon('castle', 14)} ${t('enterDomestic')}</button>
-          <button id="btn-transfer" class="btn-ghost" ${!isMine ? 'disabled' : ''}>${icon('repeat', 14)} ${t('transferAssign')}</button>
-          <button id="btn-attack" class="btn-danger" ${(!canAttackFromHere && !canAttackSelected) ? 'disabled' : ''}>${icon('swords', 14)} ${canAttackSelected ? t('attackThisCity') : t('attackFromHere')}</button>
-          <button id="btn-end-season" class="btn-ghost" style="border-color:var(--gold-bright); color:var(--gold-bright);">${icon('fastForward', 14)} ${t('endSeason')}</button>
         </div>
       </aside>
     </div>
@@ -1676,17 +1678,17 @@ function openRosterModal() {
 
       document.getElementById('btn-detail-equip-change')?.addEventListener('click', () => {
         SFX.click();
-        openEquipPickerForGeneral(gs.id, () => openGeneralDetail(gs.id));
+        openEquipPickerForGeneral(gs.id, () => renderRoster());
       });
       document.getElementById('btn-detail-equip-unequip')?.addEventListener('click', () => {
         SFX.click();
         const r = unequipGeneralItem(g, gs.id);
-        if (r.ok) { showToast(r.toast); saveGame(); openGeneralDetail(gs.id); }
+        if (r.ok) { showToast(r.toast); saveGame(); renderRoster(); }
         else showToast(r.error);
       });
       document.getElementById('btn-detail-choose-branch')?.addEventListener('click', () => {
         SFX.click();
-        openPendingBranchTalentModal(() => openGeneralDetail(gs.id));
+        openPendingBranchTalentModal(() => renderRoster());
       });
       document.getElementById('btn-detail-back')?.addEventListener('click', () => {
         inspectingGid = null;
