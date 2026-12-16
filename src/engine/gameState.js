@@ -1213,15 +1213,15 @@ export function buildCoalitionEnemySquads(state, targetCityId) {
     pickedIds.push(fallbacks[fbIdx++]);
   }
 
-  const eliteUnits = ['tiger_cavalry', 'heavy_guard', 'elite_crossbow', 'tiger_cavalry', 'heavy_guard'];
+  const eliteUnits = ['tiger_cavalry', 'tiger_guard', 'brocade_crossbow', 'tiger_cavalry', 'tiger_guard'];
   return pickedIds.map((gid, i) => {
     const meta = getGeneralMeta(gid);
     let uType = eliteUnits[i % eliteUnits.length];
     if (meta?.aptitude) {
       const a = meta.aptitude;
       if (a.cavalry >= a.infantry && a.cavalry >= a.archer) uType = 'tiger_cavalry';
-      else if (a.archer >= a.infantry && a.archer >= a.cavalry) uType = 'elite_crossbow';
-      else uType = 'heavy_guard';
+      else if (a.archer >= a.infantry && a.archer >= a.cavalry) uType = 'brocade_crossbow';
+      else uType = 'tiger_guard';
     }
     return {
       generalId: gid,

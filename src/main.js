@@ -1015,7 +1015,7 @@ function renderWorldMap() {
           <div class="sidebar-actions">
             <button id="btn-enter-domestic" class="btn-primary" ${!isMine ? 'disabled' : ''}>${icon('castle', 14)} ${t('enterDomestic')}</button>
             <button id="btn-transfer" class="btn-ghost" ${!isMine ? 'disabled' : ''}>${icon('repeat', 14)} ${t('transferAssign')}</button>
-            <button id="btn-attack" class="btn-danger ${(!canAttackFromHere && !canAttackSelected) ? 'btn-soft-disabled' : ''}">${icon('swords', 14)} ${canAttackSelected ? t('attackThisCity') : t('attackFromHere')}</button>
+            <button id="btn-attack" class="btn-danger ${(!canAttackFromHere && !canAttackSelected) ? 'btn-soft-disabled' : ''}">${icon('swords', 14)} ${!isMine ? t('attackThisCity') : t('attackFromHere')}</button>
             ${(() => {
               if (isMine) return '';
               const capInfo = getCapitulationInfo(g, selCity.id);
@@ -2189,8 +2189,14 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
       `;
     }).join('');
 
+    const prevModalScroll = modalBox.scrollTop || 0;
+    const prevLeftScroll = modalBox.querySelector('.deploy-left-col')?.scrollTop || 0;
     const quickInfo = isAttack ? canQuickResolveBattle(g, originCityId, currentTargetId, squads) : { eligible: false, ratio: 0 };
     const originLoc = tData('cities', origin.id, 'name', origin.name);
+    const targetCityObj = isAttack ? g.cities[currentTargetId] : null;
+    const coalitionWarnHtml = (isAttack && targetCityObj?.isFinalCoalition)
+      ? `<div class="coalition-prebattle-warn">${icon('flame', 13)} <strong>${tPair('終局決戰：敵軍 5 隊 Lv.9 滿編精銳（2,500 兵），建議備齊 5 隊與傳說名物再進攻！', 'Final Coalition: 5 Lv.9 elite squads (2,500 troops). Bring 5 full squads & Legendary gear!')}</strong></div>`
+      : '';
     openModal(`
       <div class="modal-header">
         <div class="modal-title">${icon('swords', 16)} ${isAttack ? `${originLoc} · ${t('deployFrom')}` : `${t('defendCity')} ${originLoc} (${getFactionName(g, defenseInfo.attackerFaction)})`}</div>
@@ -2209,6 +2215,7 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
         </div>
       ` : `<div style="margin-bottom:6px; font-size:12.5px; color:#fde68a;">${tPair(`敵軍自 <strong>${g.cities[defenseInfo.originCityId]?.name}</strong> 進犯！可用守軍（含傷兵）：<strong>${maxTroopsPool}</strong>`, `Enemy attacking from <strong>${tData('cities', defenseInfo.originCityId, 'name', g.cities[defenseInfo.originCityId]?.name || '')}</strong>! Available defenders (incl. wounded): <strong>${maxTroopsPool}</strong>`)}</div>`}
 
+      ${coalitionWarnHtml}
       <div class="deploy-grid">
         <div class="deploy-left-col">
           <div style="display:flex; justify-content:space-between; align-items:center; position:sticky; top:0; background:#1d140d; padding:2px 0 4px; z-index:2;">
@@ -2236,6 +2243,10 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
         </div>
       </div>
     `, { closeOnBackdrop: isAttack });
+
+    if (prevModalScroll > 0) modalBox.scrollTop = prevModalScroll;
+    const newLeftCol = modalBox.querySelector('.deploy-left-col');
+    if (newLeftCol && prevLeftScroll > 0) newLeftCol.scrollTop = prevLeftScroll;
 
     document.getElementById('btn-close-modal')?.addEventListener('click', closeModal);
     document.getElementById('btn-deploy-cancel')?.addEventListener('click', closeModal);
@@ -3586,7 +3597,7 @@ function openMarketModal() {
     const animClass = shouldUnrollOnce ? 'market-unroll-anim' : '';
     shouldUnrollOnce = false;
 
-    const allSoldOut = shelf.length > 0 && shelf.every((sl) => sl.sold);
+    const anySoldOut = shelf.length > 0 && shelf.some((sl) => sl.sold);
     const canManualRefresh = cfg.maxManualRefresh > 0 && cfg.usedRefresh < cfg.maxManualRefresh;
     const refreshDisabled = !canManualRefresh || tr.gold < cfg.nextRefreshCost;
     const refreshBtnLabel = cfg.maxManualRefresh <= 0
@@ -3632,7 +3643,7 @@ function openMarketModal() {
       return `
         <div class="item-card tier-${meta.tier} ${isSel ? 'selected' : ''} ${sl.sold ? 'sold' : ''}" data-mk-slot="${idx}">
           <div style="display:flex;align-items:center;gap:6px;">
-            <div class="item-icon-box"><img src="${meta.img}" alt="${iName}" /></div>
+            <div class="item-icon-box"><img src="${meta.img}" alt="${iName}" loading="eager" onerror="this.style.display='none';this.parentElement.innerHTML='<svg width=22 height=22 viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'#d4a853\' stroke-width=\'2\'><path d=\'M6 3h12l4 6-10 13L2 9Z\'/></svg>'" /></div>
             <div style="min-width:0;">
               <div style="font-size:11.5px;font-weight:800;color:${tierColor};line-height:1.25;">${iName}</div>
               <div style="font-size:10px;color:var(--gold-soft);font-weight:700;display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:2px;">
@@ -3741,8 +3752,8 @@ function openMarketModal() {
           </div>
           <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
             ${cfg.hasSecretVault ? `
-              <button class="btn-primary" id="btn-mk-secret-vault" style="font-size:11px;padding:4px 10px;" ${(cfg.secretVaultUsed || tr.gold < MARKET_SECRET_VAULT_COST) ? 'disabled' : ''}>
-                ${cfg.secretVaultUsed ? t('marketSecretVaultUsed') : t('marketSecretVaultBtn')}
+              <button class="btn-ghost" id="btn-mk-secret-vault" style="font-size:11px;padding:4px 10px;opacity:0.5;cursor:not-allowed;" disabled title="${tPair('平衡調整中，暫時關閉', 'Temporarily disabled for balancing')}">
+                ${t('marketSecretVaultBtn')}
               </button>
             ` : ''}
             <button class="btn-ghost" id="btn-mk-refresh" style="font-size:11px;padding:4px 10px;" ${refreshDisabled ? 'disabled' : ''}>
@@ -3755,7 +3766,7 @@ function openMarketModal() {
         <div class="market-split">
           <div class="market-pane">
             <div class="market-shelf-grid">${shelfHtml}</div>
-            ${(allSoldOut && !canManualRefresh) ? `<div class="market-restock-hint">${t('marketRestockHint')}</div>` : ''}
+            ${anySoldOut ? `<div class="market-restock-hint">${t('marketRestockHint')}</div>` : ''}
           </div>
           <div class="market-right-col">
             <div class="market-merchant-stage">

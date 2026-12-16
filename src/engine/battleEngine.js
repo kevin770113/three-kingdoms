@@ -195,7 +195,7 @@ export function createBattleEngine(state, config) {
 
     return squadConfigs.map((sc, idx) => {
       const g = getGeneralMeta(sc.generalId);
-      const u = UNIT_TYPES[sc.unitType];
+      const u = UNIT_TYPES[sc.unitType] || UNIT_TYPES.infantry;
       const genState = (!isColdOpen && !isNpcGeneralId(sc.generalId)) ? state.generals[sc.generalId] : null;
       const lvInfo = sc.forceLevel
         ? { level: sc.forceLevel, statMult: 1 + (sc.forceLevel - 1) * 0.04, autoEvo: sc.forceLevel >= 6, ultEvo: sc.forceLevel >= 9 }
@@ -1127,7 +1127,7 @@ function applyDamageToUnit(engine, attacker, target, rawAtk, pierce, isSkill) {
   if (target.side === 'attacker' && engine.attackerState === 'MARCHING') engine.attackerState = 'ENGAGED';
   if (target.side === 'defender' && engine.defenderState === 'IDLE') engine.defenderState = 'ENGAGED';
 
-  const attMeta = UNIT_TYPES[attacker.unitType];
+  const attMeta = UNIT_TYPES[attacker.unitType] || UNIT_TYPES.infantry;
   const counterMult = attMeta.counters === target.baseClass ? 1.25 : 1.0;
   const extraPierce = (attacker.buffs.pierceTimer > 0 ? (attacker.buffs.pierceBonus || 0) : 0) + (!isSkill ? (attacker.baseArmorPierce || 0) : 0);
   const effDef = Math.max(0, target.baseDef * (1 - (target.buffs.defDebuffTimer > 0 ? target.buffs.defDebuff : 0)) * (1 - Math.min(0.9, pierce + extraPierce)));

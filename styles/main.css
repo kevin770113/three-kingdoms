@@ -2191,9 +2191,10 @@ button {
 
 .map-road-legend {
   position: absolute;
-  left: 10px;
+  right: 10px;
   bottom: 10px;
-  z-index: 6;
+  left: auto;
+  z-index: 25;
   display: flex;
   align-items: center;
   gap: 10px;
