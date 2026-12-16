@@ -2098,12 +2098,3 @@ button {
   border-color: #facc15;
   background: rgba(250, 204, 21, 0.12);
 }
-
-@media (max-height: 460px) {
-  .market-shell { height: min(84dvh, 460px); }
-  .market-merchant-stage { height: 76px; padding: 4px 6px 0; }
-  .merchant-portrait { height: 74px; }
-  .merchant-speech-bubble { padding: 4px 6px; }
-  .merchant-speech-text { font-size: 9.5px; line-height: 1.25; }
-  .market-wh-grid { grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 5px; }
-}
