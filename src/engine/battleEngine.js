@@ -197,9 +197,11 @@ export function createBattleEngine(state, config) {
       const g = getGeneralMeta(sc.generalId);
       const u = UNIT_TYPES[sc.unitType];
       const genState = (!isColdOpen && !isNpcGeneralId(sc.generalId)) ? state.generals[sc.generalId] : null;
-      const lvInfo = isColdOpen && isPlayer
-        ? { level: 8, statMult: 1.25, autoEvo: true, ultEvo: true }
-        : getGeneralLevelBonus(genState);
+      const lvInfo = sc.forceLevel
+        ? { level: sc.forceLevel, statMult: 1 + (sc.forceLevel - 1) * 0.04, autoEvo: sc.forceLevel >= 6, ultEvo: sc.forceLevel >= 9 }
+        : (isColdOpen && isPlayer
+          ? { level: 8, statMult: 1.25, autoEvo: true, ultEvo: true }
+          : getGeneralLevelBonus(genState));
 
       const apt = getAptBonus(sc.generalId, sc.unitType);
       let effectiveTroops = sc.troops;
@@ -360,6 +362,28 @@ export function createBattleEngine(state, config) {
     maxTime: grainTimer,
     speed: 1,
     paused: false,
+    tacticMode: 'generals',
+    isCoalitionBattle: !!(targetCity?.isFinalCoalition && !isColdOpen),
+    phase2Triggered: false,
+    phase2Active: false,
+    onPhase2Trigger: config.onPhase2Trigger || null,
+    setTacticMode(mode) {
+      this.tacticMode = mode === 'fort' ? 'fort' : 'generals';
+    },
+    activatePhase2() {
+      if (this.phase2Active) return;
+      this.phase2Active = true;
+      this.paused = false;
+      this.timeLeft = 25;
+      this.maxTime = Math.max(this.maxTime, 25);
+      this.gaugeChargeMult *= 1.25;
+      for (const u of this.units) {
+        if (!u.alive) continue;
+        u.atk = Math.round(u.atk * 1.35);
+        u.baseSpd *= 1.15;
+      }
+      this.sfxQueue.push('ult');
+    },
     finished: false,
     winnerSide: null,
     attackerState: 'MARCHING',
@@ -696,6 +720,14 @@ export function createBattleEngine(state, config) {
 
       this.timeLeft = Math.max(0, this.timeLeft - dt);
       if (this.timeLeft <= 0) {
+        const aliveA = this.units.some((u) => u.side === 'attacker' && u.alive);
+        const aliveD = this.units.some((u) => u.side === 'defender' && u.alive);
+        if (this.isCoalitionBattle && !this.phase2Triggered && aliveA && aliveD) {
+          this.phase2Triggered = true;
+          this.paused = true;
+          if (typeof this.onPhase2Trigger === 'function') this.onPhase2Trigger(this);
+          return;
+        }
         finishBattle(this, 'defender');
         return;
       }
@@ -792,10 +824,12 @@ export function createBattleEngine(state, config) {
         } else if (u.side === 'defender' && this.defenderState === 'IDLE') {
           u.facingRight = false;
         } else {
-          // 尋敵（黃月英優先鎖定敵主堡）
+          // 尋敵（黃月英優先鎖定敵主堡；玩家可切換「優先集火敵將／強拆主堡」）
           let target = null;
           let targetIsFort = false;
-          if (u.generalId === 'huangyueying' && dist(u, enemyFort) <= u.rng + FORT_RADIUS + 40) {
+          const playerFortFocus = u.isPlayer && this.tacticMode === 'fort';
+          if ((u.generalId === 'huangyueying' && dist(u, enemyFort) <= u.rng + FORT_RADIUS + 40)
+              || (playerFortFocus && dist(u, enemyFort) <= u.rng + FORT_RADIUS + 120)) {
             target = enemyFort;
             targetIsFort = true;
           } else {
@@ -805,7 +839,7 @@ export function createBattleEngine(state, config) {
               if (d < bestD) { bestD = d; target = e; }
             }
             const fortDist = dist(u, enemyFort) - FORT_RADIUS;
-            if (!target || fortDist < bestD - 25) {
+            if (!target || (playerFortFocus && fortDist < bestD + 60) || (!u.isPlayer && fortDist < bestD - 25)) {
               target = enemyFort;
               targetIsFort = true;
             }
@@ -850,7 +884,7 @@ export function createBattleEngine(state, config) {
         u.y = Math.max(95, Math.min(BATTLE_H - 95, u.y));
 
         // 個人自動技
-        if (!u.isNpc && GENERALS[u.generalId]?.autoSkill && (this.attackerState === 'ENGAGED' || this.defenderState === 'ENGAGED')) {
+        if (!u.isNpc && getGeneralMeta(u.generalId)?.autoSkill && (this.attackerState === 'ENGAGED' || this.defenderState === 'ENGAGED')) {
           u.autoSkillTimer -= dt;
           if (u.autoSkillTimer <= 0) {
             u.autoSkillTimer = u.autoSkillCd;

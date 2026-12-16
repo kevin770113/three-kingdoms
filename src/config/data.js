@@ -2,7 +2,7 @@
  * 《墨甲三國》v3.1 完整靜態數值與設定表（無時限精神時光屋＋橫屏 16:9 史詩攻城）
  */
 
-export const GAME_VERSION = 'v3.3';
+export const GAME_VERSION = 'v3.4';
 export const SEASON_NAMES = ['春', '夏', '秋', '冬'];
 
 export const SEASON_EFFECTS = {
@@ -37,16 +37,25 @@ export const FACTIONS = {
     id: 'wei', name: '魏國', short: '魏', monarchId: 'caocao', capitalId: 'xuchang',
     color: '#3b82f6', dark: '#1e3a8a', light: '#93c5fd', backyard: ['ye', 'guandu'],
     desc: '霸道精兵｜曹操「唯才是舉」發掘招降 +20%，許昌 Lv.3 解鎖虎衛玄甲軍',
+    difficultyTier: 'hard',
+    difficultyBadge: '高難挑戰｜中原核心・強敵環伺',
+    difficultyBadgeEn: 'Hard | Central Plains・Surrounded by Rivals',
   },
   shu: {
     id: 'shu', name: '蜀國', short: '蜀', monarchId: 'liubei', capitalId: 'chengdu',
     color: '#22c55e', dark: '#14532d', light: '#86efac', backyard: ['hanzhong', 'zitong'],
     desc: '仁政種田｜劉備「仁政愛民」良田／民居相鄰 +20%，成都 Lv.3 全國糧產 +30%',
+    difficultyTier: 'easy',
+    difficultyBadge: '新手推薦｜巴蜀天險・易守難攻',
+    difficultyBadgeEn: 'Recommended | Bashu Passes・Easy to Defend',
   },
   wu: {
     id: 'wu', name: '吳國', short: '吳', monarchId: 'sunquan', capitalId: 'jianye',
     color: '#ef4444', dark: '#7f1d1d', light: '#fca5a5', backyard: ['chibi', 'kuaiji'],
     desc: '江東富商｜孫權「江東商貿」市集銅錢 +25%，建業 Lv.3 解鎖錦帆神弩衛',
+    difficultyTier: 'normal',
+    difficultyBadge: '均衡進取｜江東水師・商貿豐厚',
+    difficultyBadgeEn: 'Balanced | Jiangdong Fleet・Rich Trade',
   },
   neutral: {
     id: 'neutral', name: '在野', short: '野', monarchId: null, capitalId: null,
@@ -325,8 +334,49 @@ export function isNpcGeneralId(id) {
   return typeof id === 'string' && (id.startsWith('npc_deputy') || id === 'deputy' || id.startsWith('garrison_'));
 }
 
+
+export const COALITION_ELITE_GENERALS = {
+  coalition_guard: {
+    id: 'coalition_guard',
+    name: '聯軍御林統領',
+    nameEn: 'Imperial Guard Cmdr.',
+    courtesy: '御林',
+    faction: 'neutral',
+    role: 'warrior',
+    isCoalitionElite: true,
+    weapon: '玄鐵重刃',
+    accent: '#dc2626',
+    cardImg: './assets/generals/coalition_guard.webp',
+    avatarImg: './assets/avatars/coalition_guard.webp',
+    aptitude: { infantry: 3, cavalry: 2, archer: 2 },
+    autoSkill: { name: '御林鐵壁', cooldown: 8.5, type: 'shield', value: 0.25, duration: 4.5 },
+    ultSkill: { name: '玄甲鎮嶽斬', type: 'aoe_damage', mult: 2.35, radius: 130 },
+    passive: { name: '禁軍死守', desc: '天下聯軍精銳統領，全軍防禦堅若磐石' },
+  },
+  coalition_vanguard: {
+    id: 'coalition_vanguard',
+    name: '天下盟軍先鋒',
+    nameEn: 'Coalition Vanguard',
+    courtesy: '先鋒',
+    faction: 'neutral',
+    role: 'warrior',
+    isCoalitionElite: true,
+    weapon: '破陣重戟',
+    accent: '#ea580c',
+    cardImg: './assets/generals/coalition_vanguard.webp',
+    avatarImg: './assets/avatars/coalition_vanguard.webp',
+    aptitude: { infantry: 2, cavalry: 3, archer: 2 },
+    autoSkill: { name: '破軍突刺', cooldown: 8.0, type: 'damage', mult: 1.65 },
+    ultSkill: { name: '血戰八荒', type: 'aoe_damage', mult: 2.45, radius: 140 },
+    passive: { name: '聯軍死志', desc: '天下聯軍突擊先鋒，攻勢狂猛無匹' },
+  },
+};
+
 export function getGeneralMeta(id) {
   if (GENERALS[id]) return GENERALS[id];
+  if (COALITION_ELITE_GENERALS[id]) return COALITION_ELITE_GENERALS[id];
+  if (typeof id === 'string' && id.startsWith('coalition_guard')) return { ...COALITION_ELITE_GENERALS.coalition_guard, id };
+  if (typeof id === 'string' && id.startsWith('coalition_vanguard')) return { ...COALITION_ELITE_GENERALS.coalition_vanguard, id };
   const idx = NPC_LIEUTENANT_IDS.indexOf(id);
   const label = idx === 0 ? '先鋒偏將' : idx === 1 ? '中軍偏將' : idx === 2 ? '後衛偏將' : idx === 3 ? '遊騎偏將' : '守城校尉';
   return { ...NPC_LIEUTENANT_TEMPLATE, id, name: label };
@@ -574,6 +624,8 @@ export const FREE_MODE_FACTION_PALETTES = {
 
 // v3.3：行商市集與倉庫 14 件道具（3 消耗品 + 4 藍裝 + 7 傳奇金寶）
 export const MARKET_MANUAL_REFRESH_COST = 80;
+export const MARKET_MANUAL_REFRESH_COST_2ND = 240;
+export const MARKET_SECRET_VAULT_COST = 1200;
 
 export const ITEMS = {
   c1_wine: {
@@ -596,6 +648,13 @@ export const ITEMS = {
     img: './assets/items/c3_rations.webp',
     desc: '下次出征行軍耗糧 -30%、軍糧戰鬥時限 +5s（啟用中不可疊加）',
     effect: { nextAtkFoodMult: 0.70, nextAtkGrainBonus: 5 },
+  },
+  c4_taigong: {
+    id: 'c4_taigong', code: 'C4', name: '太公兵書', tier: 'white', type: 'consumable', target: 'general',
+    cost: 400, sellPrice: 0, lockedNoSell: false, uniquePerRun: false, shopExclude: true,
+    img: './assets/items/c4_taigong.webp',
+    desc: '秘庫珍藏兵法，立即為指定武將增加 +400 功勳經驗（達 Lv.3 立即觸發天賦抉擇）',
+    effect: { exp: 400 },
   },
   a1_mirror: {
     id: 'a1_mirror', code: 'A1', name: '精鋼護心鏡', tier: 'blue', type: 'equip', target: 'equip',
@@ -677,3 +736,20 @@ export const ITEMS = {
 };
 
 export const ITEM_LIST = Object.values(ITEMS);
+
+
+// v3.4：12 枚「墨甲勳章」（純榮譽紀錄，零跨局數值加成）
+export const ACHIEVEMENTS = [
+  { id: 'first_city', name: '初露鋒芒', nameEn: 'First Blood', desc: '首次攻克任意敵城或中立城', descEn: 'Conquer your first enemy or neutral city', icon: 'swords', priority: 1 },
+  { id: 'first_luoyang', name: '鬼神降世', nameEn: 'Fall of Luoyang', desc: '首次攻克洛陽並擊敗呂布', descEn: 'Conquer Luoyang and defeat Lu Bu for the first time', icon: 'crown', priority: 9 },
+  { id: 'first_branch', name: '天賦覺醒', nameEn: 'Talent Awakened', desc: '首次為 Lv.3 武將選擇天賦分支', descEn: 'Choose a Lv.3 branch talent for a general', icon: 'spark', priority: 2 },
+  { id: 'first_legendary', name: '奇珍入手', nameEn: 'Relic Seeker', desc: '首次獲得任一件傳說級神兵／珍寶', descEn: 'Acquire your first Legendary relic', icon: 'gem', priority: 5 },
+  { id: 'first_wonder', name: '百工奇觀', nameEn: 'Grand Wonder', desc: '首次建造任一座 Lv.3 城池奇觀', descEn: 'Construct your first Lv.3 City Wonder', icon: 'castle', priority: 6 },
+  { id: 'first_capitulate', name: '傳檄而定', nameEn: 'Bloodless Surrender', desc: '首次成功以「傳檄勸降」不戰併吞城池', descEn: 'Annex a city via Capitulation without battle', icon: 'scroll', priority: 7 },
+  { id: 'first_lv9', name: '無雙極境', nameEn: 'Peerless Peak', desc: '首次培育武將達到 Lv.9 終極境界', descEn: 'Level any general to Lv.9 ultimate tier', icon: 'flame', priority: 8 },
+  { id: 'city_adj_3', name: '巧奪天工', nameEn: 'Master Architect', desc: '單座城池同時達成 3 組以上相鄰建築加成', descEn: 'Activate 3+ adjacency synergies in a single city', icon: 'grid', priority: 4 },
+  { id: 'grand_general', name: '大將軍之路', nameEn: 'Grand General', desc: '單局同時掌控 6 座城池（解鎖自由模式）', descEn: 'Control 6 cities in a run (Unlocks Free Mode)', icon: 'flag', priority: 10 },
+  { id: 'unification', name: '天下一統', nameEn: 'Grand Unification', desc: '完成一次標準模式 12 城大統一', descEn: 'Unify all 12 cities in Standard Mode', icon: 'trophy', priority: 12 },
+  { id: 'twelve_generals', name: '十二墨甲', nameEn: 'Twelve Inksteel', desc: '發掘並收齊全部 12 位傳奇名將', descEn: 'Discover all 12 legendary generals', icon: 'users', priority: 11 },
+  { id: 'lone_city_clear', name: '孤城逆轉', nameEn: 'Lone City Triumph', desc: '在自由模式開啟「孤城崛起（M3）」並達成統一', descEn: 'Unify China in Free Mode with Lone City (M3)', icon: 'shield', priority: 13 },
+];

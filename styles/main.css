@@ -2098,3 +2098,298 @@ button {
   border-color: #facc15;
   background: rgba(250, 204, 21, 0.12);
 }
+
+@media (max-height: 460px) {
+  .market-shell { height: min(84dvh, 460px); }
+  .market-merchant-stage { height: 76px; padding: 4px 6px 0; }
+  .merchant-portrait { height: 74px; }
+  .merchant-speech-bubble { padding: 4px 6px; }
+  .merchant-speech-text { font-size: 9.5px; line-height: 1.25; }
+  .market-wh-grid { grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 5px; }
+}
+
+/* ================= v3.4 UI & VFX Additions ================= */
+.ach-live-banner {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 16px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(28, 18, 10, 0.96), rgba(52, 34, 14, 0.96));
+  border: 1.5px solid #facc15;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.65), 0 0 18px rgba(250, 204, 21, 0.35);
+  color: #fff6dc;
+  pointer-events: none;
+  animation: achSlideIn 0.28s ease-out;
+  transition: opacity 0.45s ease, transform 0.45s ease;
+}
+.ach-live-banner.out {
+  opacity: 0;
+  transform: translate(-50%, -14px);
+}
+.ach-live-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: rgba(250, 204, 21, 0.16);
+  border: 1px solid rgba(250, 204, 21, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fde047;
+  flex-shrink: 0;
+}
+.ach-live-kicker {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: #facc15;
+  font-weight: 800;
+}
+.ach-live-title {
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #fff6dc;
+}
+.ach-live-desc {
+  font-size: 11px;
+  color: #d6c5a7;
+}
+@keyframes achSlideIn {
+  from { opacity: 0; transform: translate(-50%, -18px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+.faction-diff-tag {
+  display: inline-block;
+  margin-top: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+.faction-diff-tag.diff-easy {
+  background: rgba(34, 197, 94, 0.16);
+  border: 1px solid rgba(134, 239, 172, 0.55);
+  color: #86efac;
+}
+.faction-diff-tag.diff-normal {
+  background: rgba(250, 204, 21, 0.14);
+  border: 1px solid rgba(250, 204, 21, 0.55);
+  color: #fde047;
+}
+.faction-diff-tag.diff-hard {
+  background: rgba(239, 68, 68, 0.18);
+  border: 1px solid rgba(252, 165, 165, 0.55);
+  color: #fca5a5;
+}
+
+.map-road-legend {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(15, 11, 8, 0.82);
+  border: 1px solid rgba(212, 168, 83, 0.35);
+  font-size: 10.5px;
+  color: #e7decb;
+  pointer-events: none;
+}
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.legend-line {
+  display: inline-block;
+  width: 16px;
+  height: 0;
+  border-top: 2px solid #d4a853;
+}
+.legend-line.water {
+  border-top: 2px dashed #60a5fa;
+}
+.legend-line.enemy {
+  border-top: 2px dashed #ef4444;
+}
+
+.btn-soft-disabled {
+  opacity: 0.56;
+  filter: grayscale(0.35);
+}
+
+/* Final Coalition Boss Map Pin VFX */
+.city-node.coalition-core::before,
+.city-node.coalition-core::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.city-node.coalition-core::before {
+  border: 2px solid rgba(239, 68, 68, 0.9);
+  animation: coalitionPulse 1.5s ease-out infinite;
+}
+.city-node.coalition-core::after {
+  border: 2px solid rgba(250, 204, 21, 0.9);
+  animation: coalitionPulse 1.5s ease-out 0.65s infinite;
+}
+@keyframes coalitionPulse {
+  0% { width: 26px; height: 26px; opacity: 0.95; }
+  100% { width: 64px; height: 64px; opacity: 0; }
+}
+.coalition-banner {
+  position: absolute;
+  top: -22px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: linear-gradient(135deg, #991b1b, #450a0a);
+  border: 1px solid #fde047;
+  color: #fde047;
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  box-shadow: 0 2px 10px rgba(239, 68, 68, 0.65);
+  animation: coalitionFloat 1.8s ease-in-out infinite;
+}
+@keyframes coalitionFloat {
+  0%, 100% { transform: translate(-50%, 0); }
+  50% { transform: translate(-50%, -3px); }
+}
+.coalition-prebattle-warn {
+  margin-bottom: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(153, 27, 27, 0.25);
+  border: 1px solid rgba(252, 165, 165, 0.6);
+  color: #fecaca;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+/* Battle Low Grain <= 5s Pulse */
+.low-grain-pulse {
+  color: #fecaca !important;
+  border-color: #ef4444 !important;
+  background: rgba(185, 28, 28, 0.45) !important;
+  animation: lowGrainPulse 0.65s ease-in-out infinite;
+}
+@keyframes lowGrainPulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 rgba(239, 68, 68, 0); }
+  50% { transform: scale(1.06); box-shadow: 0 0 12px rgba(239, 68, 68, 0.8); }
+}
+
+/* 4-Tier Market UX */
+.pill-clickable {
+  cursor: pointer;
+  background: rgba(250, 204, 21, 0.1);
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  color: #fde047;
+  transition: background 0.15s ease;
+}
+.pill-clickable:hover {
+  background: rgba(250, 204, 21, 0.22);
+}
+.market-tier-popover {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(18, 12, 8, 0.96);
+  border: 1px solid rgba(250, 204, 21, 0.5);
+  flex-shrink: 0;
+}
+.market-restock-hint {
+  margin-top: 8px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(250, 204, 21, 0.08);
+  border: 1px dashed rgba(250, 204, 21, 0.38);
+  color: var(--gold-soft);
+  font-size: 11px;
+  text-align: center;
+}
+
+/* Hall of Fame 2-Tab & 12 Medals */
+.hof-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.hof-tab-btn {
+  flex: 1;
+  padding: 6px 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(212, 168, 83, 0.3);
+  background: rgba(255, 246, 220, 0.04);
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.hof-tab-btn.active {
+  border-color: #facc15;
+  background: rgba(250, 204, 21, 0.16);
+  color: #fde047;
+}
+.medal-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 8px;
+}
+.medal-card {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(212, 168, 83, 0.22);
+  background: rgba(255, 246, 220, 0.03);
+}
+.medal-card.unlocked {
+  border-color: rgba(250, 204, 21, 0.65);
+  background: linear-gradient(135deg, rgba(250, 204, 21, 0.14), rgba(120, 53, 15, 0.18));
+}
+.medal-card.locked {
+  opacity: 0.56;
+  filter: grayscale(0.6);
+}
+.medal-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(212, 168, 83, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fde047;
+  flex-shrink: 0;
+}
+.medal-name {
+  font-size: 12px;
+  font-weight: 900;
+  color: #fff6dc;
+}
+.medal-desc {
+  font-size: 10.5px;
+  color: var(--ink-muted);
+  line-height: 1.35;
+  margin-top: 2px;
+}

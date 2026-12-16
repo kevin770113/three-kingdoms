@@ -16,6 +16,9 @@ import {
   ITEMS,
   ITEM_LIST,
   MARKET_MANUAL_REFRESH_COST,
+  MARKET_MANUAL_REFRESH_COST_2ND,
+  MARKET_SECRET_VAULT_COST,
+  COALITION_ELITE_GENERALS,
 } from '../config/data.js';
 import { getLang, tData, tPair } from '../config/i18n.js';
 
@@ -359,9 +362,14 @@ export function createNewGame(playerFaction = 'wei', options = {}) {
     market: {
       shelf: [],
       manualRefreshedThisSeason: false,
+      manualRefreshCountThisSeason: 0,
+      secretVaultUsedThisSeason: false,
       hasNewStock: false,
       lastRefreshSeason: 0,
+      unrollPlayedSeason: 0,
     },
+    finalCoalitionTriggered: false,
+    luoyangBossDropped: false,
     pendingBranchChoices: [],
     usedEvents: [],
     pendingEvent: null,
@@ -400,6 +408,7 @@ export function createNewGame(playerFaction = 'wei', options = {}) {
           `Yr.1 Spring: Campaign begun as [${facLabelEn}]! First 3 seasons are opening truce.`
         )
   );
+  refreshMarketShelf(state, false);
   return state;
 }
 
@@ -610,6 +619,7 @@ export function getCityMaxFortHp(state, city) {
   if (city.owner !== 'neutral' && hasLv3City(state, city.owner, 'hanzhong')) {
     bonusPct += 35;
   }
+  if (city.tempFortHpBonusPct) bonusPct += city.tempFortHpBonusPct;
   const talentMult = city.terrainTalent?.fortHpMult || 1.0;
   return Math.round(base * (1 + bonusPct / 100) * talentMult);
 }
@@ -623,6 +633,101 @@ function getAdjacentCells(grid, r, c) {
     if (grid[nr] && grid[nr][nc]) out.push(grid[nr][nc]);
   }
   return out;
+}
+
+export function isSynergyPair(tA, tB) {
+  if (!tA || !tB) return false;
+  const pair = (a, b) => (tA === a && tB === b) || (tA === b && tB === a);
+  return pair('farm', 'waterwheel')
+    || pair('market', 'house')
+    || pair('barracks', 'forge')
+    || pair('barracks', 'house')
+    || pair('granary', 'farm')
+    || pair('beacon', 'barracks');
+}
+
+export function getCityAdjacencyPairs(city) {
+  const pairs = [];
+  if (!city?.grid) return pairs;
+  const rows = city.grid.length;
+  for (let r = 0; r < rows; r++) {
+    const cols = city.grid[r].length;
+    for (let c = 0; c < cols; c++) {
+      const a = city.grid[r][c];
+      if (!a) continue;
+      if (c + 1 < cols && city.grid[r][c + 1] && isSynergyPair(a.type, city.grid[r][c + 1].type)) {
+        pairs.push({ r1: r, c1: c, r2: r, c2: c + 1, typeA: a.type, typeB: city.grid[r][c + 1].type });
+      }
+      if (r + 1 < rows && city.grid[r + 1]?.[c] && isSynergyPair(a.type, city.grid[r + 1][c].type)) {
+        pairs.push({ r1: r, c1: c, r2: r + 1, c2: c, typeA: a.type, typeB: city.grid[r + 1][c].type });
+      }
+    }
+  }
+  return pairs;
+}
+
+export function getCellOutputBreakdown(state, city, r, c) {
+  const cell = city?.grid?.[r]?.[c];
+  if (!cell) return null;
+  const b = BUILDINGS[cell.type];
+  if (!b) return null;
+  const val = b.outputs[Math.min(cell.level - 1, b.outputs.length - 1)] || 0;
+  const adj = getAdjacentCells(city.grid, r, c);
+  const fac = city.owner;
+  const hasLiuBei = fac !== 'neutral' && hasGeneral(state, fac, 'liubei');
+  const adjGlobalMult = 1 + (fac !== 'neutral' && hasLv3City(state, fac, 'changan') ? 0.15 : 0);
+
+  if (cell.type === 'farm') {
+    const cnt = adj.filter((x) => x.type === 'waterwheel').length;
+    const bonus = Math.round(val * cnt * 0.25 * (hasLiuBei ? 1.2 : 1.0) * adjGlobalMult);
+    return { base: val, adjBonus: bonus, unit: tPair('糧', 'F'), adjCount: cnt };
+  }
+  if (cell.type === 'market') {
+    const cnt = adj.filter((x) => x.type === 'house').length;
+    const bonus = Math.round(val * cnt * 0.25 * (hasLiuBei ? 1.2 : 1.0) * adjGlobalMult);
+    return { base: val, adjBonus: bonus, unit: tPair('錢', 'G'), adjCount: cnt };
+  }
+  if (cell.type === 'house') {
+    const baseG = b.goldBonus || 40;
+    return { base: baseG, adjBonus: 0, unit: tPair('錢', 'G'), adjCount: 0 };
+  }
+  if (cell.type === 'barracks') {
+    const cnt = adj.filter((x) => x.type === 'forge' || x.type === 'house').length;
+    const bonus = Math.round(val * cnt * 0.20 * adjGlobalMult);
+    return { base: val, adjBonus: bonus, unit: tPair('兵', 'Tr'), adjCount: cnt };
+  }
+  if (cell.type === 'granary') {
+    const cnt = adj.filter((x) => x.type === 'farm').length;
+    const bonusFood = Math.round(cnt * 40 * adjGlobalMult);
+    return { base: val, adjBonus: bonusFood, unit: tPair('秒軍糧', 's Grain'), extraUnit: tPair('糧', 'F'), adjCount: cnt };
+  }
+  if (cell.type === 'beacon') {
+    const cnt = adj.filter((x) => x.type === 'barracks').length;
+    const bonusDef = Math.round(cnt * 8 * adjGlobalMult);
+    return { base: val, adjBonus: bonusDef, unit: tPair('%城防', '% Fort'), extraUnit: tPair('%守軍防', '% DEF'), adjCount: cnt };
+  }
+  if (cell.type === 'forge') return { base: val, adjBonus: 0, unit: tPair('%攻', '% ATK'), adjCount: 0 };
+  if (cell.type === 'waterwheel') return { base: val, adjBonus: 0, unit: tPair('糧', 'F'), adjCount: 0 };
+  return { base: val, adjBonus: 0, unit: '', adjCount: 0 };
+}
+
+export function previewBuildDelta(state, city, r, c, buildingId) {
+  if (!city?.grid?.[r] || city.grid[r][c]) return null;
+  const before = computeCityOutputs(state, city);
+  const beforePairs = getCityAdjacencyPairs(city).length;
+  city.grid[r][c] = { type: buildingId, level: 1 };
+  const after = computeCityOutputs(state, city);
+  const afterPairs = getCityAdjacencyPairs(city).length;
+  city.grid[r][c] = null;
+  return {
+    gold: after.gold - before.gold,
+    food: after.food - before.food,
+    troops: after.troops - before.troops,
+    atkBonusPct: after.atkBonusPct - before.atkBonusPct,
+    grainBonusSec: after.grainBonusSec - before.grainBonusSec,
+    defDefBonusPct: after.defDefBonusPct - before.defDefBonusPct,
+    newLinks: Math.max(0, afterPairs - beforePairs),
+  };
 }
 
 export function getCityStationedGenerals(state, cityId) {
@@ -1095,8 +1200,44 @@ export function validateDeployment(state, originCityId, squads, isAttack) {
   return { ok: true, totalCommon, foodCost };
 }
 
+export function buildCoalitionEnemySquads(state, targetCityId) {
+  const playerFac = state.playerFaction;
+  const nonPlayerNamed = Object.values(state.generals)
+    .filter((g) => g.owner !== playerFac && GENERALS[g.id])
+    .sort((a, b) => (b.level || 1) - (a.level || 1));
+
+  const pickedIds = nonPlayerNamed.slice(0, 5).map((g) => g.id);
+  const fallbacks = ['coalition_guard', 'coalition_vanguard', 'coalition_guard_2', 'coalition_vanguard_2', 'coalition_guard_3'];
+  let fbIdx = 0;
+  while (pickedIds.length < 5 && fbIdx < fallbacks.length) {
+    pickedIds.push(fallbacks[fbIdx++]);
+  }
+
+  const eliteUnits = ['tiger_cavalry', 'heavy_guard', 'elite_crossbow', 'tiger_cavalry', 'heavy_guard'];
+  return pickedIds.map((gid, i) => {
+    const meta = getGeneralMeta(gid);
+    let uType = eliteUnits[i % eliteUnits.length];
+    if (meta?.aptitude) {
+      const a = meta.aptitude;
+      if (a.cavalry >= a.infantry && a.cavalry >= a.archer) uType = 'tiger_cavalry';
+      else if (a.archer >= a.infantry && a.archer >= a.cavalry) uType = 'elite_crossbow';
+      else uType = 'heavy_guard';
+    }
+    return {
+      generalId: gid,
+      unitType: uType,
+      troops: 500,
+      forceLevel: 9,
+      isCoalitionBoss: true,
+    };
+  });
+}
+
 export function buildEnemyDefenderSquads(state, targetCityId) {
   const city = state.cities[targetCityId];
+  if (city?.isFinalCoalition && city.owner !== state.playerFaction) {
+    return buildCoalitionEnemySquads(state, targetCityId);
+  }
   const fac = city.owner;
   const totalTroops = Math.max(100, (city.troops || 0) + (city.wounded || 0));
 
@@ -1182,6 +1323,43 @@ export function buildEnemyAttackerSquads(state, defenseInfo) {
     unitType: classes[i % classes.length],
     troops: i === 0 ? Math.max(100, totalTroops - per * (count - 1)) : per,
   }));
+}
+
+
+export function grantRandomLegendaryOrTaigong(state, preferredIds = null) {
+  if (!state.warehouse) state.warehouse = [];
+  const ownedGoldIds = new Set(state.warehouse.filter((w) => ITEMS[w.itemId]?.uniquePerRun).map((w) => w.itemId));
+  const allGolds = ITEM_LIST.filter((i) => i.tier === 'gold');
+  let pool = [];
+  if (Array.isArray(preferredIds) && preferredIds.length > 0) {
+    pool = preferredIds.map((id) => ITEMS[id]).filter((it) => it && !ownedGoldIds.has(it.id));
+  }
+  if (pool.length === 0) {
+    pool = allGolds.filter((g) => !ownedGoldIds.has(g.id));
+  }
+  const picked = pool.length > 0 ? pool[Math.floor(Math.random() * pool.length)] : ITEMS.c4_taigong;
+  const uid = `it_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  state.warehouse.push({ uid, itemId: picked.id, equippedBy: null });
+  return picked;
+}
+
+export function checkAndTriggerFinalCoalition(state) {
+  if (state.finalCoalitionTriggered || state.gameOver) return null;
+  const myCities = getFactionCities(state, state.playerFaction);
+  if (myCities.length < 9) return null;
+  const remaining = Object.values(state.cities).filter((c) => c.owner !== state.playerFaction);
+  if (remaining.length === 0) return null;
+
+  let core = remaining.find((c) => c.id === 'luoyang');
+  if (!core) {
+    core = remaining.slice().sort((a, b) => (b.level - a.level) || ((b.troops + (b.wounded || 0)) - (a.troops + (a.wounded || 0))))[0];
+  }
+  state.finalCoalitionTriggered = true;
+  core.isFinalCoalition = true;
+  core.troops = 2500;
+  core.wounded = 0;
+  core.fortHp = getCityMaxFortHp(state, core);
+  return core;
 }
 
 export function resolveBattleResult(state, battleContext, outcome) {
@@ -1302,6 +1480,10 @@ export function resolveBattleResult(state, battleContext, outcome) {
         if (Math.random() <= chance) {
           gs.owner = fac;
           gs.cityId = targetCity.id;
+          if (gs.level >= 3 && !gs.branchTalent) {
+            if (!state.pendingBranchChoices) state.pendingBranchChoices = [];
+            if (!state.pendingBranchChoices.includes(gs.id)) state.pendingBranchChoices.push(gs.id);
+          }
           lines.push(isFactionEliminated
             ? `【${locFac(prevOwner, state)}】覆滅，名將【${gMeta.name}】無處可退，率部歸降！`
             : `名將歸心！成功招降【${gMeta.name}】（機率 ${Math.round(chance * 100)}%）並進駐${targetCity.name}！`);
@@ -1314,11 +1496,44 @@ export function resolveBattleResult(state, battleContext, outcome) {
         }
       }
 
-      if (getFactionCities(state, fac).length === CITIES.length) {
+      const wasCoalitionCity = !!targetCity.isFinalCoalition;
+      if (wasCoalitionCity) {
+        targetCity.isFinalCoalition = false;
+        for (const c of Object.values(state.cities)) {
+          if (c.owner !== fac) {
+            c.owner = fac;
+            c.unpacified = false;
+          }
+        }
+        lines.push(tPair('天下聯軍主力潰敗！殘餘各城望風歸降，十二名城瞬間一統！', 'Grand Coalition shattered! All remaining cities surrender — 12 Cities Unified!'));
+      }
+
+      let luoyangDrop = null;
+      if (targetCity.id === 'luoyang' && !state.luoyangBossDropped) {
+        state.luoyangBossDropped = true;
+        if (!wasCoalitionCity) {
+          luoyangDrop = grantRandomLegendaryOrTaigong(state, ['t1_redhare', 't2_halberd']);
+          lines.push(tPair(`首克洛陽・神兵入庫！獲得【${luoyangDrop.name}】！`, `First Capture of Luoyang! Acquired [${luoyangDrop.name}]!`));
+        }
+      }
+
+      const curCityCount = getFactionCities(state, fac).length;
+      if (!state.stats.maxCitiesOwned || curCityCount > state.stats.maxCitiesOwned) {
+        state.stats.maxCitiesOwned = curCityCount;
+      }
+
+      if (curCityCount === CITIES.length) {
         state.gameOver = true;
         state.winnerFaction = fac;
-        lines.push('天下歸一！你已率領墨甲大軍一統十二名城！');
+        lines.push(tPair('天下歸一！你已率領墨甲大軍一統十二名城！', 'China Unified! Your Inksteel legions rule all 12 cities!'));
+      } else {
+        const coalitionCore = checkAndTriggerFinalCoalition(state);
+        if (coalitionCore) {
+          state._pendingCoalitionCityId = coalitionCore.id;
+          lines.push(tPair(`天下震動！殘餘群雄於【${locCity(coalitionCore)}】集結天下聯軍！`, `The realm trembles! Remaining warlords rally the Grand Coalition at ${locCity(coalitionCore)}!`));
+        }
       }
+      if (luoyangDrop) state._lastLuoyangDrop = luoyangDrop;
     } else {
       state.stats.battlesLost += 1;
       const origCap = getCityTroopCap(originCity);
@@ -1678,11 +1893,33 @@ export function finalizeSeasonAdvance(state, aiLogs = []) {
     }
   }
 
-  // 2. 駐守內政武將獲得微量功勳並解除戰敗鎖定
+  // 2. 駐守內政武將獲得微量功勳並解除戰敗鎖定 + AI 武將自動隨季成長（永不鎖定 branchTalent）
+  const playerGens = Object.values(state.generals).filter((g) => g.owner === playerFac);
+  const playerMaxGenLv = playerGens.reduce((m, g) => Math.max(m, g.level || 1), 1);
+  const isHardFree = !!(state.freeModeModifiers?.besieged || state.freeModeModifiers?.loneCity);
+  const aiCap = isHardFree ? 8 : 7;
+  const targetAiLv = Math.max(1, Math.min(aiCap, 1 + Math.floor((state.season - 1) / 3), playerMaxGenLv));
+  const targetNeutralLv = state.season >= 4 ? Math.max(1, targetAiLv - 1) : 1;
+
   for (const gs of Object.values(state.generals)) {
     gs.defeatedThisSeason = false;
     if (gs.owner === playerFac && gs.cityId) {
       grantGeneralXp(state, gs.id, 20);
+    } else if (gs.owner !== playerFac) {
+      const capLv = gs.owner === 'neutral' ? targetNeutralLv : targetAiLv;
+      if ((gs.level || 1) < capLv) {
+        gs.level = capLv;
+        gs.xp = GENERAL_XP_CURVE[Math.min(capLv, GENERAL_MAX_LEVEL)] || 0;
+      }
+    }
+  }
+
+  for (const c of Object.values(state.cities)) {
+    if (c.tempFortHpBonusPct) c.tempFortHpBonusPct = 0;
+    if (c.isFinalCoalition && c.owner !== playerFac) {
+      c.troops = 2500;
+      c.wounded = 0;
+      c.fortHp = getCityMaxFortHp(state, c);
     }
   }
 
@@ -1696,12 +1933,8 @@ export function finalizeSeasonAdvance(state, aiLogs = []) {
   if (state.activeEffects.cavBuffSeasons > 0) state.activeEffects.cavBuffSeasons -= 1;
   if (state.activeEffects.arcBuffSeasons > 0) state.activeEffects.arcBuffSeasons -= 1;
 
-  // 3.5. 季末自動刷新行商市集貨架（已解鎖 Lv.2+ 城時）
-  if (isMarketUnlocked(state)) {
-    refreshMarketShelf(state, false);
-  } else if (state.market) {
-    state.market.manualRefreshedThisSeason = false;
-  }
+  // 3.5. 季末自動刷新 4 階行商市集貨架
+  refreshMarketShelf(state, false);
 
   // 4. 每 2–3 季隨機觸發三國動態二選一抉擇事件（第 3 季起每逢單數或每 2 季）
   let triggeredEvent = null;
@@ -1961,12 +2194,16 @@ export function estimateSquadsPower(state, originCityId, squads, isPlayer = true
 export function canQuickResolveBattle(state, originCityId, targetCityId, squads) {
   const targetCity = state.cities?.[targetCityId];
   if (!targetCity) return { eligible: false, atkPower: 0, defPower: 1, ratio: 0 };
+  const isFirstLuoyang = targetCity.id === 'luoyang' && !state.luoyangBossDropped;
+  if (isFirstLuoyang || targetCity.isFinalCoalition) {
+    return { eligible: false, atkPower: 0, defPower: 1, ratio: 0, blockedBoss: true };
+  }
   const atkPower = estimateSquadsPower(state, originCityId, squads, true);
   const enemySquads = buildEnemyDefenderSquads(state, targetCityId);
   const fortPower = (targetCity.fortHp || 800) * 0.35;
   const defPower = Math.max(1, estimateSquadsPower(state, targetCityId, enemySquads, false) + fortPower);
   const ratio = atkPower / defPower;
-  return { eligible: ratio >= 2.0, atkPower, defPower, ratio };
+  return { eligible: ratio >= 1.5, atkPower, defPower, ratio };
 }
 
 export function executeQuickResolveBattle(state, battleContext) {
@@ -2006,53 +2243,88 @@ export function executeQuickResolveBattle(state, battleContext) {
 
 // ================= v3.3 行商市集、倉庫、三向 0 AP 換裝與消耗品 =================
 export function isMarketUnlocked(state) {
-  if (!state?.cities) return false;
-  return getFactionCities(state, state.playerFaction).some((c) => (c.level || 1) >= 2);
+  return !!state?.cities;
 }
 
 export function getMarketConfig(state) {
   const myCities = getFactionCities(state, state.playerFaction);
-  const lv2Plus = myCities.filter((c) => (c.level || 1) >= 2);
-  const lv2Count = lv2Plus.length;
-  const goldChance = lv2Count > 0 ? Math.min(0.35, 0.10 + (lv2Count - 1) * 0.05) : 0.10;
+  const cityCount = myCities.length;
+  const lv2Count = myCities.filter((c) => (c.level || 1) >= 2).length;
   const hasLv3 = myCities.some((c) => (c.level || 1) >= 3);
-  const hasHub = myCities.some((c) => (c.id === 'jianye' || c.id === 'zitong') && (c.level || 1) >= 2);
-  let slots = 3;
-  if (hasLv3 || hasHub) slots = 5;
-  else if (lv2Count >= 2) slots = 4;
-  return { unlocked: lv2Count > 0, lv2Count, slots, goldChance, goldPct: Math.round(goldChance * 100) };
+  const hasT4Hub = myCities.some((c) => ['luoyang', 'changan', 'jianye', 'zitong'].includes(c.id));
+
+  let tier = 1;
+  if (hasT4Hub || hasLv3) tier = 4;
+  else if (cityCount >= 6 || lv2Count >= 2) tier = 3;
+  else if (cityCount >= 3 || lv2Count >= 1) tier = 2;
+
+  const tierMap = {
+    1: { slots: 2, goldChance: 0.0, allowBlue: false, maxManualRefresh: 0, hasSecretVault: false },
+    2: { slots: 3, goldChance: 0.10, allowBlue: true, maxManualRefresh: 1, hasSecretVault: false },
+    3: { slots: 4, goldChance: 0.18, allowBlue: true, maxManualRefresh: 2, hasSecretVault: false },
+    4: { slots: 5, goldChance: 0.28, allowBlue: true, maxManualRefresh: 2, hasSecretVault: true },
+  };
+  const cfg = tierMap[tier];
+  const usedRefresh = state.market?.manualRefreshCountThisSeason ?? (state.market?.manualRefreshedThisSeason ? 1 : 0);
+  const nextRefreshCost = usedRefresh === 0 ? MARKET_MANUAL_REFRESH_COST : MARKET_MANUAL_REFRESH_COST_2ND;
+
+  return {
+    unlocked: true,
+    tier,
+    lv2Count,
+    cityCount,
+    slots: cfg.slots,
+    goldChance: cfg.goldChance,
+    goldPct: Math.round(cfg.goldChance * 100),
+    allowBlue: cfg.allowBlue,
+    maxManualRefresh: cfg.maxManualRefresh,
+    usedRefresh,
+    nextRefreshCost,
+    hasSecretVault: cfg.hasSecretVault,
+    secretVaultUsed: !!state.market?.secretVaultUsedThisSeason,
+  };
 }
 
 export function refreshMarketShelf(state, isManual = false) {
-  if (!state.market) state.market = { shelf: [], manualRefreshedThisSeason: false, hasNewStock: false, lastRefreshSeason: 0 };
-  const cfg = getMarketConfig(state);
-  if (!cfg.unlocked) {
-    return { ok: false, error: tPair('需任一城池升級至 Lv.2 開放行商市集。', 'Upgrade any city to Lv.2 to unlock the Travelling Market.') };
+  if (!state.market) {
+    state.market = {
+      shelf: [], manualRefreshedThisSeason: false, manualRefreshCountThisSeason: 0,
+      secretVaultUsedThisSeason: false, hasNewStock: false, lastRefreshSeason: 0, unrollPlayedSeason: 0,
+    };
   }
+  const cfg = getMarketConfig(state);
   const fac = state.playerFaction;
   const tr = state.treasuries[fac];
+
   if (isManual) {
-    if (state.market.manualRefreshedThisSeason) {
-      return { ok: false, error: tPair('本季已手動刷新過貨架（每季限 1 次）。', 'Already refreshed manually this season (max 1/season).') };
+    if (cfg.maxManualRefresh <= 0) {
+      return { ok: false, error: tPair('T1 行商暫未開放手動刷新（達 3 城或任一 Lv.2 城解鎖 T2）。', 'Manual refresh unlocks at Market Tier 2 (3 cities or any Lv.2 city).') };
     }
-    if (tr.gold < MARKET_MANUAL_REFRESH_COST) {
-      return { ok: false, error: tPair(`銅錢不足（手動刷新需 ${MARKET_MANUAL_REFRESH_COST} 銅錢）。`, `Not enough Gold (need ${MARKET_MANUAL_REFRESH_COST}G).`) };
+    const used = state.market.manualRefreshCountThisSeason ?? (state.market.manualRefreshedThisSeason ? 1 : 0);
+    if (used >= cfg.maxManualRefresh) {
+      return { ok: false, error: tPair(`本季手動刷新次數已用盡（${used}/${cfg.maxManualRefresh}）。`, `Manual refreshes exhausted this season (${used}/${cfg.maxManualRefresh}).`) };
     }
-    tr.gold -= MARKET_MANUAL_REFRESH_COST;
+    const cost = used === 0 ? MARKET_MANUAL_REFRESH_COST : MARKET_MANUAL_REFRESH_COST_2ND;
+    if (tr.gold < cost) {
+      return { ok: false, error: tPair(`銅錢不足（本次手動刷新需 ${cost} 銅錢）。`, `Not enough Gold (need ${cost}G).`) };
+    }
+    tr.gold -= cost;
+    state.market.manualRefreshCountThisSeason = used + 1;
     state.market.manualRefreshedThisSeason = true;
   } else {
+    state.market.manualRefreshCountThisSeason = 0;
     state.market.manualRefreshedThisSeason = false;
+    state.market.secretVaultUsedThisSeason = false;
     state.market.hasNewStock = true;
   }
 
   const ownedGoldIds = new Set((state.warehouse || []).filter((w) => ITEMS[w.itemId]?.uniquePerRun).map((w) => w.itemId));
-  const consumables = ITEM_LIST.filter((i) => i.tier === 'white');
-  const blues = ITEM_LIST.filter((i) => i.tier === 'blue');
-  const golds = ITEM_LIST.filter((i) => i.tier === 'gold');
+  const consumables = ITEM_LIST.filter((i) => i.tier === 'white' && !i.shopExclude);
+  const blues = ITEM_LIST.filter((i) => i.tier === 'blue' && !i.shopExclude);
+  const golds = ITEM_LIST.filter((i) => i.tier === 'gold' && !i.shopExclude);
   const availGolds = golds.filter((g) => !ownedGoldIds.has(g.id));
 
-  // 方案 A：整輪先骰一次是否出現傳說級（最多 1 件），有中再從未擁有的傳說級中隨機挑 1 件塞入隨機 1 格
-  const spawnGold = availGolds.length > 0 && Math.random() < cfg.goldChance;
+  const spawnGold = cfg.goldChance > 0 && availGolds.length > 0 && Math.random() < cfg.goldChance;
   const goldSlotIdx = spawnGold ? Math.floor(Math.random() * cfg.slots) : -1;
   const goldPicked = spawnGold ? availGolds[Math.floor(Math.random() * availGolds.length)] : null;
 
@@ -2061,21 +2333,36 @@ export function refreshMarketShelf(state, isManual = false) {
     let picked = null;
     if (i === goldSlotIdx && goldPicked) {
       picked = goldPicked;
-    } else if (Math.random() < 0.55) {
+    } else if (cfg.allowBlue && Math.random() < 0.55) {
       picked = blues[Math.floor(Math.random() * blues.length)];
     } else {
       picked = consumables[Math.floor(Math.random() * consumables.length)];
     }
     shelf.push({ slotIdx: i, itemId: picked.id, sold: false });
   }
+
   state.market.shelf = shelf;
   state.market.lastRefreshSeason = state.season;
-  return {
-    ok: true,
-    toast: isManual
-      ? tPair(`已花費 ${MARKET_MANUAL_REFRESH_COST} 銅錢刷新行商貨架！`, `Market refreshed (-${MARKET_MANUAL_REFRESH_COST}G)!`)
-      : tPair('行商市集已進新貨！', 'Travelling Market restocked!'),
-  };
+  return { ok: true, shelf, cfg };
+}
+
+export function buySecretVaultItem(state) {
+  const cfg = getMarketConfig(state);
+  if (!cfg.hasSecretVault) {
+    return { ok: false, error: tPair('需達行商 T4（擁有洛陽／長安／建業／梓潼任一，或任一 Lv.3 城）開放秘庫特調。', 'Unlocks at Market Tier 4 (own Luoyang/Changan/Jianye/Zitong or any Lv.3 city).') };
+  }
+  if (state.market?.secretVaultUsedThisSeason) {
+    return { ok: false, error: tPair('本季秘庫特調已使用（每季限 1 次）。', 'Secret Vault already used this season (max 1/season).') };
+  }
+  const tr = state.treasuries[state.playerFaction];
+  if (tr.gold < MARKET_SECRET_VAULT_COST) {
+    return { ok: false, error: tPair(`銅錢不足（秘庫特調需 ${MARKET_SECRET_VAULT_COST} 銅錢）。`, `Not enough Gold (need ${MARKET_SECRET_VAULT_COST}G).`) };
+  }
+  tr.gold -= MARKET_SECRET_VAULT_COST;
+  if (!state.market) state.market = { shelf: [], manualRefreshedThisSeason: false, manualRefreshCountThisSeason: 0, secretVaultUsedThisSeason: true, hasNewStock: false, lastRefreshSeason: state.season };
+  state.market.secretVaultUsedThisSeason = true;
+  const item = grantRandomLegendaryOrTaigong(state);
+  return { ok: true, item };
 }
 
 export function buyMarketItem(state, slotIdx) {
@@ -2244,4 +2531,150 @@ export function useConsumableRations(state) {
     ok: true,
     toast: tPair('已備妥急行乾糧袋：下次出征行軍糧 -30%、軍糧時限 +5s！', 'Forced-March Rations active: next attack Food -30%, Grain Timer +5s!'),
   };
+}
+
+
+export function useConsumableTaigong(state, generalId) {
+  const gs = state.generals?.[generalId];
+  if (!gs || gs.owner !== state.playerFaction) return { ok: false, error: tPair('請選擇我方武將。', 'Select one of your generals.') };
+  if (gs.level >= GENERAL_MAX_LEVEL) return { ok: false, error: tPair('該武將已達最高等級 Lv.10。', 'General is already max Lv.10.') };
+  if (!consumeWarehouseConsumable(state, 'c4_taigong')) return { ok: false, error: tPair('倉庫中沒有太公兵書。', 'No Taigong Art of War in warehouse.') };
+  const lvUp = grantGeneralXp(state, generalId, ITEMS.c4_taigong.effect.exp);
+  const gName = locGen(generalId);
+  return {
+    ok: true,
+    generalId,
+    lvUp,
+    toast: lvUp
+      ? tPair(`【${gName}】研讀太公兵書，+400 經驗並升至 Lv.${lvUp.level}！`, `${gName} studied Taigong Art of War (+400 EXP → Lv.${lvUp.level})!`)
+      : tPair(`【${gName}】研讀太公兵書，獲得 +400 功勳經驗！`, `${gName} gained +400 Merit EXP!`),
+  };
+}
+
+export function getCapitulationInfo(state, cityId) {
+  const city = state.cities?.[cityId];
+  const fac = state.playerFaction;
+  if (!city || city.owner === fac) return { eligible: false, reason: '' };
+
+  if (city.id === 'luoyang' && !state.luoyangBossDropped) {
+    return { eligible: false, reason: tPair('洛陽尚有呂布鎮守，無法勸降', 'Luoyang is held by Lu Bu and cannot capitulate') };
+  }
+  if (city.isFinalCoalition) {
+    return { eligible: false, reason: tPair('天下聯軍死戰到底，無法勸降', 'Grand Coalition fights to the death') };
+  }
+  if (city.owner !== 'neutral') {
+    const enemyCities = getFactionCities(state, city.owner);
+    if (enemyCities.length <= 1) {
+      return { eligible: false, reason: tPair('敵國最後都城無法勸降', 'Last capital cannot capitulate') };
+    }
+  }
+  if (city.capitulateLockedSeason === state.season) {
+    return { eligible: false, reason: tPair('本季勸降已遭拒，需待下季', 'Capitulation rejected this season') };
+  }
+
+  const neighbors = (city.neighbors || []).map((nid) => state.cities[nid]).filter(Boolean);
+  const adjPlayerCities = neighbors.filter((n) => n.owner === fac);
+  if (adjPlayerCities.length === 0) {
+    return { eligible: false, reason: tPair('需先與此城相鄰', 'Must border this city') };
+  }
+
+  const fullSurround = neighbors.length > 0 && neighbors.every((n) => n.owner === fac);
+  const myCitiesCount = getFactionCities(state, fac).length;
+  const maxAdjTroops = adjPlayerCities.reduce((m, c) => Math.max(m, c.troops || 0), 0);
+  const targetTroops = (city.troops || 0) + (city.wounded || 0);
+  const lateOverwhelm = myCitiesCount >= 8 && targetTroops < maxAdjTroops * 0.4;
+
+  if (!fullSurround && !lateOverwhelm) {
+    return { eligible: false, reason: tPair('需四面合圍，或我方 ≥ 8 城且敵兵力低於鄰城 40%', 'Requires full encirclement or 8+ cities with target troops < 40% of adjacent city') };
+  }
+
+  const stationedEnemy = Object.values(state.generals).filter((g) => g.owner === city.owner && g.cityId === city.id);
+  const noEnemyGen = stationedEnemy.length === 0;
+  const hasNamedOrMonarch = stationedEnemy.some((g) => GENERALS[g.id]);
+  const tripleTroops = maxAdjTroops >= targetTroops * 3;
+
+  let rate = 45;
+  if (fullSurround) rate += 20;
+  if (noEnemyGen) rate += 15;
+  if (tripleTroops) rate += 10;
+  if (hasNamedOrMonarch) rate -= 15;
+  rate = Math.max(25, Math.min(85, rate));
+
+  const tr = state.treasuries[fac];
+  const canAfford = (state.orders || 0) >= 1 && tr.gold >= 200 && tr.food >= 200;
+
+  return {
+    eligible: true,
+    canAfford,
+    rate,
+    fullSurround,
+    noEnemyGen,
+    tripleTroops,
+    hasNamedOrMonarch,
+    costGold: 200,
+    costFood: 200,
+    costOrders: 1,
+  };
+}
+
+export function executeCapitulation(state, cityId) {
+  const info = getCapitulationInfo(state, cityId);
+  if (!info.eligible) return { ok: false, error: info.reason || tPair('目前不符合勸降條件', 'Not eligible for capitulation') };
+  const fac = state.playerFaction;
+  const tr = state.treasuries[fac];
+  if ((state.orders || 0) < 1) return { ok: false, error: tPair('本季軍令不足（需 1 軍令）', 'Not enough Orders (need 1)') };
+  if (tr.gold < 200 || tr.food < 200) return { ok: false, error: tPair('資源不足（需 200 銅錢與 200 糧草）', 'Need 200 Gold and 200 Food') };
+
+  state.orders -= 1;
+  tr.gold -= 200;
+  tr.food -= 200;
+
+  const city = state.cities[cityId];
+  const prevOwner = city.owner;
+  const roll = Math.random() * 100;
+
+  if (roll < info.rate) {
+    city.owner = fac;
+    city.unpacified = false;
+    city.ap = 3;
+    city.maxAp = 3;
+    city.troops = Math.max(100, Math.round((city.troops || 0) * 0.5));
+    city.wounded = 0;
+    city.fortHp = Math.round(getCityMaxFortHp(state, city) * 0.65);
+
+    const remEnemy = prevOwner !== 'neutral' ? getFactionCities(state, prevOwner).filter((c) => c.id !== city.id) : [];
+    const stationed = Object.values(state.generals).filter((g) => g.owner === prevOwner && g.cityId === city.id);
+    for (const gs of stationed) {
+      if (remEnemy.length === 0 || Math.random() < 0.6) {
+        gs.owner = fac;
+        gs.cityId = city.id;
+        if (gs.level >= 3 && !gs.branchTalent) {
+          if (!state.pendingBranchChoices) state.pendingBranchChoices = [];
+          if (!state.pendingBranchChoices.includes(gs.id)) state.pendingBranchChoices.push(gs.id);
+        }
+      } else {
+        gs.cityId = remEnemy[0].id;
+      }
+    }
+
+    state.stats.citiesCaptured = (state.stats.citiesCaptured || 0) + 1;
+    state.stats.capitulations = (state.stats.capitulations || 0) + 1;
+    const curCount = getFactionCities(state, fac).length;
+    if (!state.stats.maxCitiesOwned || curCount > state.stats.maxCitiesOwned) state.stats.maxCitiesOwned = curCount;
+
+    let coalitionCity = null;
+    if (curCount === CITIES.length) {
+      state.gameOver = true;
+      state.winnerFaction = fac;
+    } else {
+      coalitionCity = checkAndTriggerFinalCoalition(state);
+    }
+
+    return { ok: true, success: true, rate: info.rate, city, coalitionCity };
+  }
+
+  city.capitulateLockedSeason = state.season;
+  city.tempFortHpBonusPct = (city.tempFortHpBonusPct || 0) + 15;
+  city.fortHp = Math.min(getCityMaxFortHp(state, city), Math.round((city.fortHp || 1000) * 1.15));
+  return { ok: true, success: false, rate: info.rate, city };
 }

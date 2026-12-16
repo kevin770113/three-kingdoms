@@ -3,7 +3,7 @@
  * 結合 4:3 橫向春／夏／秋／冬四張對齊水墨全景底圖 + 9 座去背古建築 + 四季飄落粒子 + 建造落地煙塵與漂浮產出字
  */
 import { BUILDINGS, FACTIONS, SPECIAL_BUILDINGS } from '../config/data.js';
-import { getCityGridDims, hasSpecialBuildingBuilt } from '../engine/gameState.js';
+import { getCityGridDims, hasSpecialBuildingBuilt, getCityAdjacencyPairs } from '../engine/gameState.js';
 import { t, tData, tPair } from '../config/i18n.js';
 
 const BLD_SPRITE_PATHS = {
@@ -323,6 +323,46 @@ export function createIsoCityRenderer(canvas) {
           ctx.restore();
         }
       }
+    }
+
+    // 3.5. v3.4：繪製已啟動的 3×3 相鄰建築金光連動線
+    const adjPairs = getCityAdjacencyPairs(city);
+    if (adjPairs.length > 0) {
+      const pulse = 0.65 + 0.35 * Math.sin(performance.now() * 0.0045);
+      ctx.save();
+      for (const pair of adjPairs) {
+        const p1 = isoToScreen(pair.r1, pair.c1);
+        const p2 = isoToScreen(pair.r2, pair.c2);
+        // 外層金光暈
+        ctx.strokeStyle = `rgba(250, 204, 21, ${(0.28 * pulse).toFixed(3)})`;
+        ctx.lineWidth = 7;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+        // 內層金線
+        ctx.strokeStyle = `rgba(254, 240, 138, ${(0.85 * pulse).toFixed(3)})`;
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        // 中點菱形金芒
+        const mx = (p1.x + p2.x) * 0.5;
+        const my = (p1.y + p2.y) * 0.5;
+        ctx.fillStyle = `rgba(254, 240, 138, ${(0.95 * pulse).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.moveTo(mx, my - 4.5);
+        ctx.lineTo(mx + 4.5, my);
+        ctx.lineTo(mx, my + 4.5);
+        ctx.lineTo(mx - 4.5, my);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
     }
 
     // 4. 由後往前繪製 2.5D 古建築素材

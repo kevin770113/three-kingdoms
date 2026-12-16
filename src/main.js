@@ -23,7 +23,7 @@ import {
   FREE_MODE_MODIFIERS,
   ITEMS,
   ITEM_LIST,
-  MARKET_MANUAL_REFRESH_COST,
+  MARKET_MANUAL_REFRESH_COST, MARKET_MANUAL_REFRESH_COST_2ND, MARKET_SECRET_VAULT_COST, ACHIEVEMENTS,
 } from './config/data.js';
 import {
   createNewGame,
@@ -87,6 +87,13 @@ import {
   canQuickResolveBattle,
   executeQuickResolveBattle,
   hasSpecialBuildingBuilt,
+  useConsumableTaigong,
+  buySecretVaultItem,
+  getCityAdjacencyPairs,
+  getCellOutputBreakdown,
+  previewBuildDelta,
+  getCapitulationInfo,
+  executeCapitulation,
 } from './engine/gameState.js';
 import { createBattleEngine } from './engine/battleEngine.js';
 import { createBattleRenderer } from './ui/battleRenderer.js';
@@ -181,8 +188,99 @@ function recordHallOfFame(summary) {
   } catch {}
 }
 
+const ACH_STORAGE_KEY = 'inksteel_achievements_v1';
+
+function getUnlockedAchievements() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(ACH_STORAGE_KEY) || '{}');
+    return (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveUnlockedAchievements(map) {
+  try { localStorage.setItem(ACH_STORAGE_KEY, JSON.stringify(map)); } catch {}
+}
+
+function showAchievementBanner(ach) {
+  const existing = document.querySelector('.ach-live-banner');
+  if (existing) existing.remove();
+  const el = document.createElement('div');
+  el.className = 'ach-live-banner';
+  const title = getLang() === 'en' ? ach.nameEn : ach.name;
+  const desc = getLang() === 'en' ? ach.descEn : ach.desc;
+  el.innerHTML = `
+    <span class="ach-live-icon">${icon(ach.icon || 'trophy', 18)}</span>
+    <div>
+      <div class="ach-live-kicker">${tPair('墨甲勳章解鎖', 'Medal Unlocked')}</div>
+      <div class="ach-live-title">${title}</div>
+      <div class="ach-live-desc">${desc}</div>
+    </div>
+  `;
+  document.body.appendChild(el);
+  setTimeout(() => el.classList.add('out'), 3400);
+  setTimeout(() => el.remove(), 3900);
+}
+
+function unlockAchievement(id, { silent = false } = {}) {
+  if (appState.coldOpenActive) return false;
+  const ach = ACHIEVEMENTS.find((a) => a.id === id);
+  if (!ach) return false;
+  const map = getUnlockedAchievements();
+  if (map[id]) return false;
+  map[id] = { unlockedAt: Date.now() };
+  saveUnlockedAchievements(map);
+  if (!silent) {
+    SFX.win();
+    showAchievementBanner(ach);
+  }
+  return true;
+}
+
+function evaluateAchievements(g, { silent = false } = {}) {
+  if (!g || appState.coldOpenActive) return;
+  const fac = g.playerFaction;
+  const myCities = getFactionCities(g, fac);
+  const myGens = getFactionGenerals(g, fac);
+  const hof = getHallOfFame();
+  const disc = getDiscoveredGenerals();
+
+  if ((g.stats?.citiesCaptured || 0) >= 1) unlockAchievement('first_city', { silent });
+  if (g.luoyangBossDropped) unlockAchievement('first_luoyang', { silent });
+  if (myGens.some((gs) => !!gs.branchTalent)) unlockAchievement('first_branch', { silent });
+  if ((g.warehouse || []).some((w) => ITEMS[w.itemId]?.tier === 'gold')) unlockAchievement('first_legendary', { silent });
+  if (myCities.some((c) => hasSpecialBuildingBuilt(c))) unlockAchievement('first_wonder', { silent });
+  if ((g.stats?.capitulations || 0) >= 1) unlockAchievement('first_capitulate', { silent });
+  if (myGens.some((gs) => (gs.level || 1) >= 9)) unlockAchievement('first_lv9', { silent });
+  if (myCities.some((c) => getCityAdjacencyPairs(c).length >= 3)) unlockAchievement('city_adj_3', { silent });
+  if (myCities.length >= 6 || (g.stats?.maxCitiesOwned || 0) >= 6) unlockAchievement('grand_general', { silent });
+  if (hof.some((r) => r.unified && !r.freeMode) || (g.gameOver && g.winnerFaction === fac && !g.freeMode)) {
+    unlockAchievement('unification', { silent });
+  }
+  if (disc.length >= Object.keys(GENERALS).length) unlockAchievement('twelve_generals', { silent });
+  if (hof.some((r) => r.unified && r.freeMode && r.freeModeModifiers?.loneCity) || (g.gameOver && g.winnerFaction === fac && g.freeMode && g.freeModeModifiers?.loneCity)) {
+    unlockAchievement('lone_city_clear', { silent });
+  }
+}
+
+function getTopUnlockedMedals(limit = 3) {
+  const map = getUnlockedAchievements();
+  return ACHIEVEMENTS
+    .filter((a) => !!map[a.id])
+    .sort((a, b) => (b.priority || 0) - (a.priority || 0))
+    .slice(0, limit);
+}
+
 function isFreeModeUnlocked() {
-  return getHallOfFame().some((r) => r.unified);
+  const map = getUnlockedAchievements();
+  if (map.grand_general || map.unification) return true;
+  if (getHallOfFame().some((r) => r.unified)) return true;
+  try {
+    const saved = loadSavedGame();
+    if (saved && (saved.stats?.maxCitiesOwned >= 6 || getFactionCities(saved, saved.playerFaction).length >= 6)) return true;
+  } catch {}
+  return false;
 }
 
 function recordDiscoveredGenerals(ids = []) {
@@ -453,6 +551,7 @@ function renderTitleScreen() {
         <div class="faction-card-meta">
           <div class="faction-card-name" style="color:${f.color}">${tData('factions', k, 'name', f.name)}</div>
           <div class="faction-card-leader">${tData('generals', g.id, 'name', g.name)} ${t('leadBy')}</div>
+          <div class="faction-diff-tag diff-${f.difficultyTier || 'normal'}">${getLang() === 'en' ? (f.difficultyBadgeEn || '').split('|')[0].trim() : (f.difficultyBadge || '').split('｜')[0]}</div>
         </div>
       </div>
     `;
@@ -483,6 +582,7 @@ function renderTitleScreen() {
             <span class="pill">${t('startingCity')} ${tData('cities', fac.capitalId, 'name', CITIES.find((c) => c.id === fac.capitalId)?.name || '')}</span>
           </div>
           <div class="faction-detail-list" style="margin-top:8px;">
+            <div class="faction-detail-row"><strong>${tPair('難度定位：', 'Difficulty: ')}</strong><span class="diff-inline diff-${fac.difficultyTier || 'normal'}">${getLang() === 'en' ? (fac.difficultyBadgeEn || '') : (fac.difficultyBadge || '')}</span></div>
             <div class="faction-detail-row"><strong>${t('factionTrait')}</strong>${tData('factions', facKey, 'desc', fac.desc)}</div>
             <div class="faction-detail-row"><strong>${t('leaderDomestic')}</strong>${tData('generals', leader.id, 'govDesc', leader.govDesc || leader.passive?.desc || '')}</div>
             <div class="faction-detail-row"><strong>${t('autoSkillLabel')}</strong>${tData('generals', leader.id, 'autoName', leader.autoSkill?.name || '')} — ${tData('generals', leader.id, 'autoDesc', leader.autoSkill?.desc || '')}</div>
@@ -502,7 +602,7 @@ function renderTitleScreen() {
           </div>
           <div class="title-actions-row">
             ${saved ? `<button id="btn-replay-coldopen" class="btn-ghost">${icon('flame', 13)} ${t('replayColdOpen')}</button>` : ''}
-            <button id="btn-start-free" class="btn-ghost" style="${isFreeModeUnlocked() ? 'border-color:var(--gold-bright);color:var(--gold-bright);' : 'opacity:0.62;border-style:dashed;'}">${icon('crown', 13)} ${isFreeModeUnlocked() ? t('freeMode') : t('freeModeSoon')}</button>
+            <button id="btn-start-free" class="btn-ghost" style="${freeUnlocked ? 'border-color:var(--gold-bright);color:var(--gold-bright);' : 'opacity:0.62;border-style:dashed;'}">${icon(freeUnlocked ? 'crown' : 'lock', 13)} ${freeUnlocked ? t('freeMode') : t('freeModeSoon')}</button>
             <button id="btn-title-privacy" class="btn-ghost">${t('privacyPolicy')}</button>
           </div>
         </div>
@@ -556,6 +656,7 @@ function renderTitleScreen() {
     SFX.click();
     if (!saved) return;
     appState.game = saved;
+    evaluateAchievements(saved, { silent: true });
     const myCities = getFactionCities(saved, saved.playerFaction);
     appState.selectedCityId = myCities[0]?.id || 'xuchang';
     runInkTransition(tPair('重返沙盤', 'Return to Map'), tSeasonLabel(saved.season), tPair('繼續未竟霸業', 'Continue Your Campaign'), () => renderWorldMap());
@@ -572,33 +673,77 @@ function renderTitleScreen() {
   });
 }
 
-function openHallOfFameHistoryModal() {
-  const hof = getHallOfFame();
-  const rows = hof.length === 0
-    ? `<p style="color:var(--ink-muted); padding:14px 0; text-align:center;">${t('hofEmpty')}</p>`
-    : hof.map((r, i) => `
-      <div class="sidebar-card" style="margin-bottom:6px;">
-        <div class="sidebar-kv">
-          <strong>#${i + 1} ${tData('factions', r.faction, 'name', r.factionName)} (${r.chronicle})</strong>
-          <span class="pill pill-gold">${tPair(`勝率 ${r.winRate}%｜名將 ${r.generalsCount} 人`, `Win ${r.winRate}% | ${r.generalsCount} Generals`)}</span>
-        </div>
-        <div style="font-size:11px;color:var(--ink-muted);">${tPair(`歷經 ${r.seasons} 季｜勝場 ${r.battlesWon}｜最高城池繁榮度 ${r.maxCityProsperity}`, `${r.seasons} Seasons | ${r.battlesWon} Wins | Max Prosperity ${r.maxCityProsperity}`)}｜${r.date || ''}</div>
-        ${Array.isArray(r.earnedSeals) && r.earnedSeals.length ? `<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px;">${r.earnedSeals.map((sid) => {
-          const m = FREE_MODE_MODIFIERS.find((x) => x.id === sid);
-          const sNm = m ? tData('modifiers', m.id, 'sealName', m.sealName) : sid;
-          return `<span class="pill pill-gold" style="font-size:10px;">${icon('crown', 10)} ${sNm}</span>`;
-        }).join('')}</div>` : ''}
-      </div>
-    `).join('');
+function openHallOfFameHistoryModal(initialTab = 'records') {
+  let activeTab = initialTab;
+  function renderHof() {
+    const hof = getHallOfFame();
+    const unlockedMap = getUnlockedAchievements();
+    const unlockedCount = ACHIEVEMENTS.filter((a) => !!unlockedMap[a.id]).length;
 
-  openModal(`
-    <div class="modal-header">
-      <div class="modal-title">${icon('crown', 16)} ${t('hofTitle')}</div>
-      <button class="btn-ghost" id="btn-close-modal">${t('close')}</button>
-    </div>
-    ${rows}
-  `);
-  document.getElementById('btn-close-modal')?.addEventListener('click', closeModal);
+    const recordsHtml = hof.length === 0
+      ? `<p style="color:var(--ink-muted); padding:14px 0; text-align:center;">${t('hofEmpty')}</p>`
+      : hof.map((r, i) => `
+        <div class="sidebar-card" style="margin-bottom:6px;">
+          <div class="sidebar-kv">
+            <strong>#${i + 1} ${tData('factions', r.faction, 'name', r.factionName)} (${r.chronicle})</strong>
+            <span class="pill pill-gold">${tPair(`勝率 ${r.winRate}%｜名將 ${r.generalsCount} 人`, `Win ${r.winRate}% | ${r.generalsCount} Generals`)}</span>
+          </div>
+          <div style="font-size:11px;color:var(--ink-muted);">${tPair(`歷經 ${r.seasons} 季｜勝場 ${r.battlesWon}｜最高城池繁榮度 ${r.maxCityProsperity}`, `${r.seasons} Seasons | ${r.battlesWon} Wins | Max Prosperity ${r.maxCityProsperity}`)}｜${r.date || ''}</div>
+          ${Array.isArray(r.earnedSeals) && r.earnedSeals.length ? `<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px;">${r.earnedSeals.map((sid) => {
+            const m = FREE_MODE_MODIFIERS.find((x) => x.id === sid);
+            const sNm = m ? tData('modifiers', m.id, 'sealName', m.sealName) : sid;
+            return `<span class="pill pill-gold" style="font-size:10px;">${icon('crown', 10)} ${sNm}</span>`;
+          }).join('')}</div>` : ''}
+        </div>
+      `).join('');
+
+    const medalsHtml = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <span style="font-size:12px;color:var(--ink-muted);">${tPair('榮譽紀錄（無跨局數值加成）', 'Honor Medals (No cross-run stat buffs)')}</span>
+        <span class="pill pill-gold">${unlockedCount} / ${ACHIEVEMENTS.length}</span>
+      </div>
+      <div class="medal-grid">
+        ${ACHIEVEMENTS.map((a) => {
+          const unlocked = !!unlockedMap[a.id];
+          const aName = getLang() === 'en' ? a.nameEn : a.name;
+          const aDesc = getLang() === 'en' ? a.descEn : a.desc;
+          return `
+            <div class="medal-card ${unlocked ? 'unlocked' : 'locked'}">
+              <div class="medal-icon">${icon(unlocked ? (a.icon || 'trophy') : 'lock', 16)}</div>
+              <div style="min-width:0;flex:1;">
+                <div class="medal-name">${aName}</div>
+                <div class="medal-desc">${aDesc}</div>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+
+    openModal(`
+      <div class="modal-header">
+        <div class="modal-title">${icon('crown', 16)} ${t('hofTitle')}</div>
+        <button class="btn-ghost" id="btn-close-modal">${t('close')}</button>
+      </div>
+      <div class="hof-tabs">
+        <button class="hof-tab-btn ${activeTab === 'records' ? 'active' : ''}" data-hof-tab="records">${t('hofTabRecords')}</button>
+        <button class="hof-tab-btn ${activeTab === 'medals' ? 'active' : ''}" data-hof-tab="medals">${t('hofTabMedals')} (${unlockedCount}/${ACHIEVEMENTS.length})</button>
+      </div>
+      <div style="max-height:56dvh;overflow-y:auto;">
+        ${activeTab === 'records' ? recordsHtml : medalsHtml}
+      </div>
+    `, { wide: activeTab === 'medals' });
+
+    document.getElementById('btn-close-modal')?.addEventListener('click', closeModal);
+    modalBox.querySelectorAll('[data-hof-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        SFX.click();
+        activeTab = btn.dataset.hofTab;
+        renderHof();
+      });
+    });
+  }
+  renderHof();
 }
 
 // ================= 2. 虎牢關 30 秒試玩前導戰 =================
@@ -679,7 +824,7 @@ function renderTopHudHtml(extraLeftHtml = '', domesticCity = null) {
               <span>${icon('scroll', 13)} ${t('logs')}</span>
             </button>
             <button id="hud-market" class="affairs-drawer-item ${isMarketUnlocked(g) ? '' : 'locked'}">
-              <span>${icon('coins', 13)} ${t('marketBtn')}${isMarketUnlocked(g) ? '' : ' 🔒'}</span>
+              <span>${icon('coins', 13)} ${t('marketBtn')}${isMarketUnlocked(g) ? '' : ` ${icon('lock', 11)}`}</span>
               ${(isMarketUnlocked(g) && g.market?.hasNewStock) ? '<span class="affairs-item-dot"></span>' : ''}
             </button>
             <button id="hud-warehouse" class="affairs-drawer-item">
@@ -799,6 +944,7 @@ function renderWorldMap() {
     const isSel = c.id === selCity.id;
     const isAtk = attackableSet.has(c.id);
     const isBoss = c.id === 'luoyang';
+    const isCoalition = !!c.isFinalCoalition && c.owner !== fac;
     const isCap = c.id === getFactionMeta(g, c.owner)?.capitalId;
     const spriteSrc = isBoss
       ? './assets/map/city-imperial.webp'
@@ -806,11 +952,11 @@ function renderWorldMap() {
         ? './assets/map/city-lv3.webp'
         : './assets/map/city-lv1.webp';
     return `
-      <div class="city-pin ${isSel ? 'selected' : ''} ${isAtk ? 'attackable' : ''} ${isCap ? 'is-capital' : ''} ${isBoss ? 'is-boss' : ''}"
+      <div class="city-pin ${isSel ? 'selected' : ''} ${isAtk ? 'attackable' : ''} ${isCoalition ? 'coalition-core' : ''} ${isCap ? 'is-capital' : ''} ${isBoss ? 'is-boss' : ''}"
            data-city="${c.id}" style="left:${(cMeta.x * 100).toFixed(2)}%; top:${(cMeta.y * 100).toFixed(2)}%;">
         <div class="city-pin-model">
           <span class="city-pin-aura" style="background:radial-gradient(ellipse at center, ${ownerColor} 0%, rgba(0,0,0,0) 72%);"></span>
-          <img class="city-pin-sprite" src="${spriteSrc}" alt="${c.name}" />
+          ${isCoalition ? `<div class="coalition-banner">${tPair('決戰', 'FINAL')}</div><div class="coalition-ring-outer"></div><div class="coalition-ring-inner"></div><div class="coalition-embers"><span></span><span></span><span></span></div>` : ''}<img class="city-pin-sprite" src="${spriteSrc}" alt="${c.name}" />
         </div>
         <div class="city-pin-tag">${tData('cities', c.id, 'name', c.name)}</div>
       </div>
@@ -848,6 +994,11 @@ function renderWorldMap() {
             </div>
           </div>
         </div>
+        <div class="map-road-legend">
+          <span><i class="legend-line land"></i>${t('roadLegendLand')}</span>
+          <span><i class="legend-line sea"></i>${t('roadLegendSea')}</span>
+          <span><i class="legend-line threat"></i>${t('roadLegendThreat')}</span>
+        </div>
         <div class="map-zoom-bar">
           <button id="btn-zoom-in" class="btn-ghost">＋</button>
           <button id="btn-zoom-out" class="btn-ghost">－</button>
@@ -864,7 +1015,13 @@ function renderWorldMap() {
           <div class="sidebar-actions">
             <button id="btn-enter-domestic" class="btn-primary" ${!isMine ? 'disabled' : ''}>${icon('castle', 14)} ${t('enterDomestic')}</button>
             <button id="btn-transfer" class="btn-ghost" ${!isMine ? 'disabled' : ''}>${icon('repeat', 14)} ${t('transferAssign')}</button>
-            <button id="btn-attack" class="btn-danger" ${(!canAttackFromHere && !canAttackSelected) ? 'disabled' : ''}>${icon('swords', 14)} ${canAttackSelected ? t('attackThisCity') : t('attackFromHere')}</button>
+            <button id="btn-attack" class="btn-danger ${(!canAttackFromHere && !canAttackSelected) ? 'btn-soft-disabled' : ''}">${icon('swords', 14)} ${canAttackSelected ? t('attackThisCity') : t('attackFromHere')}</button>
+            ${(() => {
+              if (isMine) return '';
+              const capInfo = getCapitulationInfo(g, selCity.id);
+              if (!capInfo.eligible) return '';
+              return `<button id="btn-capitulate" class="btn-ghost" style="border-color:#fde047;color:#fde047;grid-column:1/-1;">${icon('scroll', 14)} ${t('capitulateBtn')} (${capInfo.rate}%｜${tPair('1軍令・200錢・200糧', '1 Ord · 200G · 200F')})</button>`;
+            })()}
             <button id="btn-end-season" class="btn-ghost" style="border-color:var(--gold-bright); color:var(--gold-bright);">${icon('fastForward', 14)} ${t('endSeason')}</button>
           </div>
         </div>
@@ -962,15 +1119,58 @@ function renderWorldMap() {
   document.getElementById('btn-attack')?.addEventListener('click', () => {
     SFX.click();
     if ((g.orders ?? 0) < 1) {
-      showToast(tPair('本季出征軍令已用盡，請按「結束本季」或升官擴編軍令！', 'No Military Orders left this season. End Season or earn a higher rank!'));
+      showToast(tPair('無法出征：本季軍令已用盡（請結束本季）', 'Cannot attack: No Military Orders left this season'));
       return;
     }
     if (canAttackSelected) {
       const origins = attackableMap[selCity.id] || [];
       if (origins.length > 0) initiateAttackFlow(origins[0], selCity.id);
-    } else if (canAttackFromHere) {
+      return;
+    }
+    if (canAttackFromHere) {
       const targets = selCity.neighbors.filter((nid) => g.cities[nid].owner !== fac);
       if (targets.length > 0) initiateAttackFlow(selCity.id, targets[0]);
+      return;
+    }
+    if (!isMine) {
+      const hasAdjMine = (selCity.neighbors || []).some((nid) => g.cities[nid]?.owner === fac);
+      if (!hasAdjMine) {
+        showToast(tPair('無法攻打：非我方相鄰城池', 'Cannot attack: Not adjacent to your cities'));
+      } else {
+        showToast(tPair('無法攻打：鄰近我方城池兵力不足（需至少 100 兵）', 'Cannot attack: Adjacent city has fewer than 100 troops'));
+      }
+    } else {
+      const hasEnemyAdj = (selCity.neighbors || []).some((nid) => g.cities[nid]?.owner !== fac);
+      if (!hasEnemyAdj) showToast(tPair('無法出征：周圍皆為我方城池', 'Cannot attack: No adjacent enemy cities'));
+      else if ((selCity.troops || 0) < 100) showToast(tPair('無法出征：本城兵力不足 100', 'Cannot attack: Need at least 100 troops'));
+      else showToast(tPair('無法出征：請確認軍令與鄰城狀態', 'Cannot attack: Check orders and neighbors'));
+    }
+  });
+
+  document.getElementById('btn-capitulate')?.addEventListener('click', () => {
+    SFX.click();
+    const res = executeCapitulation(g, selCity.id);
+    if (!res.ok) {
+      SFX.warn();
+      showToast(res.error);
+      return;
+    }
+    saveGame();
+    if (res.success) {
+      SFX.win();
+      evaluateAchievements(g);
+      showToast(tPair(`傳檄而定！【${selCity.name}】開城投降（保留建築與 50% 守軍）！`, `Capitulation succeeded! ${tData('cities', selCity.id, 'name', selCity.name)} surrendered!`));
+      if (g.gameOver) {
+        openGameOverModal();
+      } else if (res.coalitionCity) {
+        openFinalCoalitionModal(res.coalitionCity);
+      } else {
+        renderWorldMap();
+      }
+    } else {
+      SFX.warn();
+      showToast(tPair(`勸降遭拒（機率 ${res.rate}%）！【${selCity.name}】本季鎖定勸降且城防暫時 +15%。`, `Capitulation rejected (${res.rate}%)! Fort HP +15% until season end.`));
+      renderWorldMap();
     }
   });
 
@@ -1003,9 +1203,24 @@ function renderWorldMap() {
     handleEndSeason();
   });
 
-  // 若有未處理的二選一動態事件，自動彈出；否則檢查 Lv.3 武將分支天賦佇列
+  evaluateAchievements(g);
+  if (g._pendingCoalitionCityId) {
+    const cid = g._pendingCoalitionCityId;
+    g._pendingCoalitionCityId = null;
+    saveGame();
+    const coreCity = g.cities[cid];
+    if (coreCity) {
+      setTimeout(() => openFinalCoalitionModal(coreCity), 260);
+      return;
+    }
+  }
   if (g.pendingEvent) {
-    openDynamicEventModal(g.pendingEvent);
+    const waitMs = seasonInkLayer?.classList.contains('show') ? 680 : 60;
+    setTimeout(() => {
+      if (appState.game?.pendingEvent && modalBackdrop.classList.contains('hidden')) {
+        openDynamicEventModal(appState.game.pendingEvent);
+      }
+    }, waitMs);
   } else if (!g.gameOver && Array.isArray(g.pendingBranchChoices) && g.pendingBranchChoices.length > 0 && modalBackdrop.classList.contains('hidden')) {
     openPendingBranchTalentModal();
   }
@@ -1122,7 +1337,19 @@ function renderDomesticScreen() {
       return `
         <button class="build-item" data-build="${b.id}" ${!canAfford ? 'disabled' : ''}>
           <div class="build-item-name">${tData('buildings', b.id, 'name', b.name)} (${cost})</div>
-          <div class="build-item-meta">+${b.outputs[0]} ${uLbl}｜${adjTxt}</div>
+          ${(() => {
+            const d = previewBuildDelta(g, city, selTile.r, selTile.c, b.id);
+            const parts = [];
+            if (d?.gold) parts.push(`+${d.gold}${t('goldUnit')}`);
+            if (d?.food) parts.push(`+${d.food}${t('foodUnit')}`);
+            if (d?.troops) parts.push(`+${d.troops}${t('troopUnit')}`);
+            if (d?.atkBonusPct) parts.push(`+${d.atkBonusPct}%ATK`);
+            if (d?.grainBonusSec) parts.push(`+${d.grainBonusSec}s`);
+            if (d?.defDefBonusPct) parts.push(`+${d.defDefBonusPct}%DEF`);
+            const linkTag = d?.newLinks > 0 ? `<span style="color:#fde047;font-weight:800;"> (+${d.newLinks}${tPair('鄰接', ' Adj')})</span>` : '';
+            const deltaStr = parts.length ? parts.join(' / ') : `+${b.outputs[0]} ${uLbl}`;
+            return `<div class="build-item-meta">${deltaStr}${linkTag}｜${adjTxt}</div>`;
+          })()}
         </button>
       `;
     }).join('');
@@ -1163,7 +1390,13 @@ function renderDomesticScreen() {
     const adjTxt = tData('buildings', selCell.type, 'adjText', bMeta.adjText);
     tilePanelHtml = `
       <div class="sidebar-card">
-        <div class="sidebar-kv"><strong>${bName} Lv.${selCell.level}</strong><span class="pill">+${bMeta.outputs[selCell.level - 1]} ${uLbl}</span></div>
+        ${(() => {
+          const bd = getCellOutputBreakdown(g, city, selTile.r, selTile.c);
+          const adjBadge = bd && bd.adjBonus > 0
+            ? (bd.extraUnit ? ` +${bd.adjBonus}${bd.extraUnit}` : ` (+${bd.adjBonus}${tPair('鄰接', ' Adj')})`)
+            : '';
+          return `<div class="sidebar-kv"><strong>${bName} Lv.${selCell.level}</strong><span class="pill pill-gold">+${bMeta.outputs[selCell.level - 1]} ${uLbl}${adjBadge}</span></div>`;
+        })()}
         <div style="font-size:11.5px; color:var(--ink-muted);">${adjTxt}</div>
         <div style="display:flex; gap:6px; margin-top:4px;">
           ${canUp
@@ -1206,7 +1439,7 @@ function renderDomesticScreen() {
           </div>
           <div style="display:grid; grid-template-columns:1.35fr 1fr; gap:6px;">
             <button id="btn-recruit" class="btn-ghost" ${(city.recruitedThisSeason || (city.ap ?? 0) < 1 || g.treasuries[fac].gold < 150 || g.treasuries[fac].food < 150) ? 'disabled' : ''}>
-              ${city.recruitedThisSeason ? t('recruitedDone') : t('emergencyRecruit')}
+              ${city.recruitedThisSeason ? t('recruitedDone') : `${t('emergencyRecruit')} (${tPair('150錢/150糧', '150G/150F')})`}
             </button>
             <button id="btn-disband" class="btn-ghost" ${city.troops <= 100 ? 'disabled' : ''}>
               ${t('disband100')}
@@ -1334,6 +1567,7 @@ function renderDomesticScreen() {
         ? tData('specials', city.id, 'name', SPECIAL_BUILDINGS[city.id]?.name || '')
         : tData('buildings', bId, 'name', BUILDINGS[bId]?.name || '');
       showToast(res.toast || builtLabel);
+      evaluateAchievements(g);
       saveGame();
       renderDomesticScreen();
       if (appState.isoRenderer) {
@@ -1348,6 +1582,7 @@ function renderDomesticScreen() {
     if (!res.ok) return showToast(res.error);
     SFX.build();
     showToast(res.toast || tPair('建築升級成功！', 'Building upgraded!'));
+    evaluateAchievements(g);
     saveGame();
     renderDomesticScreen();
     if (appState.isoRenderer) {
@@ -1435,7 +1670,10 @@ function openTransferModal(fromCityId) {
       </div>
     `);
 
-    document.getElementById('btn-close-modal')?.addEventListener('click', closeModal);
+    document.getElementById('btn-close-modal')?.addEventListener('click', () => {
+      closeModal();
+      if (appState.screen === 'map') renderWorldMap();
+    });
     modalBox.querySelectorAll('[data-tr-city]').forEach((b) => {
       b.addEventListener('click', () => { targetId = b.dataset.trCity; SFX.click(); renderTransfer(); });
     });
@@ -1474,6 +1712,7 @@ function openTransferModal(fromCityId) {
         SFX.click();
         showToast(res.toast || tPair('已指派駐守武將', 'Governor assigned'));
         saveGame();
+        if (appState.screen === 'map') renderWorldMap();
         renderTransfer();
       });
     });
@@ -1677,7 +1916,6 @@ function openRosterModal() {
           <span style="font-size:12px; color:var(--ink-muted);">${t('stationedAt')}<strong style="color:#fff6dc;">${cityName}</strong></span>
           <div style="display:flex; gap:8px;">
             <button class="btn-primary" id="btn-detail-assign">${icon('castle', 14)} ${t('assignGovernor')}</button>
-            <button class="btn-ghost" id="btn-detail-close">${t('backToRoster')}</button>
           </div>
         </div>
       `, { wide: true });
@@ -1814,7 +2052,7 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
   const presetSlots = FORMATIONS[selectedFormation].gridSlots;
   const maxTroopsPool = isAttack ? origin.troops : (origin.troops + (origin.wounded || 0));
   const initialCount = Math.min(deployLimit, Math.max(1, Math.floor(maxTroopsPool / 100)));
-  const perSquadDefault = Math.max(100, Math.min(260, Math.floor(maxTroopsPool / initialCount / 10) * 10));
+  const perSquadDefault = Math.max(100, Math.min(250, Math.floor(maxTroopsPool / initialCount / 50) * 50));
 
   const squads = [];
   for (let i = 0; i < initialCount; i++) {
@@ -1938,7 +2176,7 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
             <div class="stepper-group">
               <button class="step-btn" data-sq-step="${idx}:-50" ${sq.troops <= 100 ? 'disabled' : ''}>-50</button>
               <span class="step-val">${sq.troops}</span>
-              <button class="step-btn" data-sq-step="${idx}:50" ${remainingCommon < 50 * curRatio || sq.troops + 50 > 500 ? 'disabled' : ''}>+50</button>
+              <button class="step-btn" data-sq-step="${idx}:50" ${(() => { const add = Math.min(50, 500 - sq.troops); return (sq.troops >= 500 || remainingCommon < add * curRatio) ? 'disabled' : ''; })()}>+50</button>
             </div>
             ${curRatio > 1 ? `<span style="font-size:10.5px; color:#fde68a;">${tPair(`耗 ${curCommonCost} 城兵`, `Uses ${curCommonCost}`)}</span>` : ''}
             ${squads.length > 1 ? `<button class="btn-ghost" data-remove-sq="${idx}" style="margin-left:auto;padding:3px 7px;font-size:11px;color:#fca5a5;border-color:rgba(239,68,68,0.45);">${t('removeSquad')}</button>` : ''}
@@ -2060,8 +2298,9 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
         const delta = parseInt(deltaStr, 10);
         const ratio = UNIT_TYPES[squads[idx].unitType]?.ratio || 1;
         if (delta > 0) {
-          if (remainingCommon < delta * ratio || squads[idx].troops + delta > 500) return;
-          squads[idx].troops += delta;
+          const add = Math.min(delta, 500 - squads[idx].troops);
+          if (add <= 0 || remainingCommon < add * ratio) return;
+          squads[idx].troops += add;
         } else {
           if (squads[idx].troops <= 100) return;
           squads[idx].troops = Math.max(100, squads[idx].troops + delta);
@@ -2241,7 +2480,13 @@ function launchBattle(stateRef, config, battleContext) {
   appState.battleContext = battleContext;
   SFX.setBgm('battle');
 
-  const engine = createBattleEngine(stateRef, config);
+  const engine = createBattleEngine(stateRef, {
+    ...config,
+    onPhase2Trigger: (eng) => {
+      SFX.warn();
+      openCoalitionPhase2Modal(eng);
+    },
+  });
   appState.battleEngine = engine;
 
   screenRoot.innerHTML = `
@@ -2275,6 +2520,7 @@ function launchBattle(stateRef, config, battleContext) {
             </div>
             <div class="fort-bar-track"><div id="hud-def-bar" class="fort-bar-fill" style="width:100%; background:#ef4444;"></div></div>
           </div>
+          <button id="btn-battle-tactic" class="btn-ghost" style="padding:4px 8px; font-size:11px; border-color:var(--gold-bright); color:var(--gold-bright);">${t('tacticGenerals')}</button>
           <button id="btn-battle-pause" class="btn-ghost" style="padding:4px 8px; font-size:11px;">${t('pause')}</button>
           <button id="btn-battle-speed" class="btn-ghost" style="padding:4px 8px; font-size:11px;">1x</button>
           <button id="btn-battle-mute" class="btn-icon" style="width:28px; height:28px;">${icon(SFX.muted ? 'volumeX' : 'volume2', 13)}</button>
@@ -2304,6 +2550,16 @@ function launchBattle(stateRef, config, battleContext) {
   const canvas = document.getElementById('battle-canvas');
   const renderer = createBattleRenderer(canvas);
   appState.battleRenderer = renderer;
+
+  const btnTactic = document.getElementById('btn-battle-tactic');
+  btnTactic?.addEventListener('click', () => {
+    const nextMode = engine.tacticMode === 'generals' ? 'fort' : 'generals';
+    engine.setTacticMode(nextMode);
+    btnTactic.textContent = nextMode === 'fort' ? t('tacticFort') : t('tacticGenerals');
+    btnTactic.style.borderColor = nextMode === 'fort' ? '#fca5a5' : 'var(--gold-bright)';
+    btnTactic.style.color = nextMode === 'fort' ? '#fca5a5' : 'var(--gold-bright)';
+    SFX.click();
+  });
 
   const btnPause = document.getElementById('btn-battle-pause');
   btnPause?.addEventListener('click', () => {
@@ -2361,6 +2617,7 @@ function launchBattle(stateRef, config, battleContext) {
   const defHpEl = document.getElementById('hud-def-hp');
   const defBarEl = document.getElementById('hud-def-bar');
   const timeEl = document.getElementById('hud-battle-time');
+  let lastLowGrainSec = -1;
   const gaugeFill = document.getElementById('hud-gauge-fill');
   const gaugeVal = document.getElementById('hud-gauge-val');
   const buffsEl = document.getElementById('hud-battle-buffs');
@@ -2383,6 +2640,13 @@ function launchBattle(stateRef, config, battleContext) {
     defHpEl.textContent = Math.max(0, Math.round(engine.forts.defender.hp));
     defBarEl.style.width = `${Math.max(0, (engine.forts.defender.hp / engine.forts.defender.maxHp) * 100)}%`;
     timeEl.textContent = `${Math.max(0, engine.timeLeft).toFixed(1)}s`;
+    const lowGrain = engine.timeLeft > 0 && engine.timeLeft <= 5.0;
+    timeEl.classList.toggle('low-grain-pulse', lowGrain);
+    const secCeil = Math.ceil(engine.timeLeft);
+    if (lowGrain && secCeil !== lastLowGrainSec) {
+      lastLowGrainSec = secCeil;
+      SFX.warn();
+    }
 
     const gPct = Math.min(100, Math.round(engine.gauge));
     gaugeFill.style.width = `${gPct}%`;
@@ -2468,7 +2732,7 @@ function onBattleFinished(outcome) {
       handleSeasonStepResult(next);
       return;
     }
-    const goWorld = () => runInkTransition(tPair('凱旋班師', 'Return to Map'), tSeasonLabel(g.season), tPair('重整軍備・再圖天下', 'Regroup & Expand'), () => renderWorldMap());
+    const goWorld = () => runInkTransition(outcome.playerWon ? tPair('凱旋班師', 'Return to Map') : tPair('整軍撤退', 'Regroup & Retreat'), tSeasonLabel(g.season), outcome.playerWon ? tPair('乘勝追擊・一統中原', 'Press the Advantage') : tPair('重整軍備・再圖天下', 'Regroup & Rebuild'), () => renderWorldMap());
     if (report.promotion) {
       openPromotionModal(report.promotion, goWorld);
     } else {
@@ -2496,14 +2760,78 @@ function openPromotionModal(rank, onDone) {
         )}
       </div>
     </div>
-    <div class="modal-footer">
+    <div class="modal-footer" style="flex-wrap:wrap;">
+      ${(rank.minCities >= 6) ? `<button id="btn-promo-share" class="btn-ghost">${t('export916')}</button>` : ''}
       <button id="btn-promo-ok" class="btn-primary">${t('promoAccept')}</button>
     </div>
   `, { closeOnBackdrop: false });
+  document.getElementById('btn-promo-share')?.addEventListener('click', () => {
+    SFX.click();
+    if (appState.game) exportShareCard(computeHallOfFameSummary(appState.game), '9:16');
+  });
   document.getElementById('btn-promo-ok')?.addEventListener('click', () => {
     SFX.click();
     closeModal();
     if (onDone) onDone();
+  });
+}
+
+function openFinalCoalitionModal(coreCity) {
+  const cName = tData('cities', coreCity.id, 'name', coreCity.name);
+  SFX.warn();
+  openModal(`
+    <div class="modal-header">
+      <div class="modal-title" style="color:#fca5a5;">${icon('flame', 16)} ${t('coalitionTitle')}</div>
+    </div>
+    <div style="text-align:center;">
+      <img src="./assets/events/final-coalition.webp" alt="${t('coalitionTitle')}" style="width:100%;max-height:220px;object-fit:cover;border-radius:8px;border:1px solid rgba(239,68,68,0.6);margin-bottom:10px;" />
+      <div style="font-size:14px;font-weight:900;color:#fde047;margin-bottom:6px;">
+        ${tPair(`殘餘群雄於【${cName}】結盟死守！`, `Remaining Warlords Rally at ${cName}!`)}
+      </div>
+      <div style="font-size:12.5px;color:var(--ink-text);line-height:1.55;">
+        ${tPair(
+          `天下震動！剩餘五位 Lv.9 精銳名將率 2,500 頂級大軍死守 <strong>${cName}</strong>。只要正面擊潰天下聯軍，剩餘敵城將全數投降、瞬間一統十二名城！`,
+          `Five Lv.9 elite commanders hold <strong>${cName}</strong> with 2,500 top-tier troops. Shatter the Grand Coalition and all remaining cities will surrender immediately!`
+        )}
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button id="btn-coalition-ok" class="btn-danger">${icon('swords', 14)} ${tPair('迎戰天下聯軍', 'Face the Coalition')}</button>
+    </div>
+  `, { closeOnBackdrop: false });
+  document.getElementById('btn-coalition-ok')?.addEventListener('click', () => {
+    SFX.click();
+    closeModal();
+    appState.selectedCityId = coreCity.id;
+    renderWorldMap();
+  });
+}
+
+function openCoalitionPhase2Modal(eng) {
+  openModal(`
+    <div class="modal-header">
+      <div class="modal-title" style="color:#fca5a5;">${icon('flame', 16)} ${t('coalitionPhase2Title')}</div>
+    </div>
+    <div style="text-align:center;">
+      <img src="./assets/events/final-coalition-phase2.webp" alt="${t('coalitionPhase2Title')}" style="width:100%;max-height:210px;object-fit:cover;border-radius:8px;border:1px solid rgba(239,68,68,0.65);margin-bottom:10px;" />
+      <div style="font-size:13.5px;font-weight:900;color:#fde047;margin-bottom:6px;">
+        ${tPair('軍糧殆盡・兩軍皆無退路！', 'Rations Exhausted — No Retreat!')}
+      </div>
+      <div style="font-size:12px;color:var(--ink-text);line-height:1.55;">
+        ${tPair(
+          '焚毀輜重、擂裂戰鼓！雙方部隊立即獲得 <strong>ATK +35%｜SPD +15%｜蓄氣 +25%</strong>，並獲得最後 <strong>+25 秒</strong> 死戰時限！',
+          'Burn the grain carts! Both armies gain <strong>ATK +35%, SPD +15%, Gauge +25%</strong> for a final <strong>+25s</strong> deathmatch!'
+        )}
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button id="btn-phase2-go" class="btn-danger" style="width:100%;">${icon('swords', 14)} ${t('coalitionPhase2Btn')}</button>
+    </div>
+  `, { closeOnBackdrop: false });
+  document.getElementById('btn-phase2-go')?.addEventListener('click', () => {
+    SFX.click();
+    closeModal();
+    eng.activatePhase2();
   });
 }
 
@@ -2655,6 +2983,19 @@ function exportShareCard(summary, ratioMode = '9:16') {
     ctx.textAlign = 'left';
   });
 
+  const topMedals = getTopUnlockedMedals(3);
+  if (topMedals.length > 0) {
+    const medalY = ratioMode === '4:5' ? 1140 : 1240;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#d4a853';
+    ctx.font = 'bold 28px sans-serif';
+    ctx.fillText(tPair('墨甲勳章榮譽', 'INKSTEEL MEDALS'), w / 2, medalY);
+    const chipText = topMedals.map((m) => `【${getLang() === 'en' ? m.nameEn : m.name}】`).join('  ');
+    ctx.fillStyle = '#fde047';
+    ctx.font = 'bold 32px serif';
+    ctx.fillText(chipText, w / 2, medalY + 54);
+  }
+
   ctx.textAlign = 'center';
   ctx.fillStyle = '#d4a853';
   ctx.font = 'bold 34px sans-serif';
@@ -2669,6 +3010,7 @@ function exportShareCard(summary, ratioMode = '9:16') {
 
 function openGameOverModal() {
   const g = appState.game;
+  evaluateAchievements(g);
   const summary = computeHallOfFameSummary(g);
   recordDiscoveredGenerals(summary.collectedGenerals || []);
   if (summary.unified) {
@@ -3151,6 +3493,7 @@ function openPendingBranchTalentModal(onComplete = null) {
       const res = chooseGeneralBranchTalent(g, gid, btn.dataset.branchId);
       if (res.ok) {
         showToast(res.toast);
+        evaluateAchievements(g);
         saveGame();
       }
       closeModal();
@@ -3222,7 +3565,12 @@ function openMarketModal() {
   let selectedSlotIdx = 0;
   let selectedWhUid = null;
   let whTab = 'all';
-  let playedOpenAnim = false;
+  let showTierInfo = false;
+  let shouldUnrollOnce = g.market && g.market.unrollPlayedSeason !== g.season;
+  if (shouldUnrollOnce) {
+    g.market.unrollPlayedSeason = g.season;
+    saveGame();
+  }
 
   const hasLegendaryOnShelf = () => (g.market?.shelf || []).some((sl) => !sl.sold && ITEMS[sl.itemId]?.tier === 'gold');
   let merchantLine = hasLegendaryOnShelf()
@@ -3235,8 +3583,42 @@ function openMarketModal() {
     const shelf = g.market?.shelf || [];
     const selSlot = shelf[selectedSlotIdx] || shelf[0];
     const selMeta = selSlot ? ITEMS[selSlot.itemId] : null;
-    const animClass = playedOpenAnim ? '' : 'market-unroll-anim';
-    playedOpenAnim = true;
+    const animClass = shouldUnrollOnce ? 'market-unroll-anim' : '';
+    shouldUnrollOnce = false;
+
+    const allSoldOut = shelf.length > 0 && shelf.every((sl) => sl.sold);
+    const canManualRefresh = cfg.maxManualRefresh > 0 && cfg.usedRefresh < cfg.maxManualRefresh;
+    const refreshDisabled = !canManualRefresh || tr.gold < cfg.nextRefreshCost;
+    const refreshBtnLabel = cfg.maxManualRefresh <= 0
+      ? tPair('手動刷新（T2 開放）', 'Refresh (Tier 2)')
+      : (!canManualRefresh
+        ? t('marketRefreshed')
+        : tPair(`手動刷新 (${cfg.nextRefreshCost}錢 · ${cfg.usedRefresh}/${cfg.maxManualRefresh})`, `Refresh (${cfg.nextRefreshCost}G · ${cfg.usedRefresh}/${cfg.maxManualRefresh})`));
+
+    const allLegendaries = ITEM_LIST.filter((i) => i.tier === 'gold' && !i.shopExclude);
+    const ownedGoldSet = new Set((g.warehouse || []).map((w) => w.itemId));
+    const tierInfoHtml = showTierInfo ? `
+      <div class="market-tier-popover">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+          <strong style="color:var(--gold-bright);font-size:11.5px;">${t('marketTierRulesTitle')}（${tPair(`目前 T${cfg.tier}`, `Current T${cfg.tier}`)}）</strong>
+          <button class="btn-ghost" id="btn-close-tier-info" style="padding:1px 6px;font-size:10px;">${t('close')}</button>
+        </div>
+        <div style="font-size:10.5px;color:#e7e5e4;line-height:1.45;margin-bottom:6px;">
+          <div style="${cfg.tier === 1 ? 'color:#fde047;font-weight:700;' : ''}">${tPair('T1（第1季起）：2格｜白裝消耗品｜不可刷新', 'T1 (S1): 2 Slots | White consumables | Refresh locked')}</div>
+          <div style="${cfg.tier === 2 ? 'color:#fde047;font-weight:700;' : ''}">${tPair('T2（3城或Lv.2城≥1）：3格｜開放藍裝＋10%傳說｜刷新1次(80錢)', 'T2 (3 cities or Lv.2≥1): 3 Slots | Blue + 10% Gold | 1 Refresh (80G)')}</div>
+          <div style="${cfg.tier === 3 ? 'color:#fde047;font-weight:700;' : ''}">${tPair('T3（6城或Lv.2城≥2）：4格｜18%傳說｜刷新2次(80/240錢)', 'T3 (6 cities or Lv.2≥2): 4 Slots | 18% Gold | 2 Refreshes (80/240G)')}</div>
+          <div style="${cfg.tier === 4 ? 'color:#fde047;font-weight:700;' : ''}">${tPair('T4（洛陽/長安/建業/梓潼或Lv.3城）：5格｜28%傳說｜秘庫特調(1200錢)', 'T4 (Luoyang/Changan/Jianye/Zitong or Lv.3): 5 Slots | 28% Gold | Secret Vault (1200G)')}</div>
+        </div>
+        <div style="font-size:10.5px;color:var(--gold-soft);font-weight:700;margin-bottom:3px;">${tPair(`傳說奇珍圖鑑 (${allLegendaries.filter((x) => ownedGoldSet.has(x.id)).length}/${allLegendaries.length})`, `Legendary Checklist (${allLegendaries.filter((x) => ownedGoldSet.has(x.id)).length}/${allLegendaries.length})`)}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:4px;">
+          ${allLegendaries.map((lg) => {
+            const owned = ownedGoldSet.has(lg.id);
+            const nm = tData('items', lg.id, 'name', lg.name);
+            return `<span class="pill ${owned ? 'pill-gold' : ''}" style="font-size:10px;opacity:${owned ? 1 : 0.55};">${owned ? '✓ ' : ''}${nm}</span>`;
+          }).join('')}
+        </div>
+      </div>
+    ` : '';
 
     const shelfHtml = shelf.map((sl, idx) => {
       const meta = ITEMS[sl.itemId];
@@ -3353,16 +3735,27 @@ function openMarketModal() {
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;flex-shrink:0;">
           <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
             <span class="pill pill-gold">${icon('coins', 12)} ${tr.gold}</span>
-            <span class="pill">${t('marketGoldRate')} ${cfg.goldPct}% (${cfg.slots} ${tPair('格', 'Slots')})</span>
+            <button class="pill pill-clickable" id="btn-mk-tier-info" type="button" title="${t('marketTierRulesTitle')}">
+              T${cfg.tier} · ${t('marketGoldRate')} ${cfg.goldPct}% (${cfg.slots}${tPair('格', ' Slots')}) ${icon('info', 11)}
+            </button>
           </div>
-          <button class="btn-ghost" id="btn-mk-refresh" style="font-size:11.5px;padding:4px 10px;" ${(g.market?.manualRefreshedThisSeason || tr.gold < MARKET_MANUAL_REFRESH_COST) ? 'disabled' : ''}>
-            ${g.market?.manualRefreshedThisSeason ? t('marketRefreshed') : t('marketRefresh')}
-          </button>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            ${cfg.hasSecretVault ? `
+              <button class="btn-primary" id="btn-mk-secret-vault" style="font-size:11px;padding:4px 10px;" ${(cfg.secretVaultUsed || tr.gold < MARKET_SECRET_VAULT_COST) ? 'disabled' : ''}>
+                ${cfg.secretVaultUsed ? t('marketSecretVaultUsed') : t('marketSecretVaultBtn')}
+              </button>
+            ` : ''}
+            <button class="btn-ghost" id="btn-mk-refresh" style="font-size:11px;padding:4px 10px;" ${refreshDisabled ? 'disabled' : ''}>
+              ${refreshBtnLabel}
+            </button>
+          </div>
         </div>
+        ${tierInfoHtml}
 
         <div class="market-split">
           <div class="market-pane">
             <div class="market-shelf-grid">${shelfHtml}</div>
+            ${(allSoldOut && !canManualRefresh) ? `<div class="market-restock-hint">${t('marketRestockHint')}</div>` : ''}
           </div>
           <div class="market-right-col">
             <div class="market-merchant-stage">
@@ -3398,6 +3791,22 @@ function openMarketModal() {
       else if (appState.screen === 'domestic') renderDomesticScreen();
     });
     document.getElementById('btn-mk-to-wh')?.addEventListener('click', () => { SFX.click(); openWarehouseModal(); });
+    document.getElementById('btn-mk-tier-info')?.addEventListener('click', () => { SFX.click(); showTierInfo = !showTierInfo; render(); });
+    document.getElementById('btn-close-tier-info')?.addEventListener('click', () => { SFX.click(); showTierInfo = false; render(); });
+    document.getElementById('btn-mk-secret-vault')?.addEventListener('click', () => {
+      const r = buySecretVaultItem(g);
+      if (r.ok) {
+        SFX.win();
+        const nm = r.item ? tData('items', r.item.id, 'name', r.item.name) : '';
+        showToast(tPair(`秘庫特調入手：【${nm}】！`, `Secret Vault acquired: ${nm}!`));
+        merchantLine = tPair(`秘庫珍藏已奉上【${nm}】，願主公如虎添翼！`, `From the Secret Vault: ${nm}! May it bring you victory!`);
+        evaluateAchievements(g);
+        saveGame();
+        render();
+      } else {
+        showToast(r.error);
+      }
+    });
     document.getElementById('btn-mk-refresh')?.addEventListener('click', () => {
       const r = refreshMarketShelf(g, true);
       if (r.ok) {
@@ -3439,6 +3848,7 @@ function openMarketModal() {
           SFX.build();
           showToast(r.toast);
           merchantLine = tPair('好眼光！這件寶物配您麾下名將再合適不過！', 'Splendid choice! Worthy of your finest generals!');
+          evaluateAchievements(g);
           saveGame();
           render();
         } else {
@@ -3481,11 +3891,13 @@ function openWarehouseModal(initialTab = 'all') {
       else showToast(r.error);
       return;
     }
-    if (itemId === 'c1_wine') {
+    if (itemId === 'c1_wine' || itemId === 'c4_taigong') {
+      const isTaigong = itemId === 'c4_taigong';
+      const xpAmt = isTaigong ? 400 : 150;
       const myGens = getFactionGenerals(g, g.playerFaction);
       openModal(`
         <div class="modal-header">
-          <div class="modal-title">${tData('items', 'c1_wine', 'name', ITEMS.c1_wine.name)} (+150 EXP)</div>
+          <div class="modal-title">${tData('items', itemId, 'name', ITEMS[itemId].name)} (+${xpAmt} EXP)</div>
           <button class="btn-ghost" id="btn-c-back">${t('close')}</button>
         </div>
         <div style="display:flex;flex-direction:column;gap:6px;max-height:55dvh;overflow-y:auto;">
@@ -3509,10 +3921,11 @@ function openWarehouseModal(initialTab = 'all') {
       document.getElementById('btn-c-back')?.addEventListener('click', () => { SFX.click(); render(); });
       modalBox.querySelectorAll('[data-wine-gen]').forEach((btn) => {
         btn.addEventListener('click', () => {
-          const r = useConsumableWine(g, btn.dataset.wineGen);
+          const r = isTaigong ? useConsumableTaigong(g, btn.dataset.wineGen) : useConsumableWine(g, btn.dataset.wineGen);
           if (r.ok) {
             SFX.build();
             showToast(r.toast);
+            evaluateAchievements(g);
             saveGame();
             if (g.pendingBranchChoices?.length > 0) {
               openPendingBranchTalentModal(() => render());
@@ -3581,7 +3994,7 @@ function openWarehouseModal(initialTab = 'all') {
               <div class="item-icon-box" style="width:38px;height:38px;"><img src="${m.img}" alt="${iName}" /></div>
               <div style="flex:1;min-width:0;">
                 <div style="font-size:12px;font-weight:800;color:${m.tier === 'gold' ? '#fde047' : m.tier === 'blue' ? '#93c5fd' : '#f1f5f9'};">${iName}${(w.qty || 1) > 1 ? ` ×${w.qty}` : ''}</div>
-                <div style="font-size:10.5px;color:var(--ink-muted);">${eqBy ? `🔒 ${eqBy} ${t('whEquippedBy')}` : tData('items', m.id, 'desc', m.desc)}</div>
+                <div style="font-size:10.5px;color:var(--ink-muted);">${eqBy ? `${icon('lock', 10)} ${eqBy} ${t('whEquippedBy')}` : tData('items', m.id, 'desc', m.desc)}</div>
               </div>
             </div>
           `;
@@ -3615,7 +4028,7 @@ function openWarehouseModal(initialTab = 'all') {
           <div style="display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
             ${eqBy ? `<button class="btn-ghost" id="btn-wh-unequip" style="font-size:11px;padding:4px 9px;">${t('whUnequipBtn')}</button>` : ''}
             ${(!eqBy && selMeta.tier === 'blue' && selMeta.sellPrice > 0) ? `<button class="btn-danger" id="btn-wh-sell" style="font-size:11px;padding:4px 9px;">${t('whSell')} (+${selMeta.sellPrice})</button>` : ''}
-            ${selMeta.lockedNoSell ? `<span class="pill pill-gold" style="font-size:10px;">🔒 ${t('whLockedNoSell')}</span>` : ''}
+            ${selMeta.lockedNoSell ? `<span class="pill pill-gold" style="font-size:10px;">${icon('lock', 10)} ${t('whLockedNoSell')}</span>` : ''}
           </div>
           <div style="font-size:11.5px;font-weight:800;color:var(--gold-soft);margin-bottom:4px;">${eqBy ? t('whTransferBtn') : t('whGrantBtn')} (0 AP)</div>
           <div style="display:flex;flex-direction:column;gap:4px;">
