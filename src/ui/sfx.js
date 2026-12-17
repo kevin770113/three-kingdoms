@@ -9,6 +9,7 @@ const BGM_TRACKS = {
   battle: './assets/audio/bgm-battle.mp3',
   victory: './assets/audio/victory-unification.mp3',
 };
+const BGM_MODES = ['domestic', 'battle', 'victory'];
 
 const AUDIO_PREFS_KEY = 'tk_v32_audio_prefs';
 const CROSSFADE_SEC = 2.0;
@@ -22,7 +23,7 @@ class AudioEngine {
     this.sfxVolume = 0.85;
     this.currentMode = 'none';
     this.unlocked = false;
-    this.decks = { domestic: null, battle: null };
+    this.decks = { domestic: null, battle: null, victory: null };
     this.loopTimer = null;
     this._loadPrefs();
   }
@@ -122,15 +123,19 @@ class AudioEngine {
     return { mode, players: [a, b], active: 0, fading: false, gain: 0, targetGain: 0, broken: false };
   }
 
+  setBgmMode(mode) {
+    return this.setBgm(mode);
+  }
+
   setBgm(mode) {
-    if (mode !== 'domestic' && mode !== 'battle') mode = 'none';
+    if (!BGM_MODES.includes(mode)) mode = 'none';
     if (this.currentMode === mode) {
       if (mode !== 'none' && !this.muted && this.unlocked && this.bgmVolume > 0) this._ensureDeckPlaying(mode);
       return;
     }
     this.currentMode = mode;
 
-    for (const k of ['domestic', 'battle']) {
+    for (const k of BGM_MODES) {
       if (k === mode) {
         if (!this.decks[k]) this.decks[k] = this._createDeck(k);
         if (this.decks[k]) this.decks[k].targetGain = 1;
@@ -156,7 +161,7 @@ class AudioEngine {
   }
 
   _syncAllBgmVolume() {
-    for (const k of ['domestic', 'battle']) {
+    for (const k of BGM_MODES) {
       const d = this.decks[k];
       if (!d) continue;
       const cur = d.players[d.active];
@@ -178,7 +183,7 @@ class AudioEngine {
   }
 
   _tickBgm(dt) {
-    for (const k of ['domestic', 'battle']) {
+    for (const k of BGM_MODES) {
       const d = this.decks[k];
       if (!d || d.broken) continue;
 

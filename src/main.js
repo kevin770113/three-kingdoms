@@ -3052,10 +3052,11 @@ function drawMedalEmblem(ctx, cx, cy, r, medal) {
   ctx.restore();
 }
 
-async function renderShareCardCanvas(summary, ratioMode = '9:16', medalsOverride = null) {
-  const w = 1080;
-  const h = ratioMode === '4:5' ? 1350 : 1920;
+async function renderShareCardCanvas(summary, ratioMode = '16:9', medalsOverride = null) {
+  const isWide = ratioMode === '16:9';
   const isTall = ratioMode === '9:16';
+  const w = isWide ? 1920 : 1080;
+  const h = isWide ? 1080 : (ratioMode === '4:5' ? 1350 : 1920);
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -3067,6 +3068,182 @@ async function renderShareCardCanvas(summary, ratioMode = '9:16', medalsOverride
   const bgSrc = summary.unified ? './assets/events/unification-victory.webp' : './assets/events/final-coalition.webp';
   const [bgImg, mvpImg] = await Promise.all([loadImageSafe(bgSrc), loadImageSafe(mvpMeta?.cardImg)]);
 
+  const facDisp = tData('factions', summary.faction, 'name', summary.factionName);
+  const medals = Array.isArray(medalsOverride) ? medalsOverride : getTopUnlockedMedals(3);
+  const medalsToDraw = medals.length > 0 ? medals.slice(0, 3) : ACHIEVEMENTS.slice(0, 3);
+  const validSeals = (Array.isArray(summary.earnedSeals) ? summary.earnedSeals : [])
+    .map((sid) => FREE_MODE_MODIFIERS.find((x) => x.id === sid))
+    .filter(Boolean);
+  const statItems = [
+    [tPair('歷經季數', 'SEASONS'), `${summary.seasons}`],
+    [tPair('總勝率', 'WIN RATE'), `${summary.winRate}%`],
+    [tPair('麾下名將', 'GENERALS'), `${summary.generalsCount}`],
+    [tPair('最高繁榮', 'PROSPERITY'), `${summary.maxCityProsperity}`],
+  ];
+
+  if (isWide) {
+    // ===== 16:9 橫幅霸業主視覺海報 (1920x1080) =====
+    const baseGrad = ctx.createLinearGradient(0, 0, w, h);
+    baseGrad.addColorStop(0, '#140d07');
+    baseGrad.addColorStop(0.55, '#1d130b');
+    baseGrad.addColorStop(1, '#0b0704');
+    ctx.fillStyle = baseGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    if (bgImg) {
+      ctx.save();
+      const sc = Math.max(w / bgImg.width, h / bgImg.height);
+      const dw = bgImg.width * sc;
+      const dh = bgImg.height * sc;
+      ctx.drawImage(bgImg, (w - dw) / 2, (h - dh) / 2, dw, dh);
+      // 左側與底部水墨暗角，讓大字與勳章清晰立體
+      const leftFade = ctx.createLinearGradient(0, 0, w * 0.78, 0);
+      leftFade.addColorStop(0, 'rgba(13, 8, 5, 0.90)');
+      leftFade.addColorStop(0.52, 'rgba(16, 10, 6, 0.68)');
+      leftFade.addColorStop(1, 'rgba(13, 8, 5, 0.22)');
+      ctx.fillStyle = leftFade;
+      ctx.fillRect(0, 0, w, h);
+
+      const botFade = ctx.createLinearGradient(0, h * 0.42, 0, h);
+      botFade.addColorStop(0, 'rgba(13, 8, 5, 0)');
+      botFade.addColorStop(0.62, 'rgba(13, 8, 5, 0.65)');
+      botFade.addColorStop(1, 'rgba(10, 6, 4, 0.94)');
+      ctx.fillStyle = botFade;
+      ctx.fillRect(0, 0, w, h);
+      ctx.restore();
+    }
+
+    // 雙層墨金御框
+    ctx.strokeStyle = '#d4a853';
+    ctx.lineWidth = 7;
+    ctx.strokeRect(28, 28, w - 56, h - 56);
+    ctx.strokeStyle = 'rgba(253, 224, 71, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(44, 44, w - 88, h - 88);
+
+    // 左上：勢力印璽＋書法主標題
+    ctx.save();
+    ctx.fillStyle = '#991b1b';
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 3.5;
+    ctx.fillRect(88, 86, 118, 118);
+    ctx.strokeRect(88, 86, 118, 118);
+    ctx.fillStyle = '#fff6dc';
+    ctx.font = 'bold 62px serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(facDisp.slice(0, 1), 147, 168);
+    ctx.restore();
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 30px sans-serif';
+    ctx.fillText(tPair('墨甲三國・霸業戰報', 'INKSTEEL KINGDOMS · CAMPAIGN REPORT'), 234, 126);
+
+    ctx.fillStyle = summary.unified ? '#fde047' : '#fca5a5';
+    ctx.font = 'bold 84px serif';
+    ctx.fillText(summary.unified ? tPair('天下一統', 'GRAND UNIFICATION') : tPair('沙場征戰', 'CAMPAIGN CHRONICLE'), 230, 212);
+
+    ctx.fillStyle = '#f3e9d2';
+    ctx.font = 'bold 30px sans-serif';
+    ctx.fillText(
+      summary.unified
+        ? tPair(`十二名城歸心・${facDisp}定鼎九州｜${summary.chronicle}`, `All 12 Cities Unified under ${facDisp} · ${summary.seasons} Seasons`)
+        : tPair(`${facDisp}・${summary.chronicle}`, `${facDisp} · ${summary.seasons} Seasons`),
+      90,
+      268
+    );
+
+    // 左中：3 枚大尺寸立體八角墨金勳章
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#d4a853';
+    ctx.font = 'bold 26px sans-serif';
+    ctx.fillText(tPair('── 墨甲榮譽勳章 ──', '── INKSTEEL HONOR MEDALS ──'), 90, 356);
+
+    const medR = 76;
+    const medGap = 270;
+    const medStartX = 195;
+    const medCy = 472;
+    medalsToDraw.forEach((m, idx) => {
+      drawMedalEmblem(ctx, medStartX + idx * medGap, medCy, medR, m);
+    });
+
+    // 左下：4 格戰績膠囊＋自由模式金印
+    const statsY = 678;
+    const boxW = 262;
+    const boxH = 152;
+    const boxGap = 24;
+    const bx0 = 88;
+    statItems.forEach(([k, v], i) => {
+      const bx = bx0 + i * (boxW + boxGap);
+      ctx.fillStyle = 'rgba(20, 13, 8, 0.78)';
+      ctx.strokeStyle = 'rgba(212, 168, 83, 0.58)';
+      ctx.lineWidth = 2.5;
+      ctx.fillRect(bx, statsY, boxW, boxH);
+      ctx.strokeRect(bx, statsY, boxW, boxH);
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#d6c6ac';
+      ctx.font = 'bold 25px sans-serif';
+      ctx.fillText(k, bx + boxW / 2, statsY + 48);
+
+      ctx.fillStyle = '#fff6dc';
+      ctx.font = 'bold 50px serif';
+      ctx.fillText(v, bx + boxW / 2, statsY + 116);
+    });
+
+    if (validSeals.length > 0) {
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#fde68a';
+      ctx.font = 'bold 26px serif';
+      const sealTxt = validSeals.map((m) => `【${tData('modifiers', m.id, 'sealName', m.sealName)}】`).join('  ');
+      ctx.fillText(sealTxt, 88, 892);
+    }
+
+    // 右側：大尺寸 MVP 名將英雄立繪框
+    if (mvpImg) {
+      ctx.save();
+      const pw = 450;
+      const ph = 680;
+      const px = w - pw - 96;
+      const py = 126;
+      ctx.shadowColor = 'rgba(212, 168, 83, 0.5)';
+      ctx.shadowBlur = 32;
+      ctx.strokeStyle = '#d4a853';
+      ctx.lineWidth = 5;
+      ctx.strokeRect(px, py, pw, ph);
+      ctx.shadowBlur = 0;
+
+      ctx.beginPath();
+      ctx.rect(px, py, pw, ph);
+      ctx.clip();
+      const sc = Math.max(pw / mvpImg.width, ph / mvpImg.height);
+      const mw = mvpImg.width * sc;
+      const mh = mvpImg.height * sc;
+      ctx.drawImage(mvpImg, px + (pw - mw) / 2, py, mw, mh);
+
+      const mFade = ctx.createLinearGradient(0, py + ph * 0.65, 0, py + ph);
+      mFade.addColorStop(0, 'rgba(14, 9, 6, 0)');
+      mFade.addColorStop(1, 'rgba(14, 9, 6, 0.94)');
+      ctx.fillStyle = mFade;
+      ctx.fillRect(px, py, pw, ph);
+
+      ctx.fillStyle = '#fde047';
+      ctx.font = 'bold 34px serif';
+      ctx.textAlign = 'center';
+      const mvpName = tData('generals', mvpId, 'name', mvpMeta?.name || '');
+      ctx.fillText(`MVP · ${mvpName}`, px + pw / 2, py + ph - 28);
+      ctx.restore();
+    }
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#d4a853';
+    ctx.font = 'bold 26px sans-serif';
+    ctx.fillText('Kintovale Studio ｜ three-kingdoms-93b.pages.dev', 90, h - 84);
+
+    return { canvas, dataUrl: canvas.toDataURL('image/png') };
+  }
+
+  // ===== 9:16 限動版 / 4:5 貼文版 =====
   const baseGrad = ctx.createLinearGradient(0, 0, 0, h);
   baseGrad.addColorStop(0, '#181009');
   baseGrad.addColorStop(0.55, '#1e140c');
@@ -3132,7 +3309,6 @@ async function renderShareCardCanvas(summary, ratioMode = '9:16', medalsOverride
   ctx.lineWidth = 2;
   ctx.strokeRect(46, 46, w - 92, h - 92);
 
-  const facDisp = tData('factions', summary.faction, 'name', summary.factionName);
   ctx.save();
   ctx.fillStyle = '#991b1b';
   ctx.strokeStyle = '#fde047';
@@ -3164,10 +3340,7 @@ async function renderShareCardCanvas(summary, ratioMode = '9:16', medalsOverride
     isTall ? 310 : 252
   );
 
-  const medals = Array.isArray(medalsOverride) ? medalsOverride : getTopUnlockedMedals(3);
-  const medalsToDraw = medals.length > 0 ? medals.slice(0, 3) : ACHIEVEMENTS.slice(0, 3);
   const medalSectionY = isTall ? 930 : 665;
-
   ctx.textAlign = 'center';
   ctx.fillStyle = '#d4a853';
   ctx.font = 'bold 28px sans-serif';
@@ -3183,12 +3356,6 @@ async function renderShareCardCanvas(summary, ratioMode = '9:16', medalsOverride
   });
 
   const statsY = isTall ? 1310 : 940;
-  const statItems = [
-    [tPair('歷經季數', 'SEASONS'), `${summary.seasons}`],
-    [tPair('總勝率', 'WIN RATE'), `${summary.winRate}%`],
-    [tPair('麾下名將', 'GENERALS'), `${summary.generalsCount}`],
-    [tPair('最高繁榮', 'PROSPERITY'), `${summary.maxCityProsperity}`],
-  ];
   const boxW = 216;
   const boxH = isTall ? 148 : 126;
   const boxGap = 24;
@@ -3213,15 +3380,12 @@ async function renderShareCardCanvas(summary, ratioMode = '9:16', medalsOverride
     ctx.fillText(v, bx + boxW / 2, statsY + (isTall ? 112 : 96));
   });
 
-  if (Array.isArray(summary.earnedSeals) && summary.earnedSeals.length > 0) {
+  if (validSeals.length > 0) {
     const sealY = statsY + boxH + (isTall ? 74 : 52);
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#fca5a5';
+    ctx.fillStyle = '#fde68a';
     ctx.font = 'bold 26px serif';
-    const sealTxt = summary.earnedSeals.map((sid) => {
-      const m = FREE_MODE_MODIFIERS.find((x) => x.id === sid);
-      return `[${m ? tData('modifiers', m.id, 'sealName', m.sealName) : sid}]`;
-    }).join('  ');
+    const sealTxt = validSeals.map((m) => `【${tData('modifiers', m.id, 'sealName', m.sealName)}】`).join('  ');
     ctx.fillText(sealTxt, w / 2, sealY);
   }
 
@@ -3234,14 +3398,14 @@ async function renderShareCardCanvas(summary, ratioMode = '9:16', medalsOverride
 }
 
 function playUnificationCutscene(onDone) {
-  SFX.setBgmMode('none');
+  try { SFX.setBgm('none'); } catch {}
   let finished = false;
   let victoryBgmStarted = false;
 
   const startVictoryBgm = () => {
     if (victoryBgmStarted) return;
     victoryBgmStarted = true;
-    SFX.setBgmMode('victory');
+    try { SFX.setBgm('victory'); } catch {}
   };
 
   const overlay = document.createElement('div');
@@ -3265,11 +3429,13 @@ function playUnificationCutscene(onDone) {
   const fbImg = overlay.querySelector('#unif-fallback-img');
   const unmuteBtn = overlay.querySelector('#btn-unif-unmute');
   let fallbackTimer = null;
+  let safetyTimer = null;
 
   const finish = () => {
     if (finished) return;
     finished = true;
     if (fallbackTimer) clearTimeout(fallbackTimer);
+    if (safetyTimer) clearTimeout(safetyTimer);
     startVictoryBgm();
     try { video.pause(); } catch {}
     overlay.classList.add('fade-out');
@@ -3283,9 +3449,11 @@ function playUnificationCutscene(onDone) {
     if (finished) return;
     video.classList.add('hidden');
     fbImg.classList.remove('hidden');
-    setTimeout(() => startVictoryBgm(), 2600);
+    setTimeout(() => startVictoryBgm(), 2400);
     fallbackTimer = setTimeout(() => finish(), 4400);
   };
+
+  safetyTimer = setTimeout(() => finish(), 7200);
 
   overlay.querySelector('#btn-unif-skip')?.addEventListener('click', () => {
     SFX.click();
@@ -3303,7 +3471,7 @@ function playUnificationCutscene(onDone) {
   video.addEventListener('timeupdate', () => {
     if (!video.duration || !Number.isFinite(video.duration)) return;
     const rem = video.duration - video.currentTime;
-    if (rem <= 1.2 || video.currentTime >= 4.2) {
+    if (rem <= 1.2 || video.currentTime >= 3.8) {
       startVictoryBgm();
     }
   });
@@ -3319,81 +3487,113 @@ function playUnificationCutscene(onDone) {
 }
 
 function openShareCardPreviewModal(summary, { isGameOver = false, previewMedals = null } = {}) {
-  let ratioMode = '9:16';
-  let currentDataUrl = null;
-  let currentCanvas = null;
+  let exportRatio = '16:9';
+  let wideCache = null;
 
-  async function renderPreview() {
-    const medals = Array.isArray(previewMedals) ? previewMedals : getTopUnlockedMedals(3);
+  async function renderShowcase() {
     openModal(`
-      <div class="modal-header">
+      <div class="modal-header" style="margin-bottom:8px;">
         <div class="modal-title" style="color:${summary.unified ? '#fde047' : '#fca5a5'};">
           ${icon('crown', 16)} ${summary.unified ? t('gameOverWin') : t('gameOverLose')}
         </div>
         ${!isGameOver ? `<button class="btn-ghost" id="btn-close-modal">${t('close')}</button>` : ''}
       </div>
-      <div class="share-preview-layout">
-        <div class="share-preview-left">
-          <div class="share-preview-frame ${ratioMode === '4:5' ? 'ratio-45' : 'ratio-916'}">
-            <img id="share-preview-img" class="share-preview-img" alt="Share Card Preview" />
-            <div id="share-preview-loading" class="share-preview-loading">${tPair('戰報海報繪製中...', 'Rendering poster...')}</div>
+      <div class="share-widescreen-wrap">
+        <div class="share-widescreen-stage">
+          <img id="share-preview-img" class="share-widescreen-img" alt="Campaign Showcase" />
+          <div id="share-preview-loading" class="share-preview-loading">${tPair('戰報大圖繪製中...', 'Rendering showcase...')}</div>
+          <div id="share-format-sheet" class="share-format-sheet hidden">
+            <div class="share-format-card">
+              <div class="share-format-header">
+                <span style="font-size:14px;font-weight:900;color:#fde047;">${icon('spark', 14)} ${tPair('選擇匯出海報格式', 'Choose Poster Format')}</span>
+                <button id="btn-format-back" class="btn-ghost" style="padding:3px 10px;font-size:11.5px;">${tPair('返回預覽', 'Back')}</button>
+              </div>
+              <div class="share-format-grid">
+                <button type="button" class="share-format-opt active" data-export-ratio="16:9">
+                  <strong>16:9 ${tPair('橫幅海報', 'Widescreen')}</strong>
+                  <span>${tPair('桌布・Discord・X・論壇', 'Desktop · Discord · X')}</span>
+                </button>
+                <button type="button" class="share-format-opt" data-export-ratio="9:16">
+                  <strong>9:16 ${tPair('限動直幅', 'Story Vertical')}</strong>
+                  <span>${tPair('IG / FB 限動・Threads', 'IG / FB Story · Reels')}</span>
+                </button>
+                <button type="button" class="share-format-opt" data-export-ratio="4:5">
+                  <strong>4:5 ${tPair('貼文直幅', 'Post Portrait')}</strong>
+                  <span>${tPair('IG / FB 動態貼文', 'IG / FB Feed Post')}</span>
+                </button>
+              </div>
+              <div class="share-format-actions">
+                <button id="btn-share-native" class="btn-primary">${icon('spark', 14)} ${tPair('一鍵分享戰報', 'Share Poster')}</button>
+                <button id="btn-share-download" class="btn-ghost">${tPair('儲存圖片 (PNG)', 'Save PNG')}</button>
+              </div>
+            </div>
           </div>
         </div>
-        <div class="share-preview-right">
-          <div style="font-size:13.5px;font-weight:900;color:${summary.unified ? '#fde047' : '#fca5a5'};line-height:1.4;">
-            ${summary.unified
-              ? tPair('十二名城盡入囊中！這份墨甲統一戰報值得留念與分享。', 'All 12 cities unified! Share your grand campaign poster.')
-              : tPair('沙場征戰留名青史，可預覽並保存本局戰報海報。', 'Preview and save your campaign chronicle poster.')}
+        <div class="share-widescreen-footer">
+          <div class="share-widescreen-caption">
+            <span style="color:${summary.unified ? '#fde047' : '#fca5a5'};font-weight:800;">
+              ${summary.unified
+                ? tPair('十二名城盡入囊中！點擊右側可依社群平台選擇尺寸分享或保存。', 'All 12 cities unified! Pick your platform format to share or save.')
+                : tPair('沙場征戰留名青史，點擊右側可選擇格式保存本局戰報海報。', 'Campaign chronicle ready—choose a format to share or save.')}
+            </span>
+            ${summary.unified && isGameOver ? `<span style="color:#86efac;margin-left:8px;font-size:11px;">${t('hofRecordedOnly')}</span>` : ''}
           </div>
-          ${medals.length > 0 ? `
-            <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:4px;">
-              ${medals.map((m) => `<span class="pill pill-gold" style="font-size:10.5px;">${icon(m.icon || 'trophy', 11)} ${getLang() === 'en' ? m.nameEn : m.name}</span>`).join('')}
-            </div>
-          ` : ''}
-          <div style="display:flex;gap:6px;margin-top:6px;">
-            <button class="hof-tab-btn ${ratioMode === '9:16' ? 'active' : ''}" data-share-ratio="9:16">${tPair('9:16 限動版', '9:16 Story')}</button>
-            <button class="hof-tab-btn ${ratioMode === '4:5' ? 'active' : ''}" data-share-ratio="4:5">${tPair('4:5 貼文版', '4:5 Post')}</button>
-          </div>
-          ${summary.unified && isGameOver ? `<div style="font-size:11px;color:#86efac;">${t('hofRecordedOnly')}</div>` : ''}
-          <div style="display:flex;flex-direction:column;gap:7px;margin-top:auto;">
-            <button id="btn-share-native" class="btn-primary" style="width:100%;">${icon('spark', 14)} ${tPair('一鍵分享戰報', 'Share Poster')}</button>
-            <button id="btn-share-download" class="btn-ghost" style="width:100%;">${tPair('儲存戰報圖片 (PNG)', 'Save Poster (PNG)')}</button>
-            ${isGameOver ? `<button id="btn-go-home" class="btn-ghost" style="width:100%;">${t('returnTitle')}</button>` : ''}
+          <div class="share-widescreen-btns">
+            <button id="btn-open-format-sheet" class="btn-primary">${icon('spark', 14)} ${tPair('分享／下載戰報', 'Share / Download')}</button>
+            ${isGameOver ? `<button id="btn-go-home" class="btn-ghost">${t('returnTitle')}</button>` : ''}
           </div>
         </div>
       </div>
     `, { closeOnBackdrop: !isGameOver, wide: true });
 
+    const sheet = document.getElementById('share-format-sheet');
     document.getElementById('btn-close-modal')?.addEventListener('click', closeModal);
-    modalBox.querySelectorAll('[data-share-ratio]').forEach((btn) => {
+    document.getElementById('btn-open-format-sheet')?.addEventListener('click', () => {
+      SFX.click();
+      sheet?.classList.remove('hidden');
+    });
+    document.getElementById('btn-format-back')?.addEventListener('click', () => {
+      SFX.click();
+      sheet?.classList.add('hidden');
+    });
+
+    modalBox.querySelectorAll('[data-export-ratio]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        if (ratioMode === btn.dataset.shareRatio) return;
         SFX.click();
-        ratioMode = btn.dataset.shareRatio;
-        renderPreview();
+        exportRatio = btn.dataset.exportRatio;
+        modalBox.querySelectorAll('[data-export-ratio]').forEach((b) => {
+          b.classList.toggle('active', b.dataset.exportRatio === exportRatio);
+        });
       });
     });
 
-    const downloadPng = () => {
-      if (!currentDataUrl) return;
-      const link = document.createElement('a');
-      link.download = `inksteel-kingdoms-${ratioMode.replace(':', 'x')}.png`;
-      link.href = currentDataUrl;
-      link.click();
-      showToast(tPair(`已儲存 ${ratioMode} 墨甲戰報海報！`, `Saved ${ratioMode} Campaign Poster!`));
+    const getCanvasForExport = async () => {
+      if (exportRatio === '16:9' && wideCache) return wideCache;
+      return await renderShareCardCanvas(summary, exportRatio, previewMedals);
     };
 
-    document.getElementById('btn-share-download')?.addEventListener('click', () => {
+    const triggerDownload = (rendered) => {
+      if (!rendered?.dataUrl) return;
+      const link = document.createElement('a');
+      link.download = `inksteel-kingdoms-${exportRatio.replace(':', 'x')}.png`;
+      link.href = rendered.dataUrl;
+      link.click();
+      showToast(tPair(`已儲存 ${exportRatio} 墨甲戰報海報！`, `Saved ${exportRatio} Campaign Poster!`));
+    };
+
+    document.getElementById('btn-share-download')?.addEventListener('click', async () => {
       SFX.click();
-      downloadPng();
+      const rendered = await getCanvasForExport();
+      triggerDownload(rendered);
     });
 
     document.getElementById('btn-share-native')?.addEventListener('click', async () => {
       SFX.click();
-      if (!currentCanvas) return;
+      const rendered = await getCanvasForExport();
+      if (!rendered?.canvas) return;
       try {
-        const blob = await new Promise((res) => currentCanvas.toBlob(res, 'image/png'));
-        const file = blob ? new File([blob], `inksteel-kingdoms-${ratioMode.replace(':', 'x')}.png`, { type: 'image/png' }) : null;
+        const blob = await new Promise((res) => rendered.canvas.toBlob(res, 'image/png'));
+        const file = blob ? new File([blob], `inksteel-kingdoms-${exportRatio.replace(':', 'x')}.png`, { type: 'image/png' }) : null;
         if (file && navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
           await navigator.share({
             title: tPair('《墨甲三國》天下一統戰報', 'Inksteel Kingdoms — Campaign Report'),
@@ -3405,27 +3605,26 @@ function openShareCardPreviewModal(summary, { isGameOver = false, previewMedals 
       } catch (e) {
         if (e?.name === 'AbortError') return;
       }
-      downloadPng();
+      triggerDownload(rendered);
     });
 
     document.getElementById('btn-go-home')?.addEventListener('click', () => {
       SFX.click();
       closeModal();
-      SFX.setBgmMode('domestic');
+      SFX.setBgm('domestic');
       renderTitleScreen();
     });
 
-    const rendered = await renderShareCardCanvas(summary, ratioMode, previewMedals);
+    const rendered = await renderShareCardCanvas(summary, '16:9', previewMedals);
     if (rendered) {
-      currentDataUrl = rendered.dataUrl;
-      currentCanvas = rendered.canvas;
+      wideCache = rendered;
       const imgEl = document.getElementById('share-preview-img');
       const loadEl = document.getElementById('share-preview-loading');
-      if (imgEl) imgEl.src = currentDataUrl;
+      if (imgEl) imgEl.src = rendered.dataUrl;
       if (loadEl) loadEl.classList.add('hidden');
     }
   }
-  renderPreview();
+  renderShowcase();
 }
 
 function openGameOverModal({ skipCutscene = false } = {}) {
@@ -3443,7 +3642,7 @@ function openGameOverModal({ skipCutscene = false } = {}) {
   if (summary.unified && !skipCutscene) {
     playUnificationCutscene(() => openShareCardPreviewModal(summary, { isGameOver: true }));
   } else {
-    if (summary.unified) SFX.setBgmMode('victory');
+    if (summary.unified) SFX.setBgm('victory');
     openShareCardPreviewModal(summary, { isGameOver: true });
   }
 }
@@ -3465,7 +3664,7 @@ function openQaEventPanel() {
       maxCityProsperity: 2850,
       generalsCount: 9,
       collectedGenerals: ['caocao', 'lubu', 'zhaoyun'],
-      earnedSeals: ['shuffle_map'],
+      earnedSeals: ['M1'],
       unified,
     };
   };
