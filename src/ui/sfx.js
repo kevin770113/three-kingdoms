@@ -7,6 +7,7 @@
 const BGM_TRACKS = {
   domestic: './assets/audio/bgm-domestic.mp3',
   battle: './assets/audio/bgm-battle.mp3',
+  victory: './assets/audio/victory-unification.mp3',
 };
 
 const AUDIO_PREFS_KEY = 'tk_v32_audio_prefs';

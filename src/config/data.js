@@ -2,7 +2,9 @@
  * 《墨甲三國》v3.1 完整靜態數值與設定表（無時限精神時光屋＋橫屏 16:9 史詩攻城）
  */
 
-export const GAME_VERSION = 'v3.4.1';
+export const GAME_VERSION = 'v3.5';
+// 上線前改為 false 即可完全隱藏 QA 測試開關
+export const QA_DEBUG_MODE = true;
 export const SEASON_NAMES = ['春', '夏', '秋', '冬'];
 
 export const SEASON_EFFECTS = {
