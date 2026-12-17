@@ -65,7 +65,7 @@ html, body {
 .landscape-gate {
   position: fixed;
   inset: 0;
-  z-index: 9000;
+  z-index: 20000;
   background: radial-gradient(circle at 50% 35%, rgba(36, 26, 17, 0.98), rgba(14, 10, 7, 0.99));
   display: flex;
   align-items: center;
