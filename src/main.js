@@ -949,17 +949,17 @@ function renderWorldMap() {
       const isAttackRoad = highlight && (cA.owner !== cB.owner) && (cA.owner === fac || cB.owner === fac);
 
       if (highlight) {
-        const activeColor = isAttackRoad ? '#b83a2d' : (isSea ? '#4b8db5' : '#c4932f');
+        const activeColor = isAttackRoad ? '#b52f24' : (isSea ? '#3b82b0' : '#c78c1e');
         activeRoadLines.push(`
           <path class="road-flow-active" d="${dPath}" fill="none"
             stroke="${activeColor}" filter="url(#ink-road-filter)"
-            stroke-width="0.72" stroke-dasharray="${isSea ? '1.2 1.0' : '1.9 1.0'}" stroke-linecap="round" />
+            stroke-width="0.82" stroke-dasharray="${isSea ? '1.3 0.95' : '2.0 1.0'}" stroke-linecap="round" />
         `);
       } else {
         roadLines.push(`
           <path d="${dPath}" fill="none"
-            stroke="${isSea ? 'rgba(56, 98, 128, 0.56)' : 'rgba(58, 38, 22, 0.52)'}"
-            stroke-width="0.44" stroke-dasharray="${isSea ? '0.9 1.0' : '1.1 1.0'}" stroke-linecap="round" />
+            stroke="${isSea ? 'rgba(46, 94, 130, 0.68)' : 'rgba(48, 30, 16, 0.64)'}"
+            stroke-width="0.52" stroke-dasharray="${isSea ? '1.0 0.95' : '1.2 0.95'}" stroke-linecap="round" />
         `);
       }
     }
@@ -1011,8 +1011,23 @@ function renderWorldMap() {
         : (c.owner === 'wei'
           ? './assets/map/seal-wei.webp'
           : (c.owner === 'shu' ? './assets/map/seal-shu.webp' : './assets/map/seal-wu.webp')));
+    const LABEL_POS_MAP = {
+      ye: 'top',
+      guandu: 'right',
+      xuchang: 'right',
+      luoyang: 'top',
+      changan: 'left',
+      hanzhong: 'left',
+      chengdu: 'left',
+      zitong: 'bottom',
+      xiangyang: 'bottom',
+      chibi: 'bottom',
+      jianye: 'right',
+      kuaiji: 'bottom',
+    };
+    const lpos = LABEL_POS_MAP[c.id] || 'bottom';
     return `
-      <div class="city-pin ${isSel ? 'selected' : ''} ${isAtk ? 'attackable' : ''} ${isCoalition ? 'coalition-core' : ''} ${isCap ? 'is-capital' : ''} ${isBoss ? 'is-boss' : ''}"
+      <div class="city-pin label-${lpos} ${isSel ? 'selected' : ''} ${isAtk ? 'attackable' : ''} ${isCoalition ? 'coalition-core' : ''} ${isCap ? 'is-capital' : ''} ${isBoss ? 'is-boss' : ''}"
            data-city="${c.id}" style="left:${(cMeta.x * 100).toFixed(2)}%; top:${(cMeta.y * 100).toFixed(2)}%;">
         <div class="city-pin-model">
           <span class="city-pin-aura" style="background:radial-gradient(ellipse at center, ${ownerColor} 0%, rgba(0,0,0,0) 72%);"></span>

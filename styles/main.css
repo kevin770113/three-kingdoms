@@ -2977,31 +2977,50 @@ button {
   white-space: nowrap;
 }
 
-/* v3.6.4: Antique Ink-Wash Map (Rice-Paper Slips, Carved Stone Seals, Ink Pennant, Sub-city Ink Roads) & Update Banner */
+/* v3.6.5: Airy Antique Ink-Wash Map (Zero White Box Occlusion, Smart Per-City Label Placement, Compact Sprites) & Update Banner */
+.city-pin {
+  position: absolute;
+}
+.city-pin-sprite {
+  width: 36px !important;
+  height: 36px !important;
+}
+.city-pin.is-capital .city-pin-sprite {
+  width: 40px !important;
+  height: 40px !important;
+}
+.city-pin.is-boss .city-pin-sprite {
+  width: 44px !important;
+  height: 44px !important;
+}
 .city-pin.selected {
   z-index: 13 !important;
 }
 .city-pin-aura {
-  opacity: 0.30 !important;
+  width: 46px !important;
+  height: 16px !important;
+  opacity: 0.28 !important;
 }
 .city-pin.is-capital .city-pin-aura,
 .city-pin.is-boss .city-pin-aura {
-  opacity: 0.36 !important;
+  width: 52px !important;
+  height: 18px !important;
+  opacity: 0.34 !important;
 }
 @keyframes roadDashFlow {
   from { stroke-dashoffset: 0; }
-  to { stroke-dashoffset: -5.8; }
+  to { stroke-dashoffset: -6.0; }
 }
 .road-flow-active {
-  animation: roadDashFlow 1.25s linear infinite;
+  animation: roadDashFlow 1.2s linear infinite;
 }
 .city-target-flag {
   position: absolute;
-  top: -8px;
-  right: -7px;
+  top: -7px;
+  right: -6px;
   z-index: 6;
-  width: 24px;
-  height: 24px;
+  width: 21px;
+  height: 21px;
   object-fit: contain;
   pointer-events: none;
   filter: drop-shadow(0 1px 2px rgba(20, 12, 6, 0.55));
@@ -3012,50 +3031,84 @@ button {
   0%, 100% { transform: rotate(-3deg) translateY(0); }
   50% { transform: rotate(4deg) translateY(-1.5px); }
 }
+
+/* Pure antique calligraphy ink label directly over map paper — ZERO opaque white box blocking roads */
 .city-pin-tag {
-  margin-top: -5px;
+  position: absolute;
+  margin: 0 !important;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  min-width: 48px;
-  height: 20px;
-  padding: 0 8px !important;
-  background: url('../assets/map/label-scroll-normal.webp') center / 100% 100% no-repeat !important;
+  gap: 2px;
+  min-width: auto !important;
+  height: auto !important;
+  padding: 1px 3px !important;
+  background: transparent !important;
   border: none !important;
-  border-radius: 0 !important;
+  border-radius: 2px !important;
   box-shadow: none !important;
-  color: #24180d !important;
+  color: #1f1308 !important;
   font-family: "Noto Serif TC", "Songti TC", "PMingLiU", "Georgia", serif;
   font-size: 10.5px !important;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  line-height: 1;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  line-height: 1.1;
   white-space: nowrap;
-  filter: drop-shadow(0 1.5px 2px rgba(24, 15, 8, 0.42));
+  text-shadow:
+    0 0 3px rgba(243, 232, 206, 0.98),
+    0 0 5px rgba(243, 232, 206, 0.92),
+    0 1px 0 rgba(250, 242, 222, 0.95);
+  pointer-events: none;
   transition: transform 0.16s ease, filter 0.16s ease;
 }
 .city-pin-tag.has-seal {
-  padding: 0 7px 0 4px !important;
+  padding: 1px 3px 1px 1px !important;
 }
+
+/* Per-city smart placement so labels sit in open space away from road corridors */
+.city-pin.label-bottom .city-pin-tag {
+  top: calc(100% - 3px);
+  left: 50%;
+  transform: translateX(-50%);
+}
+.city-pin.label-top .city-pin-tag {
+  bottom: calc(100% - 2px);
+  left: 50%;
+  transform: translateX(-50%);
+}
+.city-pin.label-left .city-pin-tag {
+  right: calc(100% - 1px);
+  top: 50%;
+  transform: translateY(-50%);
+}
+.city-pin.label-right .city-pin-tag {
+  left: calc(100% - 1px);
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+/* Only the selected city gets a compact translucent gold-edged parchment slip */
 .city-pin.selected .city-pin-tag {
+  padding: 2px 6px !important;
   background: url('../assets/map/label-scroll-selected.webp') center / 100% 100% no-repeat !important;
-  color: #1a1005 !important;
-  transform: scale(1.06);
-  filter: drop-shadow(0 0 5px rgba(212, 168, 83, 0.78));
+  color: #1a0f04 !important;
+  text-shadow: none;
+  filter: drop-shadow(0 1px 4px rgba(212, 168, 83, 0.85));
+}
+.city-pin.selected .city-pin-tag.has-seal {
+  padding: 2px 6px 2px 4px !important;
 }
 .city-seal-img {
-  width: 14px;
-  height: 14px;
+  width: 13px;
+  height: 13px;
   object-fit: contain;
   flex-shrink: 0;
   mix-blend-mode: multiply;
-  opacity: 0.94;
+  opacity: 0.96;
   pointer-events: none;
 }
 .city-pin-label {
   display: inline-block;
-  transform: translateY(-0.5px);
 }
 
 /* Version Update Banner */
