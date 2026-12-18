@@ -93,6 +93,15 @@ import {
   getCityAdjacencyPairs,
   getCellOutputBreakdown,
   previewBuildDelta,
+  scoutCity,
+  canScoutCity,
+  isCityScouted,
+  getTerrainTileAt,
+  getTerrainBonusForCell,
+  getCityDeployableTroops,
+  getCityIncomingTroops,
+  recallInTransitTroops,
+  recallGeneralTransit,
   getCapitulationInfo,
   executeCapitulation,
 } from './engine/gameState.js';
@@ -942,6 +951,31 @@ function renderWorldMap() {
     }
   }
 
+  // v3.6：在途調兵金色虛線箭頭與徽章（→500｜下季達）
+  const transitBadgesHtml = [];
+  for (const tr of (g.inTransitTroops || [])) {
+    if (tr.faction !== fac) continue;
+    const fromMeta = CITIES.find((x) => x.id === tr.fromCityId);
+    const toMeta = CITIES.find((x) => x.id === tr.toCityId);
+    if (!fromMeta || !toMeta) continue;
+    const x1 = fromMeta.x * 100;
+    const y1 = fromMeta.y * 100;
+    const x2 = toMeta.x * 100;
+    const y2 = toMeta.y * 100;
+    const mx = (x1 + x2) / 2;
+    const my = (y1 + y2) / 2;
+    roadLines.push(`
+      <line x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}"
+        stroke="#facc15" stroke-width="0.85" stroke-dasharray="1.8 1.2" stroke-linecap="round" />
+    `);
+    transitBadgesHtml.push(`
+      <div class="transit-badge" data-recall-transit="${tr.id}" title="${tPair('點擊 0 AP 撤回', 'Click for 0 AP recall')}"
+           style="left:${mx.toFixed(2)}%; top:${my.toFixed(2)}%;">
+        →${tr.amount}｜${tPair('下季達', 'Next')}
+      </div>
+    `);
+  }
+
   // 12 名城 2.5D 微型水墨城池物件＋勢力戰旗＋極簡銘牌
   const pinsHtml = CITIES.map((cMeta) => {
     const c = g.cities[cMeta.id];
@@ -996,13 +1030,9 @@ function renderWorldMap() {
               <img class="map-bg-img" src="./assets/world-map.webp" alt="墨甲三國大地圖" />
               <svg class="map-roads-svg" viewBox="0 0 100 100" preserveAspectRatio="none">${roadLines.join('')}</svg>
               ${pinsHtml}
+              ${transitBadgesHtml.join('')}
             </div>
           </div>
-        </div>
-        <div class="map-road-legend">
-          <span><i class="legend-line land"></i>${t('roadLegendLand')}</span>
-          <span><i class="legend-line sea"></i>${t('roadLegendSea')}</span>
-          <span><i class="legend-line threat"></i>${t('roadLegendThreat')}</span>
         </div>
         <div class="map-zoom-bar">
           <button id="btn-zoom-in" class="btn-ghost">＋</button>
@@ -1021,6 +1051,7 @@ function renderWorldMap() {
             <button id="btn-enter-domestic" class="btn-primary" ${!isMine ? 'disabled' : ''}>${icon('castle', 14)} ${t('enterDomestic')}</button>
             <button id="btn-transfer" class="btn-ghost" ${!isMine ? 'disabled' : ''}>${icon('repeat', 14)} ${t('transferAssign')}</button>
             <button id="btn-attack" class="btn-danger ${(!canAttackFromHere && !canAttackSelected) ? 'btn-soft-disabled' : ''}">${icon('swords', 14)} ${!isMine ? t('attackThisCity') : t('attackFromHere')}</button>
+            ${(!isMine && canScoutCity(g, selCity.id)) ? `<button id="btn-scout-city" class="btn-ghost" style="border-color:#38bdf8;color:#7dd3fc;grid-column:1/-1;">${icon('eye', 14)} ${tPair('斥候偵查（50 銅錢｜0 AP）', 'Scout City (50G · 0 AP)')}</button>` : ''}
             ${(() => {
               if (isMine) return '';
               const capInfo = getCapitulationInfo(g, selCity.id);
@@ -1032,16 +1063,24 @@ function renderWorldMap() {
         </div>
 
         <div class="sidebar-scroll-body">
-          <div style="display:flex; flex-wrap:wrap; gap:4px;">
-            ${selCity.terrainTalent ? `<span class="pill pill-gold">${tData('cities', selCity.id, 'talentName', selCity.terrainTalent.name)}</span>` : ''}
-            ${isMine && selCity.wounded > 0 ? `<span class="pill pill-danger">${t('woundedDefOnly')} ${selCity.wounded}${t('defOnlyTag')}</span>` : ''}
-          </div>
-          ${selCity.terrainTalent ? `<div style="font-size:11px; color:var(--ink-muted);">${tData('cities', selCity.id, 'talentDesc', selCity.terrainTalent.desc)}</div>` : ''}
+          ${(() => {
+            const depInfo = getCityDeployableTroops(selCity);
+            const tTiles = selCity.terrainTiles || [];
+            const tSummary = tTiles.length > 0 ? tTiles[0] : null;
+            return `
+              <div style="display:flex; flex-wrap:wrap; gap:4px;">
+                ${tSummary ? `<span class="pill pill-gold">${getLang() === 'en' ? tSummary.nameEn : tSummary.name} +${Math.round(tSummary.bonus * 100)}%</span>` : ''}
+                ${isMine && depInfo.overflow > 0 ? `<span class="pill pill-danger overflow-warn-pill">${tPair(`溢兵 ${depInfo.overflow} 不可出戰`, `Overflow ${depInfo.overflow} Locked`)}</span>` : ''}
+                ${isMine && selCity.wounded > 0 ? `<span class="pill pill-danger">${t('woundedDefOnly')} ${selCity.wounded}${t('defOnlyTag')}</span>` : ''}
+              </div>
+              ${tSummary ? `<div style="font-size:11px; color:var(--ink-muted);">${tPair(`特殊地塊單格加成（已解鎖 ${tTiles.length} 格，建築於該格生效）`, `Special Tile Bonus (${tTiles.length} unlocked, applies to tile building only)`)}</div>` : ''}
+            `;
+          })()}
 
           ${isMine ? `
             <div class="sidebar-card">
               <div class="sidebar-kv"><span>${t('domesticApLabel')}</span><strong style="color:var(--gold-soft);">${selCity.ap ?? 3} / ${selCity.maxAp || 3}</strong></div>
-              <div class="sidebar-kv"><span>${t('availableTroops')}</span><strong>${selCity.troops} / ${cap}</strong></div>
+              <div class="sidebar-kv"><span>${t('availableTroops')}</span><strong>${selCity.troops} / ${cap}${(() => { const inc = getCityIncomingTroops(g, selCity.id); return inc > 0 ? ` <small style="color:#fde047;">(+${inc}${tPair('在途', ' inc')})</small>` : ''; })()}</strong></div>
               <div class="sidebar-kv"><span>${t('fortHp')}</span><strong>${selCity.fortHp} / ${maxFort}</strong></div>
               <div class="sidebar-kv"><span>${t('seasonYield')}</span><strong style="color:#86efac;">+${out.gold}${t('goldUnit')} / +${out.food}${t('foodUnit')} / +${out.troops}${t('troopUnit')}</strong></div>
               ${spec ? (() => {
@@ -1063,19 +1102,38 @@ function renderWorldMap() {
                 ${stationed.length ? stationed.map((s) => `${tData('generals', s.id, 'name', getGeneralMeta(s.id).name)} Lv.${s.level}`).join(getLang() === 'en' ? ', ' : '、') : `<span style="color:var(--ink-muted);">${t('noStationed')}</span>`}
               </div>
             </div>
-          ` : `
-            <div class="sidebar-card sidebar-fog-card">
-              <span class="fog-badge">${t('fogBadge')}</span>
-              <div class="sidebar-kv"><span>${t('availableTroops')}</span><strong class="fog-val">??? / ???</strong></div>
-              <div class="sidebar-kv"><span>${t('fortHp')}</span><strong class="fog-val">??? / ???</strong></div>
-              <div class="sidebar-kv"><span>${t('seasonYield')}</span><strong class="fog-val">+?${t('goldUnit')} / +?${t('foodUnit')} / +?${t('troopUnit')}</strong></div>
-            </div>
-
-            <div class="sidebar-card sidebar-fog-card">
-              <div class="sidebar-kv"><span>${t('stationedGenerals')}</span><strong class="fog-val">???</strong></div>
-              <div style="font-size:11.5px; color:#94a3b8;">${t('fogHint')}</div>
-            </div>
-          `}
+          ` : (() => {
+            const scouted = isCityScouted(g, selCity.id);
+            if (!scouted) {
+              return `
+                <div class="sidebar-card sidebar-fog-card">
+                  <span class="fog-badge">${t('fogBadge')}</span>
+                  <div class="sidebar-kv"><span>${t('availableTroops')}</span><strong class="fog-val">??? / ???</strong></div>
+                  <div class="sidebar-kv"><span>${t('fortHp')}</span><strong class="fog-val">??? / ???</strong></div>
+                  <div class="sidebar-kv"><span>${t('stationedGenerals')}</span><strong class="fog-val">???</strong></div>
+                  <div style="font-size:11.5px; color:#94a3b8; margin-top:4px;">${tPair('情報未明（可派斥候偵查）', 'Intel unknown (Send Scouts to reveal)')}</div>
+                </div>
+              `;
+            }
+            const enemySquads = buildEnemyDefenderSquads(g, selCity.id);
+            const scoutBadge = selCity.isFinalCoalition
+              ? tPair('天下聯軍（自動揭露）', 'Grand Coalition (Revealed)')
+              : tPair(`斥候情報（有效至第 ${selCity.scoutedUntilSeason} 季）`, `Scouted (until S${selCity.scoutedUntilSeason})`);
+            return `
+              <div class="sidebar-card" style="border-color:#38bdf8;">
+                <span class="pill" style="border-color:#38bdf8;color:#7dd3fc;margin-bottom:4px;">${scoutBadge}</span>
+                <div class="sidebar-kv"><span>${t('availableTroops')}</span><strong>${selCity.troops} ${selCity.wounded > 0 ? `(+${selCity.wounded}${tPair('傷', 'W')})` : ''}</strong></div>
+                <div class="sidebar-kv"><span>${t('fortHp')}</span><strong>${selCity.fortHp} / ${maxFort}</strong></div>
+                <div class="sidebar-kv"><span>${t('stationedGenerals')}</span><span>${stationed.length}</span></div>
+                <div style="font-size:11.5px; color:var(--ink-text); margin-bottom:4px;">
+                  ${stationed.length ? stationed.map((s) => `${tData('generals', s.id, 'name', getGeneralMeta(s.id).name)} Lv.${s.level}`).join(getLang() === 'en' ? ', ' : '、') : `<span style="color:var(--ink-muted);">${t('noStationed')}</span>`}
+                </div>
+                <div style="font-size:11px; color:#fde68a; border-top:1px solid rgba(212,168,83,0.18); padding-top:4px;">
+                  ${tPair('守城編隊：', 'Garrison: ')}${enemySquads.map((sq) => `${tData('generals', sq.generalId, 'name', getGeneralMeta(sq.generalId).name)} Lv.${sq.forceLevel || g.generals?.[sq.generalId]?.level || 1} (${sq.troops})`).join(getLang() === 'en' ? ', ' : '、')}
+                </div>
+              </div>
+            `;
+          })()}
           <div class="sidebar-intel-card">
             <div style="display:flex;justify-content:space-between;color:var(--gold-soft);font-weight:700;">
               <span>${t('nextSeasonLabel')} ${tData('seasons', getSeasonIdx(g.season + 1), 'name', getSeasonEffect(g.season + 1).name)}・${tData('seasons', getSeasonIdx(g.season + 1), 'role', getSeasonEffect(g.season + 1).role)}</span>
@@ -1119,6 +1177,27 @@ function renderWorldMap() {
   document.getElementById('btn-transfer')?.addEventListener('click', () => {
     SFX.click();
     openTransferModal(selCity.id);
+  });
+
+  document.getElementById('btn-scout-city')?.addEventListener('click', () => {
+    const res = scoutCity(g, selCity.id);
+    if (!res.ok) { SFX.warn(); return showToast(res.error); }
+    SFX.click();
+    showToast(res.toast);
+    saveGame();
+    renderWorldMap();
+  });
+
+  screenRoot.querySelectorAll('[data-recall-transit]').forEach((el) => {
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const res = recallInTransitTroops(g, el.dataset.recallTransit);
+      if (!res.ok) { SFX.warn(); return showToast(res.error); }
+      SFX.click();
+      showToast(res.toast);
+      saveGame();
+      renderWorldMap();
+    });
   });
 
   document.getElementById('btn-attack')?.addEventListener('click', () => {
@@ -1358,9 +1437,18 @@ function renderDomesticScreen() {
         </button>
       `;
     }).join('');
+    const emptyTerrain = getTerrainTileAt(city, selTile.r, selTile.c);
+    const terrainBannerHtml = emptyTerrain ? (() => {
+      const tName = getLang() === 'en' ? emptyTerrain.nameEn : emptyTerrain.name;
+      const matchTxt = emptyTerrain.match === 'ALL'
+        ? tPair('全部建築', 'All Buildings')
+        : emptyTerrain.match.map((bid) => tData('buildings', bid, 'name', BUILDINGS[bid]?.name || bid)).join('／');
+      return `<div class="terrain-tile-banner"><strong>${tName}</strong> (+${Math.round(emptyTerrain.bonus * 100)}%) · ${tPair('加成建築：', 'Boosts: ')}${matchTxt}</div>`;
+    })() : '';
     tilePanelHtml = `
       <div class="sidebar-card">
         <div class="sidebar-kv"><strong>(${selTile.r + 1}, ${selTile.c + 1}) ${t('emptyTileBuild')}</strong></div>
+        ${terrainBannerHtml}
         <div class="build-grid">${wonderCardHtml}${cards}</div>
       </div>
     `;
@@ -1398,9 +1486,12 @@ function renderDomesticScreen() {
         ${(() => {
           const bd = getCellOutputBreakdown(g, city, selTile.r, selTile.c);
           const adjBadge = bd && bd.adjBonus > 0
-            ? (bd.extraUnit ? ` +${bd.adjBonus}${bd.extraUnit}` : ` (+${bd.adjBonus}${tPair('鄰接', ' Adj')})`)
+            ? (bd.extraUnit ? ` (+${bd.adjBonus}${bd.extraUnit})` : ` (+${bd.adjBonus}${tPair('鄰接', ' Adj')})`)
             : '';
-          return `<div class="sidebar-kv"><strong>${bName} Lv.${selCell.level}</strong><span class="pill pill-gold">+${bMeta.outputs[selCell.level - 1]} ${uLbl}${adjBadge}</span></div>`;
+          const terBadge = bd && bd.terrainBonus > 0
+            ? ` (+${bd.terrainBonus}${tPair('地塊', ' Tile')})`
+            : '';
+          return `<div class="sidebar-kv"><strong>${bName} Lv.${selCell.level}</strong><span class="pill pill-gold">${bd ? bd.base : bMeta.outputs[selCell.level - 1]} ${uLbl}${adjBadge}${terBadge}</span></div>`;
         })()}
         <div style="font-size:11.5px; color:var(--ink-muted);">${adjTxt}</div>
         <div style="display:flex; gap:6px; margin-top:4px;">
@@ -1442,6 +1533,10 @@ function renderDomesticScreen() {
             <span>${t('cityTroopsHeader')}</span>
             <strong>${city.troops} / ${cap} ${city.wounded > 0 ? `<small style="color:#fca5a5;">(${t('woundedDefOnly')} ${city.wounded})</small>` : ''}</strong>
           </div>
+          ${(() => {
+            const ov = Math.max(0, (city.troops || 0) - cap);
+            return ov > 0 ? `<div class="transit-warn-text">${tPair(`溢兵 ${ov} 不可出戰（請擴建民居或調兵）`, `Overflow ${ov} troops cannot attack`)}</div>` : '';
+          })()}
           <div style="display:grid; grid-template-columns:1.35fr 1fr; gap:6px;">
             <button id="btn-recruit" class="btn-ghost" ${(city.recruitedThisSeason || (city.ap ?? 0) < 1 || g.treasuries[fac].gold < 150 || g.treasuries[fac].food < 150) ? 'disabled' : ''}>
               ${city.recruitedThisSeason ? t('recruitedDone') : `${t('emergencyRecruit')} (${tPair('150錢/150糧', '150G/150F')})`}
@@ -1486,6 +1581,18 @@ function renderDomesticScreen() {
       appState.selectedTile = hit;
       renderDomesticScreen();
     }
+  });
+
+  canvas.addEventListener('mousemove', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const hit = iso.screenToGrid(e.clientX - rect.left, e.clientY - rect.top);
+    iso.setHover(hit);
+  });
+  canvas.addEventListener('mouseleave', () => iso.setHover(null));
+
+  screenRoot.querySelectorAll('[data-build]').forEach((btn) => {
+    btn.addEventListener('mouseenter', () => iso.setPreBuildType(btn.dataset.build));
+    btn.addEventListener('mouseleave', () => iso.setPreBuildType(null));
   });
 
   screenRoot.querySelectorAll('[data-dom-policy]').forEach((btn) => {
@@ -1611,7 +1718,7 @@ function openTransferModal(fromCityId) {
   const g = appState.game;
   const fac = g.playerFaction;
   const fromCity = g.cities[fromCityId];
-  const otherCities = getFactionCities(g, fac).filter((c) => c.id !== fromCityId);
+  const otherCities = getFactionCities(g, fac).filter((c) => c.id !== fromCityId && fromCity.neighbors.includes(c.id));
   const myGens = getFactionGenerals(g, fac);
   let targetId = otherCities[0]?.id || null;
   let transferAmt = 200;
@@ -1619,7 +1726,8 @@ function openTransferModal(fromCityId) {
   function renderTransfer() {
     const maxMovable = Math.max(0, fromCity.troops - 100);
     const targetCity = targetId ? g.cities[targetId] : null;
-    const targetRoom = targetCity ? Math.max(0, getCityTroopCap(targetCity) - targetCity.troops) : 0;
+    const incomingToTarget = targetCity ? getCityIncomingTroops(g, targetCity.id) : 0;
+    const targetRoom = targetCity ? Math.max(0, getCityTroopCap(targetCity) - targetCity.troops - (targetCity.wounded || 0) - incomingToTarget) : 0;
     const effectiveMax = Math.min(maxMovable, targetRoom);
     if (effectiveMax <= 0) {
       transferAmt = 0;
@@ -1657,16 +1765,38 @@ function openTransferModal(fromCityId) {
             </div>
             <button id="btn-do-transfer" class="btn-primary" ${effectiveMax <= 0 || transferAmt <= 0 ? 'disabled' : ''}>${t('transferExec')}</button>
           </div>
+          <div style="font-size:11px; color:#fde68a; margin-top:4px;">${tPair('行軍 1 季（次季抵達）｜本季可隨時 0 AP 撤回', '1-season transit (arrives next season) | 0 AP recall')}</div>
         `}
+        ${(() => {
+          const activeTr = (g.inTransitTroops || []).filter((tr) => tr.faction === fac);
+          if (!activeTr.length) return '';
+          return `<div style="margin-top:6px; padding-top:6px; border-top:1px solid rgba(212,168,83,0.2); display:flex; flex-direction:column; gap:4px;">
+            <strong style="font-size:11px; color:var(--gold-soft);">${tPair('本季在途調兵', 'In-Transit Troops')}</strong>
+            ${activeTr.map((tr) => `
+              <div style="display:flex; align-items:center; justify-content:space-between; font-size:11.5px;">
+                <span>${tData('cities', tr.fromCityId, 'name', g.cities[tr.fromCityId]?.name || '')} → ${tData('cities', tr.toCityId, 'name', g.cities[tr.toCityId]?.name || '')} (${tr.amount})</span>
+                <button class="btn-ghost" data-recall-tr="${tr.id}" style="padding:2px 8px; font-size:11px; border-color:#facc15; color:#fde047;">${tPair('0 AP 撤回', 'Recall')}</button>
+              </div>
+            `).join('')}
+          </div>`;
+        })()}
       </div>
       <div class="sidebar-card">
         <div class="sidebar-kv"><strong>${t('stationedGenerals')} (0 AP)</strong></div>
+        <div class="transit-warn-text">${tPair('注意：調任太守須行軍 1 季（次季抵達），本季無法出戰、駐守或緊急守城。', 'Note: Reassigning takes 1 season; general cannot fight or govern this season.')}</div>
         <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:4px;">
           ${myGens.map((gs) => {
             const gm = getGeneralMeta(gs.id);
             const gName = tData('generals', gs.id, 'name', gm.name);
-            const here = gs.cityId === fromCityId;
+            const inTransit = !!gs.inTransitTo;
+            const here = !inTransit && gs.cityId === fromCityId;
             const cHere = g.cities[gs.cityId] ? tData('cities', gs.cityId, 'name', g.cities[gs.cityId].name) : t('standby');
+            if (inTransit) {
+              const destName = tData('cities', gs.inTransitTo, 'name', g.cities[gs.inTransitTo]?.name || '');
+              return `<button class="btn-ghost" data-recall-gen="${gs.id}" style="border-color:#f87171;color:#fca5a5;">
+                ${gName} Lv.${gs.level} ${tPair(`赴任中→${destName}（點此撤回）`, `En route→${destName} (Recall)`)}
+              </button>`;
+            }
             return `<button class="btn-ghost" data-assign-gen="${gs.id}" style="${here ? 'border-color:var(--gold-bright);color:var(--gold-bright);' : ''}">
               ${gName} Lv.${gs.level} ${here ? tPair('（駐守中）', '(Here)') : `(${cHere})`}
             </button>`;
@@ -1721,6 +1851,28 @@ function openTransferModal(fromCityId) {
         renderTransfer();
       });
     });
+    modalBox.querySelectorAll('[data-recall-tr]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const res = recallInTransitTroops(g, btn.dataset.recallTr);
+        if (!res.ok) return showToast(res.error);
+        SFX.click();
+        showToast(res.toast);
+        saveGame();
+        if (appState.screen === 'map') renderWorldMap();
+        renderTransfer();
+      });
+    });
+    modalBox.querySelectorAll('[data-recall-gen]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const res = recallGeneralTransit(g, btn.dataset.recallGen);
+        if (!res.ok) return showToast(res.error);
+        SFX.click();
+        showToast(res.toast);
+        saveGame();
+        if (appState.screen === 'map') renderWorldMap();
+        renderTransfer();
+      });
+    });
   }
   renderTransfer();
 }
@@ -1751,7 +1903,8 @@ function openRosterModal() {
           <div class="modal-title">${icon('castle', 16)} ${t('assignGovernor')}: ${gName}</div>
           <button class="btn-ghost" id="btn-roster-back">${t('backToRoster')}</button>
         </div>
-        <div style="font-size:12px; color:var(--ink-muted); margin-bottom:8px;">${govDesc}</div>
+        <div style="font-size:12px; color:var(--ink-muted); margin-bottom:4px;">${govDesc}</div>
+        <div class="transit-warn-text" style="margin-bottom:8px;">${tPair('調任須行軍 1 季（次季抵達），本季無法出戰、駐守或緊急守城（本季可 0 AP 撤回）。', 'Reassigning takes 1 season; unavailable to fight/govern this season (0 AP recall).')}</div>
         <div class="pick-grid">
           ${myCities.map((c) => `
             <button class="pick-card ${gs?.cityId === c.id ? 'active' : ''}" data-pick-city="${c.id}">
@@ -2055,7 +2208,8 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
   let selectedFormation = 'wedge';
 
   const presetSlots = FORMATIONS[selectedFormation].gridSlots;
-  const maxTroopsPool = isAttack ? origin.troops : (origin.troops + (origin.wounded || 0));
+  const originDeployInfo = getCityDeployableTroops(origin);
+  const maxTroopsPool = isAttack ? originDeployInfo.deployable : (origin.troops + (origin.wounded || 0));
   const initialCount = Math.min(deployLimit, Math.max(1, Math.floor(maxTroopsPool / 100)));
   const perSquadDefault = Math.max(100, Math.min(250, Math.floor(maxTroopsPool / initialCount / 50) * 50));
 
@@ -2211,16 +2365,21 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
       ${isAttack ? `
         <div style="display:flex; gap:6px; align-items:center; margin-bottom:6px; flex-wrap:wrap;">
           <span style="font-size:12px;">${t('targetLabel')}</span>
-          ${targets.map((tid) => `
-            <button class="unit-choice-btn ${tid === currentTargetId ? 'active' : ''}" data-atk-target="${tid}">
-              ${tData('cities', tid, 'name', g.cities[tid].name)} (Lv.${g.cities[tid].level} · ???)
-            </button>
-          `).join('')}
+          ${targets.map((tid) => {
+            const sc = isCityScouted(g, tid);
+            const tc = g.cities[tid];
+            return `
+              <button class="unit-choice-btn ${tid === currentTargetId ? 'active' : ''}" data-atk-target="${tid}">
+                ${tData('cities', tid, 'name', tc.name)} (Lv.${tc.level} · ${sc ? tc.troops : '???'})
+              </button>
+            `;
+          }).join('')}
           <span class="pill" style="margin-left:auto;">${t('foodCostLabel')} ${foodCost}</span>
         </div>
       ` : `<div style="margin-bottom:6px; font-size:12.5px; color:#fde68a;">${tPair(`敵軍自 <strong>${g.cities[defenseInfo.originCityId]?.name}</strong> 進犯！可用守軍（含傷兵）：<strong>${maxTroopsPool}</strong>`, `Enemy attacking from <strong>${tData('cities', defenseInfo.originCityId, 'name', g.cities[defenseInfo.originCityId]?.name || '')}</strong>! Available defenders (incl. wounded): <strong>${maxTroopsPool}</strong>`)}</div>`}
 
       ${coalitionWarnHtml}
+      ${(isAttack && originDeployInfo.overflow > 0) ? `<div class="transit-warn-text" style="margin-bottom:6px;">${tPair(`注意：本城溢兵 ${originDeployInfo.overflow} 不可出戰（出征上限 ${originDeployInfo.deployable}/${originDeployInfo.cap}），請擴建民居或調兵。`, `Note: ${originDeployInfo.overflow} overflow troops cannot attack (deployable cap ${originDeployInfo.deployable}/${originDeployInfo.cap}).`)}</div>` : ''}
       <div class="deploy-grid">
         <div class="deploy-left-col">
           <div style="display:flex; justify-content:space-between; align-items:center; position:sticky; top:0; background:#1d140d; padding:2px 0 4px; z-index:2;">
@@ -2240,8 +2399,28 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
             <div style="font-size:10.5px; color:var(--ink-muted); margin-top:2px;">${t('manualGridHint')}</div>
             <div class="formation-grid-3x3">${gridHtml}</div>
           </div>
+          ${(() => {
+            if (!isAttack || !targetCityObj) return '';
+            const scouted = isCityScouted(g, currentTargetId);
+            if (!scouted) {
+              return `<div class="enemy-garrison-list"><div style="font-size:11px; color:#94a3b8;">${tPair('敵軍守城情報未明（可於大地圖派斥候偵查）', 'Enemy garrison unknown (Scout on World Map)')}</div></div>`;
+            }
+            const eSquads = buildEnemyDefenderSquads(g, currentTargetId);
+            return `
+              <div class="enemy-garrison-list">
+                <div style="font-size:11px; font-weight:800; color:#7dd3fc; margin-bottom:4px;">${tPair('敵軍守城編隊（斥候情報）', 'Enemy Garrison (Scouted)')}</div>
+                ${eSquads.map((es) => {
+                  const egm = getGeneralMeta(es.generalId);
+                  const eName = tData('generals', es.generalId, 'name', egm.name);
+                  const eLv = es.forceLevel || g.generals?.[es.generalId]?.level || 1;
+                  return `<div class="enemy-garrison-row"><span>${eName} Lv.${eLv}</span><strong>${es.troops}${tPair('兵', '')}</strong></div>`;
+                }).join('')}
+              </div>
+            `;
+          })()}
           <div class="deploy-actions-inline" style="flex-wrap:wrap;">
             ${isAttack ? `<button id="btn-deploy-cancel" class="btn-ghost">${t('backToMap')}</button>` : ''}
+            ${isAttack && quickInfo.blockedFog ? `<button class="btn-ghost" disabled style="opacity:0.65;border-color:#94a3b8;color:#94a3b8;">${tPair('速戰鎖定（請先偵查）', 'Quick Resolve Locked (Scout First)')}</button>` : ''}
             ${isAttack && quickInfo.eligible ? `<button id="btn-quick-resolve" class="btn-primary">${t('quickResolve')} (${quickInfo.ratio.toFixed(1)}x)</button>` : ''}
             <button id="btn-launch-battle" class="btn-danger">${icon('swords', 14)} ${t('launchBattle')}</button>
           </div>
@@ -4112,7 +4291,7 @@ function openFreeModeSetupModal() {
   const rosterPool = discovered.length > 0 ? discovered.filter((id) => GENERALS[id]) : ['caocao', 'liubei', 'sunquan'];
   let pickedGens = [rosterPool[0] || 'caocao'];
   let startCityId = 'xuchang';
-  const mods = { shuffle: false, besieged: false, lone_city: false };
+  const mods = { shuffle: false, besieged: false, lone_city: false, tactics: false };
 
   function render() {
     const genChips = rosterPool.map((gid) => {

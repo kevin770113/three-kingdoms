@@ -134,8 +134,8 @@ export function createBattleEngine(state, config) {
   const seasonIdx = (state.season - 1) % 4;
   const seasonEff = getSeasonEffect(state.season);
 
-  const originOut = originCity ? computeCityOutputs(state, originCity) : { atkBonusPct: 0, grainBonusSec: 0 };
-  const targetOut = targetCity ? computeCityOutputs(state, targetCity) : { defDefBonusPct: 0, defGaugeBonus: 0 };
+  const originOut = originCity ? computeCityOutputs(state, originCity) : { atkBonusPct: 0, armorPiercePct: 0, grainBonusSec: 0, atkStartGaugeBonus: 0, atkOpeningDrSec: 0, atkOpeningDrPct: 0 };
+  const targetOut = targetCity ? computeCityOutputs(state, targetCity) : { defDefBonusPct: 0, defGaugeBonus: 0, defFortArrowBonusPct: 0 };
 
   let grainTimer = isColdOpen ? 30 : 30;
   if (!isColdOpen && isPlayerAttacker) {
@@ -172,10 +172,10 @@ export function createBattleEngine(state, config) {
   }
   const gaugeChargeMult = 1 + Math.min(0.50, gaugeBonus);
 
-  // 初始氣條
+  // 初始氣條（v3.6：納入出征城烽火校場加成，硬上限 75% 防止開局瞬發大絕）
   let startGauge = isColdOpen ? 62 : Math.max(20, state.activeEffects.nextBattleGaugeStart || 0);
-  if (!isColdOpen && isPlayerAttacker && originCity?.terrainTalent?.startGaugeBonus) {
-    startGauge += originCity.terrainTalent.startGaugeBonus;
+  if (!isColdOpen && isPlayerAttacker && originOut.atkStartGaugeBonus) {
+    startGauge += originOut.atkStartGaugeBonus;
   }
   if (!isColdOpen) {
     for (const sc of (config.playerSquads || [])) {
@@ -183,7 +183,7 @@ export function createBattleEngine(state, config) {
       if (eq?.effect?.startGaugeBonus) startGauge += eq.effect.startGaugeBonus;
     }
   }
-  startGauge = Math.min(100, startGauge);
+  startGauge = Math.min(75, startGauge);
 
   // 動態視覺人數上限：3 隊每隊 6–10 隻、4–5 隊每隊 5–7 隻
   function makeSquads(squadConfigs, isPlayer, side, formationId) {
@@ -259,6 +259,7 @@ export function createBattleEngine(state, config) {
         autoEvo: lvInfo.autoEvo,
         ultEvo: lvInfo.ultEvo,
         baseArmorPierce: eqItem?.effect?.armorPierce || 0,
+        cityArmorPierce: (isPlayer && isPlayerAttacker && !isColdOpen) ? ((originOut.armorPiercePct || 0) / 100) : 0,
         killGaugeBonus: eqItem?.effect?.killGaugeBonus || 0,
         fortDmgMult: (isPlayer && !isColdOpen && genState?.branchTalent === 'siege_breaker') ? 1.25 : 1.0,
         initTroops: sc.troops,
@@ -288,6 +289,8 @@ export function createBattleEngine(state, config) {
           immuneCcTimer: 0,
           lifesteal: 0, lifestealTimer: 0,
           defDebuff: 0, defDebuffTimer: 0,
+          dmgReduce: (isPlayer && isPlayerAttacker && !isColdOpen && (originOut.atkOpeningDrSec || 0) > 0) ? ((originOut.atkOpeningDrPct || 15) / 100) : 0,
+          dmgReduceTimer: (isPlayer && isPlayerAttacker && !isColdOpen) ? (originOut.atkOpeningDrSec || 0) : 0,
         },
         hitFlash: 0,
         shakeT: 0,
@@ -344,6 +347,7 @@ export function createBattleEngine(state, config) {
   const defEquivTroops = defCityLevel >= 3 ? 350 : defCityLevel === 2 ? 250 : 150;
   let defFortVolleyDmg = (defEquivTroops / 100) * UNIT_TYPES.archer.atk100 * 0.80; // D 級 -20%
   if (seasonEff.defFortArrowMult) defFortVolleyDmg *= seasonEff.defFortArrowMult;
+  if (!isColdOpen && targetOut.defFortArrowBonusPct) defFortVolleyDmg *= (1 + targetOut.defFortArrowBonusPct / 100);
   if (!isColdOpen && targetCity) {
     const defStationed = getCityStationedGenerals(state, targetCity.id);
     if (defStationed.some((g) => g.id === 'lubu')) defFortVolleyDmg *= 1.12;
@@ -364,6 +368,7 @@ export function createBattleEngine(state, config) {
     paused: false,
     tacticMode: 'generals',
     isCoalitionBattle: !!(targetCity?.isFinalCoalition && !isColdOpen),
+    isTacticsM4: !!(!isColdOpen && state.freeModeModifiers?.tactics),
     phase2Triggered: false,
     phase2Active: false,
     onPhase2Trigger: config.onPhase2Trigger || null,
@@ -957,6 +962,8 @@ function tickBuffs(u, dt) {
   if (b.immuneCcTimer > 0) b.immuneCcTimer = Math.max(0, b.immuneCcTimer - dt);
   if (b.lifestealTimer > 0) { b.lifestealTimer = Math.max(0, b.lifestealTimer - dt); if (b.lifestealTimer === 0) b.lifesteal = 0; }
   if (b.defDebuffTimer > 0) { b.defDebuffTimer = Math.max(0, b.defDebuffTimer - dt); if (b.defDebuffTimer === 0) b.defDebuff = 0; }
+  if (b.dmgReduceTimer > 0) { b.dmgReduceTimer = Math.max(0, b.dmgReduceTimer - dt); if (b.dmgReduceTimer === 0) b.dmgReduce = 0; }
+  if (b.pierceTimer > 0) { b.pierceTimer = Math.max(0, b.pierceTimer - dt); if (b.pierceTimer === 0) b.pierceBonus = 0; }
 }
 
 function performBasicAttack(engine, attacker, target, targetIsFort) {
@@ -1128,8 +1135,15 @@ function applyDamageToUnit(engine, attacker, target, rawAtk, pierce, isSkill) {
   if (target.side === 'defender' && engine.defenderState === 'IDLE') engine.defenderState = 'ENGAGED';
 
   const attMeta = UNIT_TYPES[attacker.unitType] || UNIT_TYPES.infantry;
-  const counterMult = attMeta.counters === target.baseClass ? 1.25 : 1.0;
-  const extraPierce = (attacker.buffs.pierceTimer > 0 ? (attacker.buffs.pierceBonus || 0) : 0) + (!isSkill ? (attacker.baseArmorPierce || 0) : 0);
+  const tgtMeta = UNIT_TYPES[target.unitType] || UNIT_TYPES.infantry;
+  const isCounter = attMeta.counters === target.baseClass;
+  const isCountered = tgtMeta.counters === attacker.baseClass;
+  const counterMult = isCounter
+    ? (engine.isTacticsM4 ? 1.45 : 1.25)
+    : (isCountered && engine.isTacticsM4 ? 0.75 : 1.0);
+  const extraPierce = (attacker.buffs.pierceTimer > 0 ? (attacker.buffs.pierceBonus || 0) : 0)
+    + (!isSkill ? (attacker.baseArmorPierce || 0) : 0)
+    + (attacker.cityArmorPierce || 0);
   const effDef = Math.max(0, target.baseDef * (1 - (target.buffs.defDebuffTimer > 0 ? target.buffs.defDebuff : 0)) * (1 - Math.min(0.9, pierce + extraPierce)));
   const dr = target.buffs.dmgReduceTimer > 0 ? (target.buffs.dmgReduce || 0) : 0;
   let dmg = Math.max(4, Math.round(rawAtk * counterMult * (100 / (100 + effDef)) * (1 - dr)));

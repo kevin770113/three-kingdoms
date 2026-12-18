@@ -31,6 +31,7 @@ const PATHS = {
   home: '<path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/>',
   volume2: '<path d="M11 5L6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 6a8.5 8.5 0 0 1 0 12"/>',
   volumeX: '<path d="M11 5L6 9H3v6h3l5 4V5Z"/><path d="M21 9l-6 6"/><path d="M15 9l6 6"/>',
+  eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   swords: '<path d="M6 20L18 4"/><path d="M18 20L6 4"/><path d="M14 4h4v4"/><path d="M10 4H6v4"/>',
   castle: '<path d="M3 10l9-6 9 6"/><path d="M5 10v9h14v-9"/><path d="M9 19v-5h6v5"/><path d="M2 19h20"/>',
   coins: '<circle cx="12" cy="12" r="9"/><rect x="9.5" y="9.5" width="5" height="5" rx="0.5"/>',

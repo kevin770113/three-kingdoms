@@ -19,6 +19,8 @@ import {
   MARKET_MANUAL_REFRESH_COST_2ND,
   MARKET_SECRET_VAULT_COST,
   COALITION_ELITE_GENERALS,
+  CITY_TERRAIN_TILES,
+  REGIONAL_GARRISON_BIAS,
 } from '../config/data.js';
 import { getLang, tData, tPair } from '../config/i18n.js';
 
@@ -95,6 +97,97 @@ function expandGrid(oldGrid, newLevel) {
   return grid;
 }
 
+export function buildCityTerrainTiles(cityId, level = 1) {
+  const def = CITY_TERRAIN_TILES[cityId];
+  if (!def) return [];
+  const tiles = [
+    {
+      r: def.lv1[0], c: def.lv1[1], stage: 1,
+      name: def.name, nameEn: def.nameEn, sprite: def.sprite,
+      match: def.match, bonus: def.bonus,
+    },
+  ];
+  if (level >= 2 && Array.isArray(def.lv2)) {
+    tiles.push({
+      r: def.lv2[0], c: def.lv2[1], stage: 2,
+      name: def.name, nameEn: def.nameEn, sprite: def.sprite,
+      match: def.match, bonus: def.bonus,
+    });
+  }
+  return tiles;
+}
+
+export function getTerrainTileAt(city, r, c) {
+  if (!city) return null;
+  const tiles = Array.isArray(city.terrainTiles)
+    ? city.terrainTiles
+    : buildCityTerrainTiles(city.id, city.level || 1);
+  return tiles.find((t) => t.r === r && t.c === c) || null;
+}
+
+export function getTerrainBonusForCell(city, r, c, bType) {
+  if (!bType || bType === 'hall' || bType === 'special') return 0;
+  const tile = getTerrainTileAt(city, r, c);
+  if (!tile) return 0;
+  if (tile.match === 'ALL' || (Array.isArray(tile.match) && tile.match.includes(bType))) {
+    return tile.bonus || 0;
+  }
+  return 0;
+}
+
+export function isCityScouted(state, cityId) {
+  const city = state?.cities?.[cityId];
+  if (!city) return false;
+  if (city.owner === state.playerFaction || city.isFinalCoalition) return true;
+  return (city.scoutedUntilSeason || 0) >= (state.season || 1);
+}
+
+export function canScoutCity(state, cityId) {
+  const city = state?.cities?.[cityId];
+  if (!city || city.owner === state.playerFaction || city.isFinalCoalition) return false;
+  if (isCityScouted(state, cityId)) return false;
+  return (city.neighbors || []).some((nid) => state.cities?.[nid]?.owner === state.playerFaction);
+}
+
+export function scoutCity(state, cityId) {
+  const city = state?.cities?.[cityId];
+  if (!canScoutCity(state, cityId)) {
+    return { ok: false, error: tPair('此城目前無須或無法派遣斥候偵查。', 'This city cannot be scouted right now.') };
+  }
+  const fac = state.playerFaction;
+  const tr = state.treasuries[fac];
+  const cost = 50;
+  if ((tr?.gold || 0) < cost) {
+    return { ok: false, error: tPair(`銅錢不足（斥候偵查需 ${cost} 銅錢，目前 ${tr?.gold || 0}）。`, `Not enough Gold (need ${cost}, have ${tr?.gold || 0}).`) };
+  }
+  tr.gold -= cost;
+  city.scoutedUntilSeason = (state.season || 1) + 1;
+  const cName = locCity(city);
+  const msg = tPair(
+    `斥候潛入【${cName}】探明守軍虛實（-50 銅錢，情報有效 2 季）`,
+    `Scouts infiltrated ${cName} (-50 Gold, intel valid for 2 seasons)`
+  );
+  state.logs.unshift(`${getSeasonLabel(state.season)}：${msg}`);
+  if (state.logs.length > 36) state.logs.length = 36;
+  return { ok: true, toast: msg };
+}
+
+export function getCityIncomingTroops(state, cityId) {
+  if (!Array.isArray(state?.inTransitTroops)) return 0;
+  return state.inTransitTroops
+    .filter((t) => t.toCityId === cityId)
+    .reduce((sum, t) => sum + (t.amount || 0), 0);
+}
+
+export function getCityDeployableTroops(city) {
+  const cap = getCityTroopCap(city);
+  const total = city?.troops || 0;
+  const deployable = Math.min(total, cap);
+  const overflow = Math.max(0, total - cap);
+  return { deployable, overflow, cap };
+}
+
+
 function computeCityDistances(startCityId) {
   const dist = { [startCityId]: 0 };
   const q = [startCityId];
@@ -160,7 +253,8 @@ export function createNewGame(playerFaction = 'wei', options = {}) {
     shuffle: !!options.modifiers?.shuffle,
     besieged: !!options.modifiers?.besieged,
     lone_city: !!options.modifiers?.lone_city,
-  } : { shuffle: false, besieged: false, lone_city: false };
+    tactics: !!options.modifiers?.tactics,
+  } : { shuffle: false, besieged: false, lone_city: false, tactics: false };
 
   const cities = {};
   for (const c of CITIES) {
@@ -184,6 +278,8 @@ export function createNewGame(playerFaction = 'wei', options = {}) {
       mvpFirstCaptureBonus: c.mvpFirstCaptureBonus,
       firstCaptured: false,
       terrainTalent: c.terrainTalent || null,
+      terrainTiles: buildCityTerrainTiles(c.id, 1),
+      scoutedUntilSeason: 0,
       unpacified: false,
       blitzYieldBlocked: false,
       recruitedThisSeason: false,
@@ -219,6 +315,8 @@ export function createNewGame(playerFaction = 'wei', options = {}) {
       defeatedThisSeason: false,
       branchTalent: null,
       equippedItemId: null,
+      inTransitTo: null,
+      arriveSeason: 0,
     };
   }
 
@@ -301,6 +399,7 @@ export function createNewGame(playerFaction = 'wei', options = {}) {
         if (modifiers.lone_city) {
           cObj.level = 2;
           cObj.grid = expandGrid(createEmptyGrid(1), 2);
+          cObj.terrainTiles = buildCityTerrainTiles(cObj.id, 2);
           cObj.grid[0][1] = { type: 'farm', level: 1 };
           cObj.grid[1][0] = { type: 'barracks', level: 1 };
           cObj.grid[1][1] = { type: 'market', level: 1 };
@@ -343,7 +442,8 @@ export function createNewGame(playerFaction = 'wei', options = {}) {
   }
 
   const state = {
-    version: '3.3',
+    version: '3.6',
+    inTransitTroops: [],
     playerFaction: actualPlayerFaction,
     activeFactions,
     factionMeta,
@@ -421,7 +521,7 @@ export function getFactionGenerals(state, faction) {
 }
 
 export function getAvailableFactionGenerals(state, faction) {
-  return Object.values(state.generals).filter((g) => g.owner === faction && !g.defeatedThisSeason);
+  return Object.values(state.generals).filter((g) => g.owner === faction && !g.defeatedThisSeason && !g.inTransitTo);
 }
 
 export function getGeneralLevelBonus(genState) {
@@ -499,7 +599,9 @@ export function sanitizeGenerals(state) {
   if (!state || !state.generals || !state.cities) return state;
   if (!Array.isArray(state.pendingDefenses)) state.pendingDefenses = [];
   if (!Array.isArray(state.activeFactions) || !state.activeFactions.length) state.activeFactions = ['wei', 'shu', 'wu'];
-  if (!state.freeModeModifiers) state.freeModeModifiers = { shuffle: false, besieged: false, lone_city: false };
+  if (!state.freeModeModifiers) state.freeModeModifiers = { shuffle: false, besieged: false, lone_city: false, tactics: false };
+  if (typeof state.freeModeModifiers.tactics !== 'boolean') state.freeModeModifiers.tactics = false;
+  if (!Array.isArray(state.inTransitTroops)) state.inTransitTroops = [];
   if (!Array.isArray(state.warehouse)) state.warehouse = [];
   if (!state.market) state.market = { shelf: [], manualRefreshedThisSeason: false, hasNewStock: false, lastRefreshSeason: 0 };
   if (!Array.isArray(state.pendingBranchChoices)) state.pendingBranchChoices = [];
@@ -527,6 +629,8 @@ export function sanitizeGenerals(state) {
       const def = CITIES.find((x) => x.id === c.id);
       if (def) c.terrainTalent = def.terrainTalent || null;
     }
+    if (typeof c.scoutedUntilSeason !== 'number') c.scoutedUntilSeason = 0;
+    c.terrainTiles = buildCityTerrainTiles(c.id, c.level || 1);
   }
   for (const g of Object.values(state.generals)) {
     if (typeof g.level !== 'number') g.level = 1;
@@ -534,6 +638,12 @@ export function sanitizeGenerals(state) {
     if (typeof g.defeatedThisSeason !== 'boolean') g.defeatedThisSeason = false;
     if (g.branchTalent === undefined) g.branchTalent = null;
     if (g.equippedItemId === undefined) g.equippedItemId = null;
+    if (g.inTransitTo === undefined) g.inTransitTo = null;
+    if (typeof g.arriveSeason !== 'number') g.arriveSeason = 0;
+    if (g.inTransitTo && (!state.cities[g.inTransitTo] || state.cities[g.inTransitTo].owner !== g.owner)) {
+      g.inTransitTo = null;
+      g.arriveSeason = 0;
+    }
     if (g.owner === state.playerFaction && g.level >= 3 && !g.branchTalent && !state.pendingBranchChoices.includes(g.id)) {
       state.pendingBranchChoices.push(g.id);
     }
@@ -589,11 +699,12 @@ export function getCityTotalBuildingLevels(city) {
 
 export function getCityTroopCap(city) {
   let cap = CITY_LEVEL_CONFIG[city.level].baseTroopCap;
-  const houseMult = city.terrainTalent?.houseMult || 1.0;
-  for (const row of city.grid) {
-    for (const cell of row) {
+  for (let r = 0; r < city.grid.length; r++) {
+    for (let c = 0; c < city.grid[r].length; c++) {
+      const cell = city.grid[r][c];
       if (cell && cell.type === 'house') {
-        cap += Math.round(BUILDINGS.house.outputs[cell.level - 1] * houseMult);
+        const tBonus = getTerrainBonusForCell(city, r, c, 'house');
+        cap += Math.round(BUILDINGS.house.outputs[cell.level - 1] * (1 + tBonus));
       }
     }
   }
@@ -609,10 +720,12 @@ export function getCityMaxFortHp(state, city) {
     ? (CITIES.find((x) => x.id === city.id)?.initFortHp || 1000)
     : CITY_LEVEL_CONFIG[city.level].fortHp;
   let bonusPct = 0;
-  for (const row of city.grid) {
-    for (const cell of row) {
+  for (let r = 0; r < city.grid.length; r++) {
+    for (let c = 0; c < city.grid[r].length; c++) {
+      const cell = city.grid[r][c];
       if (cell && cell.type === 'beacon') {
-        bonusPct += BUILDINGS.beacon.outputs[cell.level - 1];
+        const tBonus = getTerrainBonusForCell(city, r, c, 'beacon');
+        bonusPct += Math.round(BUILDINGS.beacon.outputs[cell.level - 1] * (1 + tBonus));
       }
     }
   }
@@ -620,8 +733,7 @@ export function getCityMaxFortHp(state, city) {
     bonusPct += 35;
   }
   if (city.tempFortHpBonusPct) bonusPct += city.tempFortHpBonusPct;
-  const talentMult = city.terrainTalent?.fortHpMult || 1.0;
-  return Math.round(base * (1 + bonusPct / 100) * talentMult);
+  return Math.round(base * (1 + bonusPct / 100));
 }
 
 function getAdjacentCells(grid, r, c) {
@@ -676,39 +788,57 @@ export function getCellOutputBreakdown(state, city, r, c) {
   const fac = city.owner;
   const hasLiuBei = fac !== 'neutral' && hasGeneral(state, fac, 'liubei');
   const adjGlobalMult = 1 + (fac !== 'neutral' && hasLv3City(state, fac, 'changan') ? 0.15 : 0);
+  const tRate = getTerrainBonusForCell(city, r, c, cell.type);
+  const tTile = getTerrainTileAt(city, r, c);
+  const tMeta = {
+    terrainPct: Math.round(tRate * 100),
+    terrainName: tTile ? (getLang() === 'en' ? tTile.nameEn : tTile.name) : '',
+  };
 
   if (cell.type === 'farm') {
     const cnt = adj.filter((x) => x.type === 'waterwheel').length;
     const bonus = Math.round(val * cnt * 0.25 * (hasLiuBei ? 1.2 : 1.0) * adjGlobalMult);
-    return { base: val, adjBonus: bonus, unit: tPair('糧', 'F'), adjCount: cnt };
+    const terrainBonus = Math.round((val + bonus) * tRate);
+    return { base: val, adjBonus: bonus, terrainBonus, ...tMeta, unit: tPair('糧', 'F'), adjCount: cnt };
   }
   if (cell.type === 'market') {
     const cnt = adj.filter((x) => x.type === 'house').length;
     const bonus = Math.round(val * cnt * 0.25 * (hasLiuBei ? 1.2 : 1.0) * adjGlobalMult);
-    return { base: val, adjBonus: bonus, unit: tPair('錢', 'G'), adjCount: cnt };
+    const terrainBonus = Math.round((val + bonus) * tRate);
+    return { base: val, adjBonus: bonus, terrainBonus, ...tMeta, unit: tPair('錢', 'G'), adjCount: cnt };
   }
   if (cell.type === 'house') {
     const baseG = b.goldBonus || 40;
-    return { base: baseG, adjBonus: 0, unit: tPair('錢', 'G'), adjCount: 0 };
+    const terrainBonus = Math.round(baseG * tRate);
+    return { base: baseG, adjBonus: 0, terrainBonus, ...tMeta, unit: tPair('錢', 'G'), adjCount: 0 };
   }
   if (cell.type === 'barracks') {
     const cnt = adj.filter((x) => x.type === 'forge' || x.type === 'house').length;
     const bonus = Math.round(val * cnt * 0.20 * adjGlobalMult);
-    return { base: val, adjBonus: bonus, unit: tPair('兵', 'Tr'), adjCount: cnt };
+    const terrainBonus = Math.round((val + bonus) * tRate);
+    return { base: val, adjBonus: bonus, terrainBonus, ...tMeta, unit: tPair('兵', 'Tr'), adjCount: cnt };
   }
   if (cell.type === 'granary') {
     const cnt = adj.filter((x) => x.type === 'farm').length;
     const bonusFood = Math.round(cnt * 40 * adjGlobalMult);
-    return { base: val, adjBonus: bonusFood, unit: tPair('秒軍糧', 's Grain'), extraUnit: tPair('糧', 'F'), adjCount: cnt };
+    const terrainBonus = Math.round(bonusFood * tRate);
+    return { base: val, adjBonus: bonusFood, terrainBonus, ...tMeta, unit: tPair('秒軍糧', 's Grain'), extraUnit: tPair('糧', 'F'), adjCount: cnt };
   }
   if (cell.type === 'beacon') {
     const cnt = adj.filter((x) => x.type === 'barracks').length;
     const bonusDef = Math.round(cnt * 8 * adjGlobalMult);
-    return { base: val, adjBonus: bonusDef, unit: tPair('%城防', '% Fort'), extraUnit: tPair('%守軍防', '% DEF'), adjCount: cnt };
+    const terrainBonus = Math.round(val * tRate);
+    return { base: val, adjBonus: bonusDef, terrainBonus, ...tMeta, unit: tPair('%城防', '% Fort'), extraUnit: tPair('%守軍防', '% DEF'), adjCount: cnt };
   }
-  if (cell.type === 'forge') return { base: val, adjBonus: 0, unit: tPair('%攻', '% ATK'), adjCount: 0 };
-  if (cell.type === 'waterwheel') return { base: val, adjBonus: 0, unit: tPair('糧', 'F'), adjCount: 0 };
-  return { base: val, adjBonus: 0, unit: '', adjCount: 0 };
+  if (cell.type === 'forge') {
+    const terrainBonus = Math.round(val * tRate);
+    return { base: val, adjBonus: 0, terrainBonus, ...tMeta, unit: tPair('%攻', '% ATK'), adjCount: 0 };
+  }
+  if (cell.type === 'waterwheel') {
+    const terrainBonus = Math.round(val * tRate);
+    return { base: val, adjBonus: 0, terrainBonus, ...tMeta, unit: tPair('糧', 'F'), adjCount: 0 };
+  }
+  return { base: val, adjBonus: 0, terrainBonus: 0, ...tMeta, unit: '', adjCount: 0 };
 }
 
 export function previewBuildDelta(state, city, r, c, buildingId) {
@@ -733,7 +863,7 @@ export function previewBuildDelta(state, city, r, c, buildingId) {
 export function getCityStationedGenerals(state, cityId) {
   const city = state.cities[cityId];
   if (!city) return [];
-  return Object.values(state.generals).filter((g) => g.owner === city.owner && g.cityId === cityId);
+  return Object.values(state.generals).filter((g) => g.owner === city.owner && g.cityId === cityId && !g.inTransitTo);
 }
 
 export function computeCityOutputs(state, city) {
@@ -743,7 +873,7 @@ export function computeCityOutputs(state, city) {
   const hasSunQuan = fac !== 'neutral' && hasGeneral(state, fac, 'sunquan');
   const hasChengdu3 = fac !== 'neutral' && hasLv3City(state, fac, 'chengdu');
   const hasZitong3 = fac !== 'neutral' && hasLv3City(state, fac, 'zitong');
-  const talent = city.terrainTalent || {};
+  // v3.6：地形加成僅針對該特殊地塊上建築單獨生效
 
   // 太守駐守專精加成
   const stationed = getCityStationedGenerals(state, city.id);
@@ -771,9 +901,15 @@ export function computeCityOutputs(state, city) {
   let food = 40;
   let troops = 40;
   let atkBonusPct = 0;
+  let armorPiercePct = 0;
+  let hasForge = false;
   let grainBonusSec = 0;
   let defDefBonusPct = 0;
   let defGaugeBonus = 0;
+  let atkStartGaugeBonus = 0;
+  let defFortArrowBonusPct = 0;
+  let atkOpeningDrSec = 0;
+  let atkOpeningDrPct = 0;
 
   for (let r = 0; r < city.grid.length; r++) {
     for (let c = 0; c < city.grid[r].length; c++) {
@@ -783,41 +919,52 @@ export function computeCityOutputs(state, city) {
       if (!b) continue;
       const val = b.outputs[cell.level - 1];
       const adj = getAdjacentCells(city.grid, r, c);
+      const tMult = 1 + getTerrainBonusForCell(city, r, c, cell.type);
 
       if (cell.type === 'farm') {
-        // v3.1：良田僅相鄰水車 +25%（最多 4 面），移除良田互疊
         const waterwheels = adj.filter((x) => x.type === 'waterwheel').length;
         const adjStep = 0.25 * (hasLiuBei ? 1.2 : 1.0) * adjGlobalMult;
-        food += Math.round(val * (1 + waterwheels * adjStep) * (talent.farmMult || 1.0));
+        food += Math.round(val * (1 + waterwheels * adjStep) * tMult);
       } else if (cell.type === 'waterwheel') {
-        food += val;
+        food += Math.round(val * tMult);
       } else if (cell.type === 'market') {
         const houses = adj.filter((x) => x.type === 'house').length;
         const adjStep = 0.25 * (hasLiuBei ? 1.2 : 1.0) * adjGlobalMult;
-        let mGold = val * (1 + houses * adjStep) * (talent.marketMult || 1.0);
+        let mGold = val * (1 + houses * adjStep) * tMult;
         if (hasSunQuan) mGold *= 1.25;
         gold += Math.round(mGold);
       } else if (cell.type === 'house') {
-        gold += Math.round((b.goldBonus || 40) * (talent.houseMult || 1.0));
+        gold += Math.round((b.goldBonus || 40) * tMult);
       } else if (cell.type === 'barracks') {
         const helpers = adj.filter((x) => x.type === 'forge' || x.type === 'house').length;
-        troops += Math.round(val * (1 + helpers * 0.20 * adjGlobalMult) * (talent.barracksMult || 1.0));
+        troops += Math.round(val * (1 + helpers * 0.20 * adjGlobalMult) * tMult);
       } else if (cell.type === 'forge') {
-        atkBonusPct += Math.round(val * (talent.forgeMult || 1.0));
+        hasForge = true;
+        atkBonusPct += Math.round(val * tMult);
+        const apVal = b.armorPierce?.[cell.level - 1] || 0;
+        armorPiercePct += Math.round(apVal * tMult);
       } else if (cell.type === 'granary') {
         grainBonusSec += val;
         const farms = adj.filter((x) => x.type === 'farm').length;
-        food += Math.round(farms * 40 * adjGlobalMult * (talent.granaryMult || 1.0));
+        food += Math.round(farms * 40 * adjGlobalMult * tMult);
       } else if (cell.type === 'beacon') {
         defGaugeBonus += 10;
+        defFortArrowBonusPct = Math.max(defFortArrowBonusPct, b.defFortArrowBonus || 25);
+        const sgVal = b.atkStartGauge?.[cell.level - 1] || 0;
+        atkStartGaugeBonus += Math.round(sgVal * tMult);
         const bars = adj.filter((x) => x.type === 'barracks').length;
-        defDefBonusPct += Math.round(bars * 8 * adjGlobalMult);
+        if (bars > 0) {
+          defDefBonusPct += Math.round(bars * 8 * adjGlobalMult);
+          const drSec = b.openingDrSec?.[cell.level - 1] || 8;
+          atkOpeningDrSec = Math.max(atkOpeningDrSec, drSec);
+          atkOpeningDrPct = Math.max(atkOpeningDrPct, b.openingDrPct || 15);
+        }
       }
     }
   }
 
-  // 全國、地形、太守與季節倍率
-  const allMult = (talent.allYieldMult || 1.0) * (1 + govAllBonus);
+  // 全國、太守與季節倍率
+  const allMult = 1 + govAllBonus;
   let foodMult = seasonEff.farmMult * allMult * (1 + govFarmBonus);
   let goldMult = seasonEff.taxMult * allMult * (1 + govMarketBonus);
   let troopsMult = seasonEff.barracksMult * allMult * (1 + govBarracksBonus);
@@ -840,10 +987,16 @@ export function computeCityOutputs(state, city) {
     gold,
     food,
     troops,
-    atkBonusPct: Math.min(20, atkBonusPct),
+    atkBonusPct: Math.min(25, atkBonusPct),
+    armorPiercePct: Math.min(20, armorPiercePct),
+    hasForge,
     grainBonusSec: Math.min(6, grainBonusSec),
     defDefBonusPct,
     defGaugeBonus,
+    atkStartGaugeBonus,
+    defFortArrowBonusPct,
+    atkOpeningDrSec,
+    atkOpeningDrPct,
   };
 }
 
@@ -851,8 +1004,12 @@ export function computeFactionTotalUpkeep(state, faction) {
   const cities = getFactionCities(state, faction);
   let totalTroops = 0;
   for (const c of cities) totalTroops += (c.troops || 0) + (c.wounded || 0);
+  const inTransit = (state.inTransitTroops || [])
+    .filter((t) => t.faction === faction)
+    .reduce((sum, t) => sum + (t.amount || 0), 0);
+  totalTroops += inTransit;
   const taxable = Math.max(0, totalTroops - 500);
-  return { totalTroops, upkeepFood: Math.round((taxable * 6) / 100) };
+  return { totalTroops, inTransitTroops: inTransit, upkeepFood: Math.round((taxable * 6) / 100) };
 }
 
 export function getCostDiscount(state, faction) {
@@ -1011,6 +1168,7 @@ export function upgradeCity(state, cityId) {
   tr.food -= req.food;
   city.level = nextLv;
   city.grid = expandGrid(city.grid, nextLv);
+  city.terrainTiles = buildCityTerrainTiles(city.id, nextLv);
   city.fortHp = getCityMaxFortHp(state, city);
   city.ap -= 1;
 
@@ -1084,12 +1242,49 @@ export function transferTroops(state, fromCityId, toCityId, amount) {
   const qty = Math.floor(Number(amount) || 0);
   if (qty <= 0 || qty > from.troops) return { ok: false, error: tPair('調動健康兵力數量無效（傷兵不可跨城調動）。', 'Invalid active troop count (wounded cannot transfer).') };
   const cap = getCityTroopCap(to);
-  const space = cap - to.troops;
-  if (space <= 0) return { ok: false, error: tPair(`${locCity(to)}兵力已達上限（${cap}）。`, `${locCity(to)} troop cap reached (${cap}).`) };
+  const incoming = getCityIncomingTroops(state, toCityId);
+  const space = cap - (to.troops || 0) - (to.wounded || 0) - incoming;
+  if (space <= 0) {
+    return { ok: false, error: tPair(`${locCity(to)}可用兵額已滿（上限 ${cap}，含在途 ${incoming} 與傷兵 ${to.wounded || 0}）。`, `${locCity(to)} troop room full (cap ${cap}, incoming ${incoming}, wounded ${to.wounded || 0}).`) };
+  }
   const actual = Math.min(qty, space);
   from.troops -= actual;
-  to.troops += actual;
-  return { ok: true, toast: tPair(`調兵 ${actual}（${locCity(from)} → ${locCity(to)}，0 AP）`, `Transferred ${actual} troops (${locCity(from)} → ${locCity(to)}, 0 AP)`) };
+  if (!Array.isArray(state.inTransitTroops)) state.inTransitTroops = [];
+  const entry = {
+    id: `tr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    faction: fac,
+    fromCityId,
+    toCityId,
+    amount: actual,
+    arriveSeason: (state.season || 1) + 1,
+  };
+  state.inTransitTroops.push(entry);
+  return {
+    ok: true,
+    transit: entry,
+    toast: tPair(
+      `調兵 ${actual} 出發（${locCity(from)} → ${locCity(to)}，次季抵達｜本季可 0 AP 撤回）`,
+      `Dispatched ${actual} troops (${locCity(from)} → ${locCity(to)}, arrives next season | 0 AP recall)`
+    ),
+  };
+}
+
+export function recallInTransitTroops(state, transitId) {
+  if (!Array.isArray(state.inTransitTroops)) return { ok: false, error: tPair('無在途調兵紀錄。', 'No in-transit troops found.') };
+  const idx = state.inTransitTroops.findIndex((t) => t.id === transitId && t.faction === state.playerFaction);
+  if (idx === -1) return { ok: false, error: tPair('找不到對應的在途調兵。', 'In-transit dispatch not found.') };
+  const [entry] = state.inTransitTroops.splice(idx, 1);
+  const from = state.cities[entry.fromCityId];
+  const fallback = getFactionCities(state, state.playerFaction)[0];
+  const dest = (from && from.owner === state.playerFaction) ? from : fallback;
+  if (dest) dest.troops = (dest.troops || 0) + entry.amount;
+  return {
+    ok: true,
+    toast: tPair(
+      `已撤回調兵 ${entry.amount} 返回【${locCity(dest)}】（0 AP）`,
+      `Recalled ${entry.amount} troops back to ${locCity(dest)} (0 AP)`
+    ),
+  };
 }
 
 export function assignGeneral(state, generalId, cityId) {
@@ -1097,8 +1292,34 @@ export function assignGeneral(state, generalId, cityId) {
   const city = state.cities[cityId];
   if (!g || g.owner !== state.playerFaction) return { ok: false, error: tPair('非我方武將。', 'General not owned.') };
   if (!city || city.owner !== state.playerFaction) return { ok: false, error: tPair('非我方城池。', 'City not owned.') };
-  g.cityId = cityId;
-  return { ok: true, toast: tPair(`${locGen(generalId)}已進駐【${locCity(city)}】擔任太守（0 AP）`, `${locGen(generalId)} stationed as Governor of ${locCity(city)} (0 AP)`) };
+  if (g.cityId === cityId && !g.inTransitTo) {
+    return { ok: false, error: tPair(`${locGen(generalId)}目前已在【${locCity(city)}】任職。`, `${locGen(generalId)} is already stationed in ${locCity(city)}.`) };
+  }
+  g.inTransitTo = cityId;
+  g.arriveSeason = (state.season || 1) + 1;
+  return {
+    ok: true,
+    toast: tPair(
+      `${locGen(generalId)}已啟程赴任【${locCity(city)}】（本季無法出戰／駐守，次季抵達｜可 0 AP 撤回）`,
+      `${locGen(generalId)} en route to ${locCity(city)} (unavailable this season, arrives next season | 0 AP recall)`
+    ),
+  };
+}
+
+export function recallGeneralTransit(state, generalId) {
+  const g = state.generals[generalId];
+  if (!g || g.owner !== state.playerFaction || !g.inTransitTo) {
+    return { ok: false, error: tPair('此武將目前未在赴任途中。', 'General is not currently in transit.') };
+  }
+  g.inTransitTo = null;
+  g.arriveSeason = 0;
+  return {
+    ok: true,
+    toast: tPair(
+      `已召回【${locGen(generalId)}】留任原城（0 AP）`,
+      `Recalled ${locGen(generalId)} to original city (0 AP)`
+    ),
+  };
 }
 
 export function getCityLevelSum(state, faction) {
@@ -1129,12 +1350,17 @@ export function calcSquadCommonUsed(squad) {
 }
 
 export function calcBattleFoodCost(state, originCityId, squads, isAttack) {
+  const origin = state?.cities?.[originCityId];
+  const originHasForge = Boolean(origin?.grid?.some((row) => row.some((cell) => cell?.type === 'forge')));
   let total = 0;
   for (const s of squads) {
     const u = UNIT_TYPES[s.unitType];
     if (!u) continue;
     const per100 = isAttack ? u.atkFoodPer100 : u.defFoodPer100;
     let sqFood = (s.troops / 100) * per100;
+    if (isAttack && u.isSpecial && originHasForge) {
+      sqFood *= 0.75;
+    }
     if (isAttack && state && s.generalId) {
       const eq = getGeneralEquippedItem(state, s.generalId);
       if (eq?.effect?.squadMarchFoodMult) sqFood *= eq.effect.squadMarchFoodMult;
@@ -1144,8 +1370,6 @@ export function calcBattleFoodCost(state, originCityId, squads, isAttack) {
   if (isAttack && state) {
     const seasonEff = getSeasonEffect(state.season);
     total *= seasonEff.atkFoodMult;
-    const origin = state.cities[originCityId];
-    if (origin?.terrainTalent?.marchFoodMult) total *= origin.terrainTalent.marchFoodMult;
     if (state.activeEffects?.nextAtkRationsBuff) total *= 0.70;
   }
   return Math.round(total);
@@ -1182,6 +1406,9 @@ export function validateDeployment(state, originCityId, squads, isAttack) {
   const unlocked = new Set(getUnlockedSpecialUnits(state, fac));
   for (const s of squads) {
     if (seenGen.has(s.generalId)) return { ok: false, error: tPair('同一武將不可重複編隊。', 'Duplicate general in squads.') };
+    if (state.generals?.[s.generalId]?.inTransitTo) {
+      return { ok: false, error: tPair(`${locGen(s.generalId)}正在赴任途中，本季無法出戰。`, `${locGen(s.generalId)} is in transit and cannot fight this season.`) };
+    }
     seenGen.add(s.generalId);
     const u = UNIT_TYPES[s.unitType];
     if (!u) return { ok: false, error: tPair('無效兵種。', 'Invalid unit type.') };
@@ -1189,8 +1416,18 @@ export function validateDeployment(state, originCityId, squads, isAttack) {
     if (s.troops < 100) return { ok: false, error: tPair('每位出戰武將至少須配置 100 兵力。', 'Each squad needs at least 100 troops.') };
     totalCommon += calcSquadCommonUsed(s);
   }
-  const availableTroops = isAttack ? city.troops : (city.troops + (city.wounded || 0));
+  const { deployable, overflow, cap } = getCityDeployableTroops(city);
+  const availableTroops = isAttack ? deployable : (city.troops + (city.wounded || 0));
   if (totalCommon > availableTroops) {
+    if (isAttack && overflow > 0) {
+      return {
+        ok: false,
+        error: tPair(
+          `${locCity(city)}可出征兵力上限為 ${deployable}（溢兵 ${overflow} 不可出戰，請擴建民居或調兵）。`,
+          `${locCity(city)} deployable cap is ${deployable} (${overflow} overflow troops cannot attack).`
+        ),
+      };
+    }
     return { ok: false, error: tPair(`${locCity(city)}可用兵力不足（需求 ${totalCommon}，目前 ${availableTroops}）。`, `Not enough troops in ${locCity(city)} (need ${totalCommon}, have ${availableTroops}).`) };
   }
   const foodCost = calcBattleFoodCost(state, originCityId, squads, isAttack);
@@ -1241,24 +1478,39 @@ export function buildEnemyDefenderSquads(state, targetCityId) {
   const fac = city.owner;
   const totalTroops = Math.max(100, (city.troops || 0) + (city.wounded || 0));
 
+  const bias = REGIONAL_GARRISON_BIAS[city.id] || 'shield_inf';
+  const strongM4 = !!state.freeModeModifiers?.tactics;
+  const biasMap = strongM4
+    ? {
+        heavy_cav: ['cavalry', 'cavalry', 'cavalry', 'infantry', 'cavalry'],
+        volley_archer: ['archer', 'archer', 'archer', 'infantry', 'archer'],
+        shield_inf: ['infantry', 'infantry', 'infantry', 'archer', 'infantry'],
+      }
+    : {
+        heavy_cav: ['cavalry', 'cavalry', 'infantry', 'cavalry', 'infantry'],
+        volley_archer: ['archer', 'archer', 'infantry', 'archer', 'infantry'],
+        shield_inf: ['infantry', 'infantry', 'archer', 'infantry', 'archer'],
+      };
+  const classes = biasMap[bias] || biasMap.shield_inf;
+
   if (fac === 'neutral') {
     if (city.id === 'luoyang') {
       return [
-        { generalId: 'lubu', unitType: 'cavalry', troops: Math.round(totalTroops * 0.55) },
-        { generalId: 'npc_deputy_1', unitType: 'infantry', troops: Math.round(totalTroops * 0.25) },
-        { generalId: 'npc_deputy_2', unitType: 'archer', troops: Math.max(100, totalTroops - Math.round(totalTroops * 0.80)) },
+        { generalId: 'lubu', unitType: classes[0], troops: Math.round(totalTroops * 0.55) },
+        { generalId: 'npc_deputy_1', unitType: classes[1], troops: Math.round(totalTroops * 0.25) },
+        { generalId: 'npc_deputy_2', unitType: classes[2], troops: Math.max(100, totalTroops - Math.round(totalTroops * 0.80)) },
       ];
     }
     if (city.id === 'changan') {
       return [
-        { generalId: 'zhaoyun', unitType: 'cavalry', troops: Math.round(totalTroops * 0.60) },
-        { generalId: 'npc_deputy_1', unitType: 'infantry', troops: Math.max(100, totalTroops - Math.round(totalTroops * 0.60)) },
+        { generalId: 'zhaoyun', unitType: classes[0], troops: Math.round(totalTroops * 0.60) },
+        { generalId: 'npc_deputy_1', unitType: classes[1], troops: Math.max(100, totalTroops - Math.round(totalTroops * 0.60)) },
       ];
     }
     if (city.id === 'xiangyang') {
       return [
-        { generalId: 'huangyueying', unitType: 'archer', troops: Math.round(totalTroops * 0.55) },
-        { generalId: 'npc_deputy_1', unitType: 'infantry', troops: Math.max(100, totalTroops - Math.round(totalTroops * 0.55)) },
+        { generalId: 'huangyueying', unitType: strongM4 ? classes[0] : 'archer', troops: Math.round(totalTroops * 0.55) },
+        { generalId: 'npc_deputy_1', unitType: classes[1], troops: Math.max(100, totalTroops - Math.round(totalTroops * 0.55)) },
       ];
     }
     if (totalTroops >= 400) {
@@ -1266,23 +1518,23 @@ export function buildEnemyDefenderSquads(state, targetCityId) {
       const p2 = Math.round(totalTroops * 0.32);
       const p3 = Math.max(100, totalTroops - p1 - p2);
       return [
-        { generalId: 'npc_deputy_1', unitType: 'infantry', troops: p1 },
-        { generalId: 'npc_deputy_2', unitType: 'cavalry', troops: p2 },
-        { generalId: 'npc_deputy_3', unitType: 'archer', troops: p3 },
+        { generalId: 'npc_deputy_1', unitType: classes[0], troops: p1 },
+        { generalId: 'npc_deputy_2', unitType: classes[1], troops: p2 },
+        { generalId: 'npc_deputy_3', unitType: classes[2], troops: p3 },
       ];
     }
     if (totalTroops >= 250) {
       const p1 = Math.round(totalTroops * 0.55);
       const p2 = Math.max(100, totalTroops - p1);
       return [
-        { generalId: 'npc_deputy_1', unitType: 'infantry', troops: p1 },
-        { generalId: 'npc_deputy_2', unitType: 'archer', troops: p2 },
+        { generalId: 'npc_deputy_1', unitType: classes[0], troops: p1 },
+        { generalId: 'npc_deputy_2', unitType: classes[1], troops: p2 },
       ];
     }
-    return [{ generalId: 'npc_deputy_1', unitType: 'infantry', troops: totalTroops }];
+    return [{ generalId: 'npc_deputy_1', unitType: classes[0], troops: totalTroops }];
   }
 
-  const stationedGens = Object.values(state.generals).filter((g) => g.owner === fac && g.cityId === targetCityId);
+  const stationedGens = Object.values(state.generals).filter((g) => g.owner === fac && g.cityId === targetCityId && !g.inTransitTo);
   const deployCap = getDeployLimit(state, fac);
   const maxByTroops = Math.max(1, Math.min(deployCap, Math.floor(totalTroops / 150) || 1));
   const chosenIds = stationedGens.slice(0, maxByTroops).map((g) => g.id);
@@ -1292,7 +1544,6 @@ export function buildEnemyDefenderSquads(state, targetCityId) {
   }
   const count = Math.max(1, chosenIds.length);
   const per = Math.max(100, Math.floor(totalTroops / count));
-  const classes = ['infantry', 'archer', 'cavalry', 'infantry', 'archer'];
   return chosenIds.map((gid, i) => ({
     generalId: gid,
     unitType: classes[i % classes.length],
@@ -1827,7 +2078,70 @@ export function popNextPendingDefense(state, aiLogs = []) {
 export function finalizeSeasonAdvance(state, aiLogs = []) {
   const playerFac = state.playerFaction;
   const seasonEff = getSeasonEffect(state.season);
-  const yieldSummary = { gold: 0, food: 0, troops: 0, upkeepFood: 0, woundedHealed: 0 };
+  const yieldSummary = { gold: 0, food: 0, troops: 0, upkeepFood: 0, woundedHealed: 0, arrivals: [] };
+
+  // 0.5. Step 2：結算在途調兵與赴任武將（於自動產出之前抵達；目標失守則折返原城，允許暫時溢兵但不可出戰）
+  const nextSeasonNum = (state.season || 1) + 1;
+  if (Array.isArray(state.inTransitTroops) && state.inTransitTroops.length > 0) {
+    const remaining = [];
+    for (const tr of state.inTransitTroops) {
+      if ((tr.arriveSeason || 0) <= nextSeasonNum) {
+        const target = state.cities[tr.toCityId];
+        const origin = state.cities[tr.fromCityId];
+        let dest = null;
+        let bounced = false;
+        if (target && target.owner === tr.faction) {
+          dest = target;
+        } else if (origin && origin.owner === tr.faction) {
+          dest = origin;
+          bounced = true;
+        } else {
+          dest = getFactionCities(state, tr.faction)[0] || null;
+          bounced = true;
+        }
+        if (dest) {
+          dest.troops = (dest.troops || 0) + (tr.amount || 0);
+          if (tr.faction === playerFac) {
+            const cap = getCityTroopCap(dest);
+            const ov = Math.max(0, dest.troops - cap);
+            yieldSummary.arrivals.push(
+              bounced
+                ? tPair(
+                    `調兵 ${tr.amount} 因目標易主折返【${locCity(dest)}】${ov > 0 ? `（溢兵 ${ov} 不可出戰）` : ''}`,
+                    `${tr.amount} troops bounced to ${locCity(dest)}${ov > 0 ? ` (${ov} overflow locked)` : ''}`
+                  )
+                : tPair(
+                    `調兵 ${tr.amount} 已抵達【${locCity(dest)}】`,
+                    `${tr.amount} troops arrived at ${locCity(dest)}`
+                  )
+            );
+          }
+        }
+      } else {
+        remaining.push(tr);
+      }
+    }
+    state.inTransitTroops = remaining;
+  }
+
+  for (const gs of Object.values(state.generals)) {
+    if (gs.inTransitTo && (gs.arriveSeason || 0) <= nextSeasonNum) {
+      const target = state.cities[gs.inTransitTo];
+      if (target && target.owner === gs.owner) {
+        gs.cityId = gs.inTransitTo;
+        if (gs.owner === playerFac) {
+          yieldSummary.arrivals.push(tPair(`${locGen(gs.id)}已抵達【${locCity(target)}】就任太守`, `${locGen(gs.id)} arrived at ${locCity(target)}`));
+        }
+      } else {
+        const cur = state.cities[gs.cityId];
+        if (!cur || cur.owner !== gs.owner) {
+          gs.cityId = getFactionCities(state, gs.owner)[0]?.id || null;
+        }
+      }
+      gs.inTransitTo = null;
+      gs.arriveSeason = 0;
+    }
+  }
 
   // 1. 全國所有勢力換季結算產出、城防修復、未安撫解除、傷兵康復與維持費
   for (const fac of getActiveFactions(state)) {
@@ -1877,7 +2191,9 @@ export function finalizeSeasonAdvance(state, aiLogs = []) {
       if ((c.wounded || 0) > 0) {
         const healAmt = Math.round(c.wounded * healRate);
         const cap = getCityTroopCap(c);
-        c.troops = Math.min(cap, c.troops + healAmt);
+        if (c.troops < cap) {
+          c.troops = Math.min(cap, c.troops + healAmt);
+        }
         c.wounded = Math.max(0, c.wounded - healAmt);
         healedSum += healAmt;
       }
@@ -2037,7 +2353,7 @@ export function computeHallOfFameSummary(state) {
     collectedGenerals,
     unified: state.winnerFaction === fac,
     freeMode: !!state.freeMode,
-    modifiers: state.freeModeModifiers || { shuffle: false, besieged: false, lone_city: false },
+    modifiers: state.freeModeModifiers || { shuffle: false, besieged: false, lone_city: false, tactics: false },
     earnedSeals: (state.winnerFaction === fac && state.freeMode)
       ? FREE_MODE_MODIFIERS.filter((m) => state.freeModeModifiers?.[m.key]).map((m) => m.id)
       : [],
@@ -2131,7 +2447,8 @@ export function delegateCityBuild(state, cityId, policy = 'internal') {
           const cost = getBuildCost(state, fac, bType);
           if (gold < cost) continue;
           const adjScore = scoreAdjacencyForSlot(city.grid, r, c, bType);
-          const totalScore = adjScore * 10 + (baseList.length - pi);
+          const tMatchBonus = getTerrainBonusForCell(city, r, c, bType) > 0 ? 18 : 0;
+          const totalScore = adjScore * 10 + tMatchBonus + (baseList.length - pi);
           if (!bestBuild || totalScore > bestBuild.score) {
             bestBuild = { r, c, bType, cost, score: totalScore };
           }
@@ -2191,6 +2508,18 @@ export function estimateSquadsPower(state, originCityId, squads, isPlayer = true
   return Math.round(total);
 }
 
+function getCounterClassMultiplier(atkClass, defClass, isM4) {
+  const wins = (atkClass === 'infantry' && defClass === 'cavalry')
+    || (atkClass === 'cavalry' && defClass === 'archer')
+    || (atkClass === 'archer' && defClass === 'infantry');
+  const loses = (defClass === 'infantry' && atkClass === 'cavalry')
+    || (defClass === 'cavalry' && atkClass === 'archer')
+    || (defClass === 'archer' && atkClass === 'infantry');
+  if (wins) return isM4 ? 1.45 : 1.25;
+  if (loses) return isM4 ? 0.75 : 0.85;
+  return 1.0;
+}
+
 export function canQuickResolveBattle(state, originCityId, targetCityId, squads) {
   const targetCity = state.cities?.[targetCityId];
   if (!targetCity) return { eligible: false, atkPower: 0, defPower: 1, ratio: 0 };
@@ -2198,12 +2527,28 @@ export function canQuickResolveBattle(state, originCityId, targetCityId, squads)
   if (isFirstLuoyang || targetCity.isFinalCoalition) {
     return { eligible: false, atkPower: 0, defPower: 1, ratio: 0, blockedBoss: true };
   }
-  const atkPower = estimateSquadsPower(state, originCityId, squads, true);
+  const isM4 = !!state.freeModeModifiers?.tactics;
+  if (isM4 && !isCityScouted(state, targetCityId)) {
+    return { eligible: false, atkPower: 0, defPower: 1, ratio: 0, blockedFog: true };
+  }
   const enemySquads = buildEnemyDefenderSquads(state, targetCityId);
+  // 計算兵種剋制綜合係數（納入速戰戰力比）
+  let counterSum = 0;
+  let counterCnt = 0;
+  for (const ps of squads) {
+    const pCls = UNIT_TYPES[ps.unitType]?.baseClass || 'infantry';
+    for (const es of enemySquads) {
+      const eCls = UNIT_TYPES[es.unitType]?.baseClass || 'infantry';
+      counterSum += getCounterClassMultiplier(pCls, eCls, isM4);
+      counterCnt += 1;
+    }
+  }
+  const avgCounter = counterCnt > 0 ? (counterSum / counterCnt) : 1.0;
+  const atkPower = Math.round(estimateSquadsPower(state, originCityId, squads, true) * avgCounter);
   const fortPower = (targetCity.fortHp || 800) * 0.35;
   const defPower = Math.max(1, estimateSquadsPower(state, targetCityId, enemySquads, false) + fortPower);
   const ratio = atkPower / defPower;
-  return { eligible: ratio >= 1.5, atkPower, defPower, ratio };
+  return { eligible: ratio >= 1.5, atkPower, defPower, ratio, avgCounter };
 }
 
 export function executeQuickResolveBattle(state, battleContext) {

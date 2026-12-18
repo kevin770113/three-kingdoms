@@ -2,7 +2,7 @@
  * 《墨甲三國》v3.1 完整靜態數值與設定表（無時限精神時光屋＋橫屏 16:9 史詩攻城）
  */
 
-export const GAME_VERSION = 'v3.5.2';
+export const GAME_VERSION = 'v3.6';
 // 上線前改為 false 即可完全隱藏 QA 測試開關
 export const QA_DEBUG_MODE = true;
 export const SEASON_NAMES = ['春', '夏', '秋', '冬'];
@@ -491,8 +491,8 @@ export const BUILDINGS = {
   forge: {
     id: 'forge', name: '鍛造坊', category: 'mil', img: './assets/buildings/forge.webp', baseCost: 200,
     color: '#f97316', roof: '#9a3412',
-    outputs: [4, 7, 10], unitLabel: '% 本城出征ATK',
-    adjText: '同城出征 ATK 上限 +20%；周圍兵營 +20% 產兵',
+    outputs: [8, 14, 20], armorPierce: [6, 12, 18], unitLabel: '% 本城出征ATK',
+    adjText: '同城出征 ATK 上限 +25%、破甲 +6/+12/+18%(上限 20%)；本城精銳行軍糧 -25%；周圍兵營 +20% 產兵',
   },
   granary: {
     id: 'granary', name: '軍糧倉', category: 'mil', img: './assets/buildings/granary.webp', baseCost: 180,
@@ -503,8 +503,9 @@ export const BUILDINGS = {
   beacon: {
     id: 'beacon', name: '烽火校場', category: 'mil', img: './assets/buildings/beacon.webp', baseCost: 180,
     color: '#dc2626', roof: '#7f1d1d',
-    outputs: [15, 28, 40], unitLabel: '% 主堡HP',
-    adjText: '本城守城氣條 +10%；每相鄰 1 座兵營守城 DEF +8%',
+    outputs: [20, 35, 50], atkStartGauge: [10, 18, 25], openingDrSec: [8, 9, 10], openingDrPct: 15, defFortArrowBonus: 25,
+    unitLabel: '% 主堡HP',
+    adjText: '主堡HP +20/+35/+50% & 箭塔 +25%；出征開局氣條 +10/+18/+25%；鄰接兵營：守城 DEF +8% 且攻城開局 8/9/10 秒減傷 15%',
   },
 };
 
@@ -613,6 +614,11 @@ export const FREE_MODE_MODIFIERS = [
     id: 'M3', key: 'lone_city', name: '孤城崛起',
     desc: '玩家僅 1 座 Lv.1 城與 300 兵開局；3 名 AI 君主各擁 2 座 Lv.2 城',
     sealName: '孤城金印',
+  },
+  {
+    id: 'M4', key: 'tactics', name: '兵法詭道',
+    desc: '兵種剋制增傷 +45%、被剋減傷 -25%；敵城守軍偏科強化；嚴格迷霧（未偵查城池禁止快速結算）',
+    sealName: '詭道金印',
   },
 ];
 
@@ -755,3 +761,26 @@ export const ACHIEVEMENTS = [
   { id: 'twelve_generals', name: '十二墨甲', nameEn: 'Twelve Inksteel', desc: '發掘並收齊全部 12 位傳奇名將', descEn: 'Discover all 12 legendary generals', icon: 'users', priority: 11 },
   { id: 'lone_city_clear', name: '孤城逆轉', nameEn: 'Lone City Triumph', desc: '在自由模式開啟「孤城崛起（M3）」並達成統一', descEn: 'Unify China in Free Mode with Lone City (M3)', icon: 'shield', priority: 13 },
 ];
+
+// v3.6：1+1 階段解鎖特殊地塊（Lv.1 3×3 解鎖 1 格非主府地塊；Lv.2 4×3 解鎖第 4 列 r=3 第 2 格，僅正向單格加成）
+export const CITY_TERRAIN_TILES = {
+  xuchang:   { lv1: [0, 1], lv2: [3, 1], name: '演武重鎮', nameEn: 'Imperial Drill Ground', sprite: 'drill_terrace', match: ['barracks', 'forge', 'beacon'], bonus: 0.35 },
+  ye:        { lv1: [2, 0], lv2: [3, 0], name: '銅雀演武臺', nameEn: 'Bronze Sparrow Terrace', sprite: 'drill_terrace', match: ['barracks', 'forge', 'beacon'], bonus: 0.35 },
+  guandu:    { lv1: [0, 2], lv2: [3, 2], name: '古渡漕運', nameEn: 'Ancient Canal Ferry', sprite: 'river_port', match: ['market', 'house', 'granary'], bonus: 0.35 },
+  chengdu:   { lv1: [1, 0], lv2: [3, 1], name: '天府沃渠', nameEn: 'Tianfu Irrigated Canal', sprite: 'fertile_canal', match: ['farm', 'waterwheel', 'granary'], bonus: 0.40 },
+  hanzhong:  { lv1: [1, 1], lv2: [3, 2], name: '劍閣險峰', nameEn: 'Sword Gate Peak', sprite: 'mountain_pass', match: ['forge', 'beacon', 'barracks'], bonus: 0.35 },
+  zitong:    { lv1: [2, 1], lv2: [3, 0], name: '蜀道商埠', nameEn: 'Shu Road Trade Post', sprite: 'trade_harbor', match: ['market', 'house'], bonus: 0.35 },
+  jianye:    { lv1: [1, 2], lv2: [3, 1], name: '江東商埠', nameEn: 'Jiangdong Trade Harbor', sprite: 'trade_harbor', match: ['market', 'house'], bonus: 0.40 },
+  chibi:     { lv1: [2, 2], lv2: [3, 2], name: '赤崖水寨', nameEn: 'Red Cliff Naval Camp', sprite: 'water_camp', match: ['beacon', 'barracks', 'granary'], bonus: 0.35 },
+  kuaiji:    { lv1: [0, 1], lv2: [3, 0], name: '古渡漕運', nameEn: 'Ancient Canal Ferry', sprite: 'river_port', match: ['market', 'house'], bonus: 0.35 },
+  luoyang:   { lv1: [1, 1], lv2: [3, 1], name: '紫金龍脈', nameEn: 'Imperial Dragon Vein', sprite: 'dragon_vein', match: 'ALL', bonus: 0.25 },
+  changan:   { lv1: [1, 0], lv2: [3, 2], name: '關中鐵礦', nameEn: 'Guanzhong Iron Mine', sprite: 'iron_mine', match: ['forge', 'barracks', 'beacon'], bonus: 0.40 },
+  xiangyang: { lv1: [2, 0], lv2: [3, 0], name: '天府沃渠', nameEn: 'Jingzhou Fertile Canal', sprite: 'fertile_canal', match: ['farm', 'waterwheel', 'granary'], bonus: 0.35 },
+};
+
+// v3.6：區域偏科守軍編隊
+export const REGIONAL_GARRISON_BIAS = {
+  ye: 'heavy_cav', changan: 'heavy_cav', luoyang: 'heavy_cav', guandu: 'heavy_cav',
+  jianye: 'volley_archer', chibi: 'volley_archer', kuaiji: 'volley_archer', zitong: 'volley_archer',
+  xuchang: 'shield_inf', hanzhong: 'shield_inf', chengdu: 'shield_inf', xiangyang: 'shield_inf',
+};

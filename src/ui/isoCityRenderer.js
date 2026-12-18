@@ -3,8 +3,8 @@
  * 結合 4:3 橫向春／夏／秋／冬四張對齊水墨全景底圖 + 9 座去背古建築 + 四季飄落粒子 + 建造落地煙塵與漂浮產出字
  */
 import { BUILDINGS, FACTIONS, SPECIAL_BUILDINGS } from '../config/data.js';
-import { getCityGridDims, hasSpecialBuildingBuilt, getCityAdjacencyPairs } from '../engine/gameState.js';
-import { t, tData, tPair } from '../config/i18n.js';
+import { getCityGridDims, hasSpecialBuildingBuilt, getCityAdjacencyPairs, getTerrainTileAt, isSynergyPair } from '../engine/gameState.js';
+import { getLang, t, tData, tPair } from '../config/i18n.js';
 
 const BLD_SPRITE_PATHS = {
   hall: './assets/buildings/hall.webp',
@@ -21,6 +21,27 @@ const BLD_SPRITE_PATHS = {
   wonder_strategy: './assets/buildings/wonder-strategy.webp',
 };
 
+const TERRAIN_SPRITE_PATHS = {
+  fertile_canal: './assets/terrain/fertile_canal.webp',
+  river_port: './assets/terrain/river_port.webp',
+  mountain_pass: './assets/terrain/mountain_pass.webp',
+  water_camp: './assets/terrain/water_camp.webp',
+  iron_mine: './assets/terrain/iron_mine.webp',
+  dragon_vein: './assets/terrain/dragon_vein.webp',
+  trade_harbor: './assets/terrain/trade_harbor.webp',
+  drill_terrace: './assets/terrain/drill_terrace.webp',
+};
+
+function getSynergyFloatLabel(tA, tB) {
+  const pair = (a, b) => (tA === a && tB === b) || (tA === b && tB === a);
+  if (pair('farm', 'waterwheel')) return '+25%';
+  if (pair('market', 'house')) return '+25%';
+  if (pair('barracks', 'forge') || pair('barracks', 'house')) return '+20%';
+  if (pair('granary', 'farm')) return tPair('+40糧', '+40F');
+  if (pair('beacon', 'barracks')) return tPair('+8%防', '+8%D');
+  return '+20%';
+}
+
 const SEASON_BG_PATHS = [
   { key: 'city-spring', src: './assets/city-spring.webp', tint: 'rgba(255, 224, 232, 0.05)', name: 'spring' },
   { key: 'city-summer', src: './assets/city-summer.webp', tint: 'rgba(246, 236, 178, 0.05)', name: 'summer' },
@@ -33,6 +54,8 @@ export function createIsoCityRenderer(canvas) {
   let lastCity = null;
   let lastSeason = 1;
   let lastSelected = null;
+  let lastHovered = null;
+  let lastPreBuildType = null;
   let rafId = null;
   let lastTs = 0;
   let elapsed = 0;
@@ -69,6 +92,7 @@ export function createIsoCityRenderer(canvas) {
 
   for (const s of SEASON_BG_PATHS) loadAsset(s.key, s.src);
   for (const [k, p] of Object.entries(BLD_SPRITE_PATHS)) loadAsset(k, p);
+  for (const [k, p] of Object.entries(TERRAIN_SPRITE_PATHS)) loadAsset(`terrain_${k}`, p);
 
   function isoToScreen(r, c) {
     return {
@@ -310,6 +334,52 @@ export function createIsoCityRenderer(canvas) {
             : 'rgba(244, 231, 203, 0.46)';
         drawDiamond(ctx, pt.x, pt.y, tw - 10, th - 6, fill, stroke, isSel ? 2.4 : 1.3);
 
+        // v3.6：特殊地塊水墨圖層＋微光粒子
+        const tTile = getTerrainTileAt(city, r, c);
+        if (tTile) {
+          const tSpr = loadAsset(`terrain_${tTile.sprite}`, TERRAIN_SPRITE_PATHS[tTile.sprite]);
+          if (tSpr) {
+            ctx.save();
+            const drawW = tw * 1.06;
+            const drawH = drawW * 0.75;
+            ctx.globalAlpha = cell ? 0.82 : 0.96;
+            ctx.drawImage(tSpr, pt.x - drawW * 0.5, pt.y - drawH * 0.56, drawW, drawH);
+            ctx.restore();
+          }
+          // 地塊微光浮動粒子（3 顆）
+          ctx.save();
+          const tPulse = 0.5 + 0.5 * Math.sin(elapsed * 2.6 + r * 1.7 + c * 2.3);
+          for (let pi = 0; pi < 3; pi++) {
+            const prog = (elapsed * 0.42 + pi * 0.33 + (r + c) * 0.17) % 1;
+            const px = pt.x + Math.sin(elapsed * 1.8 + pi * 2.1) * (tw * 0.18);
+            const py = pt.y + th * 0.12 - prog * (th * 0.62);
+            const alpha = Math.sin(prog * Math.PI) * (0.45 + 0.35 * tPulse);
+            ctx.fillStyle = tTile.sprite === 'dragon_vein'
+              ? `rgba(216, 180, 254, ${alpha.toFixed(2)})`
+              : `rgba(253, 224, 71, ${alpha.toFixed(2)})`;
+            ctx.beginPath();
+            ctx.arc(px, py, 2.0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          if (!cell) {
+            const tLabel = `${getLang() === 'en' ? tTile.nameEn : tTile.name} +${Math.round(tTile.bonus * 100)}%`;
+            ctx.font = '700 9px "Noto Sans TC", sans-serif';
+            const lw = Math.min(tw + 18, ctx.measureText(tLabel).width + 10);
+            ctx.fillStyle = 'rgba(20, 14, 9, 0.78)';
+            ctx.beginPath();
+            ctx.roundRect(pt.x - lw / 2, pt.y + th * 0.14, lw, 14, 4);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(246, 213, 122, 0.72)';
+            ctx.lineWidth = 0.9;
+            ctx.stroke();
+            ctx.fillStyle = '#fde68a';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(tLabel, pt.x, pt.y + th * 0.14 + 7.2, lw - 6);
+          }
+          ctx.restore();
+        }
+
         if (!cell) {
           ctx.save();
           ctx.strokeStyle = isSel ? '#fde047' : 'rgba(246, 213, 122, 0.75)';
@@ -363,6 +433,58 @@ export function createIsoCityRenderer(canvas) {
         ctx.fill();
       }
       ctx.restore();
+    }
+
+    // 3.6. v3.6：Hover / 選取 / 預覽建造時，高亮該格正交連動金光線與浮動加成標籤
+    const focusTile = lastHovered || selectedTile;
+    if (focusTile && focusTile.r >= 0 && focusTile.r < dims.rows && focusTile.c >= 0 && focusTile.c < dims.cols) {
+      const fCell = city.grid[focusTile.r]?.[focusTile.c];
+      const activeType = fCell ? fCell.type : lastPreBuildType;
+      if (activeType && activeType !== 'hall' && activeType !== 'special') {
+        const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+        const fPt = isoToScreen(focusTile.r, focusTile.c);
+        const pulse = 0.72 + 0.28 * Math.sin(elapsed * 6.0);
+        ctx.save();
+        for (const [dr, dc] of dirs) {
+          const nr = focusTile.r + dr;
+          const nc = focusTile.c + dc;
+          const nb = city.grid[nr]?.[nc];
+          if (!nb || !isSynergyPair(activeType, nb.type)) continue;
+          const nPt = isoToScreen(nr, nc);
+          // 亮金光暈線
+          ctx.strokeStyle = `rgba(250, 204, 21, ${(0.52 * pulse).toFixed(3)})`;
+          ctx.lineWidth = 9;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(fPt.x, fPt.y);
+          ctx.lineTo(nPt.x, nPt.y);
+          ctx.stroke();
+          ctx.strokeStyle = `rgba(254, 249, 195, ${(0.95 * pulse).toFixed(3)})`;
+          ctx.lineWidth = 2.8;
+          ctx.beginPath();
+          ctx.moveTo(fPt.x, fPt.y);
+          ctx.lineTo(nPt.x, nPt.y);
+          ctx.stroke();
+          // 中點浮動標籤 (+25% / +20%)
+          const mx = (fPt.x + nPt.x) * 0.5;
+          const my = (fPt.y + nPt.y) * 0.5 - 10;
+          const tag = getSynergyFloatLabel(activeType, nb.type);
+          ctx.font = '800 10px "Noto Sans TC", sans-serif';
+          const twTag = ctx.measureText(tag).width + 10;
+          ctx.fillStyle = 'rgba(26, 18, 9, 0.90)';
+          ctx.beginPath();
+          ctx.roundRect(mx - twTag / 2, my - 8, twTag, 16, 5);
+          ctx.fill();
+          ctx.strokeStyle = '#fde047';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+          ctx.fillStyle = '#fef08a';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(tag, mx, my + 0.5);
+        }
+        ctx.restore();
+      }
     }
 
     // 4. 由後往前繪製 2.5D 古建築素材
@@ -527,13 +649,23 @@ export function createIsoCityRenderer(canvas) {
     rafId = null;
   }
 
-  function render(city, season = 1, selectedTile = null) {
+  function setHover(tile) {
+    lastHovered = tile || null;
+  }
+
+  function setPreBuildType(bType) {
+    lastPreBuildType = bType || null;
+  }
+
+  function render(city, season = 1, selectedTile = null, opts = null) {
     lastCity = city;
     lastSeason = season;
     lastSelected = selectedTile;
+    if (opts && 'hoverTile' in opts) lastHovered = opts.hoverTile;
+    if (opts && 'preBuildType' in opts) lastPreBuildType = opts.preBuildType;
     renderFrame(city, season, selectedTile, 0);
     startLoop();
   }
 
-  return { render, screenToGrid, triggerBuildFx, stop };
+  return { render, setHover, setPreBuildType, screenToGrid, triggerBuildFx, stop };
 }
