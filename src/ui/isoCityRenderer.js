@@ -21,6 +21,27 @@ const BLD_SPRITE_PATHS = {
   wonder_strategy: './assets/buildings/wonder-strategy.webp',
 };
 
+// v3.7 Phase 1 預渲染 3D 等角三通道貼圖（Albedo + View-Space Normal + Emissive）
+const BLD_3D_IDS = ['main_hall_1', 'forge', 'house', 'beacon', 'wonder_xuchang'];
+const BLD_3D_PATHS = {};
+for (const id of BLD_3D_IDS) {
+  BLD_3D_PATHS[id] = {
+    albedo: `./assets/buildings_3d/${id}_albedo.webp`,
+    normal: `./assets/buildings_3d/${id}_normal.webp`,
+    emissive: `./assets/buildings_3d/${id}_emissive.webp`,
+  };
+}
+
+function get3dKeyForCell(city, cell) {
+  if (!cell || !city) return null;
+  if (cell.type === 'hall' && city.level === 1) return 'main_hall_1';
+  if (cell.type === 'forge') return 'forge';
+  if (cell.type === 'house') return 'house';
+  if (cell.type === 'beacon') return 'beacon';
+  if (cell.type === 'special' && city.id === 'xuchang') return 'wonder_xuchang';
+  return null;
+}
+
 const TERRAIN_SPRITE_PATHS = {
   fertile_canal: './assets/terrain/fertile_canal.webp',
   river_port: './assets/terrain/river_port.webp',
@@ -93,6 +114,11 @@ export function createIsoCityRenderer(canvas) {
   for (const s of SEASON_BG_PATHS) loadAsset(s.key, s.src);
   for (const [k, p] of Object.entries(BLD_SPRITE_PATHS)) loadAsset(k, p);
   for (const [k, p] of Object.entries(TERRAIN_SPRITE_PATHS)) loadAsset(`terrain_${k}`, p);
+  for (const [id, paths] of Object.entries(BLD_3D_PATHS)) {
+    loadAsset(`3d_${id}_albedo`, paths.albedo);
+    loadAsset(`3d_${id}_normal`, paths.normal);
+    loadAsset(`3d_${id}_emissive`, paths.emissive);
+  }
 
   function isoToScreen(r, c) {
     return {
@@ -253,14 +279,15 @@ export function createIsoCityRenderer(canvas) {
     // 橫屏 4:3 中央石磚庭院對齊計算
     const dims = getCityGridDims(city.level);
     const span = dims.rows + dims.cols; // 6 for 3x3, 7 for 4x3, 8 for 4x4
-    const maxTwByW = (W * 0.78) / (span / 2);
-    const maxTwByH = (H * 0.66) / ((span / 2) * 0.54);
+    const isLv3Grid = dims.rows >= 4 && dims.cols >= 4;
+    const maxTwByW = (W * (isLv3Grid ? 0.72 : 0.78)) / (span / 2);
+    const maxTwByH = (H * (isLv3Grid ? 0.62 : 0.66)) / ((span / 2) * 0.54);
     const tw = Math.max(56, Math.min(118, Math.floor(Math.min(maxTwByW, maxTwByH))));
     const th = Math.round(tw * 0.54);
 
     layout = {
       originX: W * 0.5 + (dims.rows - dims.cols) * (tw / 4),
-      originY: H * 0.57 - ((dims.rows + dims.cols - 2) * th) / 4,
+      originY: H * (isLv3Grid ? 0.585 : 0.57) - ((dims.rows + dims.cols - 2) * th) / 4,
       tw,
       th,
       rows: dims.rows,
@@ -510,8 +537,10 @@ export function createIsoCityRenderer(canvas) {
         const isHall = cell.type === 'hall';
         const isSpecial = cell.type === 'special';
         const specMeta = isSpecial ? SPECIAL_BUILDINGS[city.id] : null;
+        const key3d = get3dKeyForCell(city, cell);
+        const spr3d = key3d ? loadAsset(`3d_${key3d}_albedo`, BLD_3D_PATHS[key3d].albedo) : null;
         const sprKey = isHall ? 'hall' : (isSpecial ? (specMeta?.spriteKey || 'wonder_military') : cell.type);
-        const spr = loadAsset(sprKey, BLD_SPRITE_PATHS[sprKey]);
+        const spr = spr3d || loadAsset(sprKey, BLD_SPRITE_PATHS[sprKey]);
 
         // 名城奇觀專屬流金光環底座
         if (isSpecial) {
@@ -527,12 +556,16 @@ export function createIsoCityRenderer(canvas) {
           ctx.restore();
         }
 
-        const scaleMult = isHall ? 0.96 : (isSpecial ? 1.06 : (0.76 + (cell.level - 1) * 0.04));
+        const scaleMult = spr3d
+          ? (isHall ? 1.02 : (isSpecial ? 1.08 : (0.90 + (cell.level - 1) * 0.04)))
+          : (isHall ? 0.96 : (isSpecial ? 1.06 : (0.76 + (cell.level - 1) * 0.04)));
         const drawSize = tw * scaleMult;
 
         if (spr) {
-          const sx = pt.x - drawSize / 2;
-          const sy = pt.y + th * 0.40 - drawSize;
+          const sx = pt.x - drawSize * 0.50;
+          const sy = spr3d
+            ? (pt.y + th * 0.14 - drawSize * 0.72)
+            : (pt.y + th * 0.40 - drawSize);
           ctx.drawImage(spr, sx, sy, drawSize, drawSize);
         } else {
           drawDiamond(ctx, pt.x, pt.y - 6, tw * 0.6, th * 0.6, isHall ? facColor : (isSpecial ? '#ca8a04' : '#8c6b2d'), '#f6d57a', 1.6);
@@ -667,5 +700,141 @@ export function createIsoCityRenderer(canvas) {
     startLoop();
   }
 
-  return { render, setHover, setPreBuildType, screenToGrid, triggerBuildFx, stop };
+  // v3.7 產出對齊的四季過場 3-Buffer 離屏畫布（AlbedoOld / AlbedoNew / Normal / Emissive）
+  function renderTransitionBuffers(city, oldSeason, newSeason) {
+    if (!city || typeof document === 'undefined') return null;
+    const cssW = Math.max(1, canvas.clientWidth || 960);
+    const cssH = Math.max(1, canvas.clientHeight || 540);
+    const dpr = Math.min(1.5, window.devicePixelRatio || 1);
+    const bw = Math.round(cssW * dpr);
+    const bh = Math.round(cssH * dpr);
+
+    const makeCanvas = () => {
+      const c = document.createElement('canvas');
+      c.width = bw;
+      c.height = bh;
+      return c;
+    };
+
+    const cOld = makeCanvas();
+    const cNew = makeCanvas();
+    const cNrm = makeCanvas();
+    const cEmi = makeCanvas();
+
+    const drawAlbedoBuffer = (target, seasonNum) => {
+      const ctx = target.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const sIdx = Math.max(0, Math.min(3, (seasonNum - 1) % 4));
+      const seasonInfo = SEASON_BG_PATHS[sIdx] || SEASON_BG_PATHS[0];
+      const bgImg = loadAsset(seasonInfo.key, seasonInfo.src);
+      if (bgImg) {
+        const ir = bgImg.naturalWidth / bgImg.naturalHeight;
+        const cr = cssW / cssH;
+        let dw = cssW, dh = cssH, dx = 0, dy = 0;
+        if (cr > ir) { dh = cssW / ir; dy = (cssH - dh) / 2; }
+        else { dw = cssH * ir; dx = (cssW - dw) / 2; }
+        ctx.drawImage(bgImg, dx, dy, dw, dh);
+        ctx.fillStyle = seasonInfo.tint;
+        ctx.fillRect(0, 0, cssW, cssH);
+      } else {
+        ctx.fillStyle = '#2d3328';
+        ctx.fillRect(0, 0, cssW, cssH);
+      }
+
+      const dims = getCityGridDims(city.level);
+      const isLv3Grid = dims.rows >= 4 && dims.cols >= 4;
+      const span = dims.rows + dims.cols;
+      const maxTwByW = (cssW * (isLv3Grid ? 0.72 : 0.78)) / (span / 2);
+      const maxTwByH = (cssH * (isLv3Grid ? 0.62 : 0.66)) / ((span / 2) * 0.54);
+      const tw = Math.max(56, Math.min(118, Math.floor(Math.min(maxTwByW, maxTwByH))));
+      const th = Math.round(tw * 0.54);
+      const ox = cssW * 0.5 + (dims.rows - dims.cols) * (tw / 4);
+      const oy = cssH * (isLv3Grid ? 0.585 : 0.57) - ((dims.rows + dims.cols - 2) * th) / 4;
+      const toPt = (r, c) => ({ x: ox + (c - r) * (tw / 2), y: oy + (c + r) * (th / 2) });
+
+      for (let sum = 0; sum <= dims.rows + dims.cols - 2; sum++) {
+        for (let r = 0; r < dims.rows; r++) {
+          const c = sum - r;
+          if (c < 0 || c >= dims.cols) continue;
+          const cell = city.grid[r]?.[c];
+          if (!cell) continue;
+          const pt = toPt(r, c);
+          const isHall = cell.type === 'hall';
+          const isSpecial = cell.type === 'special';
+          const specMeta = isSpecial ? SPECIAL_BUILDINGS[city.id] : null;
+          const key3d = get3dKeyForCell(city, cell);
+          const spr3d = key3d ? loadAsset(`3d_${key3d}_albedo`, BLD_3D_PATHS[key3d].albedo) : null;
+          const sprKey = isHall ? 'hall' : (isSpecial ? (specMeta?.spriteKey || 'wonder_military') : cell.type);
+          const spr = spr3d || loadAsset(sprKey, BLD_SPRITE_PATHS[sprKey]);
+          const scaleMult = spr3d
+            ? (isHall ? 1.02 : (isSpecial ? 1.08 : (0.90 + (cell.level - 1) * 0.04)))
+            : (isHall ? 0.96 : (isSpecial ? 1.06 : (0.76 + (cell.level - 1) * 0.04)));
+          const drawSize = tw * scaleMult;
+          if (spr) {
+            const sx = pt.x - drawSize * 0.50;
+            const sy = spr3d ? (pt.y + th * 0.14 - drawSize * 0.72) : (pt.y + th * 0.40 - drawSize);
+            ctx.drawImage(spr, sx, sy, drawSize, drawSize);
+          }
+        }
+      }
+    };
+
+    drawAlbedoBuffer(cOld, oldSeason);
+    drawAlbedoBuffer(cNew, newSeason);
+
+    // Normal 畫布預設填充正面中性法線 #8080FF（地面與非 3D 建築）
+    const nCtx = cNrm.getContext('2d');
+    nCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    nCtx.fillStyle = '#8080FF';
+    nCtx.fillRect(0, 0, cssW, cssH);
+
+    // Emissive 畫布預設填充純黑 #000000
+    const eCtx = cEmi.getContext('2d');
+    eCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    eCtx.fillStyle = '#000000';
+    eCtx.fillRect(0, 0, cssW, cssH);
+
+    const dims = getCityGridDims(city.level);
+    const isLv3Grid = dims.rows >= 4 && dims.cols >= 4;
+    const span = dims.rows + dims.cols;
+    const maxTwByW = (cssW * (isLv3Grid ? 0.72 : 0.78)) / (span / 2);
+    const maxTwByH = (cssH * (isLv3Grid ? 0.62 : 0.66)) / ((span / 2) * 0.54);
+    const tw = Math.max(56, Math.min(118, Math.floor(Math.min(maxTwByW, maxTwByH))));
+    const th = Math.round(tw * 0.54);
+    const ox = cssW * 0.5 + (dims.rows - dims.cols) * (tw / 4);
+    const oy = cssH * (isLv3Grid ? 0.585 : 0.57) - ((dims.rows + dims.cols - 2) * th) / 4;
+    const toPt = (r, c) => ({ x: ox + (c - r) * (tw / 2), y: oy + (c + r) * (th / 2) });
+
+    for (let sum = 0; sum <= dims.rows + dims.cols - 2; sum++) {
+      for (let r = 0; r < dims.rows; r++) {
+        const c = sum - r;
+        if (c < 0 || c >= dims.cols) continue;
+        const cell = city.grid[r]?.[c];
+        if (!cell) continue;
+        const key3d = get3dKeyForCell(city, cell);
+        if (!key3d) continue;
+        const pt = toPt(r, c);
+        const isHall = cell.type === 'hall';
+        const isSpecial = cell.type === 'special';
+        const scaleMult = isHall ? 1.02 : (isSpecial ? 1.08 : (0.90 + (cell.level - 1) * 0.04));
+        const drawSize = tw * scaleMult;
+        const sx = pt.x - drawSize * 0.50;
+        const sy = pt.y + th * 0.14 - drawSize * 0.72;
+
+        const nImg = loadAsset(`3d_${key3d}_normal`, BLD_3D_PATHS[key3d].normal);
+        const eImg = loadAsset(`3d_${key3d}_emissive`, BLD_3D_PATHS[key3d].emissive);
+        if (nImg) nCtx.drawImage(nImg, sx, sy, drawSize, drawSize);
+        if (eImg) {
+          eCtx.save();
+          eCtx.globalCompositeOperation = 'lighter';
+          eCtx.drawImage(eImg, sx, sy, drawSize, drawSize);
+          eCtx.restore();
+        }
+      }
+    }
+
+    return { albedoOld: cOld, albedoNew: cNew, normal: cNrm, emissive: cEmi, cssW, cssH };
+  }
+
+  return { render, setHover, setPreBuildType, screenToGrid, triggerBuildFx, renderTransitionBuffers, stop };
 }

@@ -3148,3 +3148,90 @@ button {
   font-size: 11px !important;
   border-radius: 999px !important;
 }
+
+/* v3.7 動態四季光影過場覆蓋層（Transient WebGL2 Shader + 書法季名與朱砂印） */
+.season-shader-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.season-webgl-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+.season-shader-caption {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 24px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, rgba(16, 22, 34, 0.72), rgba(26, 20, 14, 0.62));
+  border: 1px solid rgba(244, 211, 136, 0.42);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.52);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  opacity: 0;
+  pointer-events: none;
+  will-change: opacity, transform;
+}
+
+.season-transition-seal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 4px;
+  background: #a62b1f;
+  color: #f9eed4;
+  border: 2px solid #e0a878;
+  font-family: "DFKai-SB", "BiauKai", "Noto Serif TC", serif;
+  font-size: 24px;
+  font-weight: 900;
+  box-shadow: inset 0 0 0 1px rgba(255, 232, 198, 0.35), 0 3px 10px rgba(0, 0, 0, 0.45);
+}
+
+.season-transition-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.season-transition-title {
+  font-family: "DFKai-SB", "BiauKai", "Noto Serif TC", serif;
+  font-size: 22px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: #f8ecd0;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.75);
+}
+
+.season-transition-sub {
+  font-size: 12px;
+  color: #f2cf84;
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.75);
+}
+
+.btn-dom-end-season {
+  width: 100%;
+  margin-bottom: 6px;
+  justify-content: center;
+  font-size: 12.5px;
+  letter-spacing: 0.06em;
+}

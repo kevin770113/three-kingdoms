@@ -108,6 +108,7 @@ import {
 import { createBattleEngine } from './engine/battleEngine.js';
 import { createBattleRenderer } from './ui/battleRenderer.js';
 import { createIsoCityRenderer } from './ui/isoCityRenderer.js';
+import { playSeasonTransition, cancelActiveSeasonTransition, isReducedSeasonFx, setReducedSeasonFx } from './ui/seasonTransition.js';
 import { SFX } from './ui/sfx.js';
 import { icon, cityPinSvg } from './ui/icons.js';
 import { Platform } from './platform/platform-adapter.js';
@@ -528,6 +529,7 @@ window.addEventListener('pointerdown', () => SFX.unlockAndPlay(), { once: false,
 
 // ================= 畫面清理 =================
 function cleanupActiveViews() {
+  cancelActiveSeasonTransition();
   if (appState.isoRenderer) {
     appState.isoRenderer.stop();
     appState.isoRenderer = null;
@@ -1569,6 +1571,7 @@ function renderDomesticScreen() {
       </div>
 
       <aside class="domestic-sidebar">
+        <button id="btn-dom-end-season" class="btn-primary btn-dom-end-season">${icon('fastForward', 13)} ${t('endSeason')}</button>
         <div class="sidebar-card">
           <div class="sidebar-kv">
             <strong>${t('cityYieldHeader')}</strong>
@@ -1619,6 +1622,11 @@ function renderDomesticScreen() {
   `;
 
   bindTopHudEvents();
+
+  document.getElementById('btn-dom-end-season')?.addEventListener('click', () => {
+    SFX.click();
+    handleEndSeason();
+  });
 
   const canvas = document.getElementById('iso-city-canvas');
   const iso = createIsoCityRenderer(canvas);
@@ -3083,14 +3091,25 @@ function openCoalitionPhase2Modal(eng) {
 }
 
 // ================= 8. 換季、多城防禦佇列、二選一動態事件 =================
-function handleEndSeason() {
-  const g = appState.game;
-  appState.pendingAiLogs = [];
-  const step = startEndSeason(g);
-  handleSeasonStepResult(step);
+function resolveOwnedDomesticCityId(g) {
+  const fac = g.playerFaction;
+  const sel = g.cities[appState.selectedCityId];
+  if (sel && sel.owner === fac) return sel.id;
+  const capId = FACTIONS[fac]?.capitalId;
+  if (capId && g.cities[capId]?.owner === fac) return capId;
+  const first = Object.values(g.cities).find((c) => c.owner === fac);
+  return first ? first.id : null;
 }
 
-function handleSeasonStepResult(step) {
+function handleEndSeason() {
+  const g = appState.game;
+  const prevSeason = g.season;
+  appState.pendingAiLogs = [];
+  const step = startEndSeason(g);
+  handleSeasonStepResult(step, prevSeason);
+}
+
+function handleSeasonStepResult(step, prevSeason = null) {
   const g = appState.game;
   if (!step || step.type === 'gameover') {
     openGameOverModal();
@@ -3129,15 +3148,76 @@ function handleSeasonStepResult(step) {
     return;
   }
 
-  // 成功推進至下一季
+  // 成功推進至下一季：統一先切入玩家選取中（或首府）的內城畫面，再播放 1.2s 動態光影換季過場
   Platform.trackEvent('SeasonReached', { season: g.season });
   saveGame();
   const eff = getSeasonEffect(g.season);
   const sIdx = getSeasonIdx(g.season);
+  const oldSeason = prevSeason ?? Math.max(1, g.season - 1);
+  const targetCityId = resolveOwnedDomesticCityId(g);
+  const seasonChars = ['春', '夏', '秋', '冬'];
+  const seasonSeal = seasonChars[sIdx] || '季';
+  const seasonSub = `${tData('seasons', sIdx, 'name', eff.name)}・${tData('seasons', sIdx, 'role', eff.role)}：${tData('seasons', sIdx, 'shortDesc', eff.shortDesc)}`;
+
+  const triggerPostSeasonModals = () => {
+    evaluateAchievements(g);
+    if (g._pendingCoalitionCityId) {
+      const cid = g._pendingCoalitionCityId;
+      g._pendingCoalitionCityId = null;
+      saveGame();
+      const coreCity = g.cities[cid];
+      if (coreCity) {
+        setTimeout(() => openFinalCoalitionModal(coreCity), 120);
+        return;
+      }
+    }
+    if (g.pendingEvent && modalBackdrop.classList.contains('hidden')) {
+      setTimeout(() => {
+        if (appState.game?.pendingEvent && modalBackdrop.classList.contains('hidden')) {
+          openDynamicEventModal(appState.game.pendingEvent);
+        }
+      }, 120);
+    } else if (!g.gameOver && Array.isArray(g.pendingBranchChoices) && g.pendingBranchChoices.length > 0 && modalBackdrop.classList.contains('hidden')) {
+      openPendingBranchTalentModal();
+    }
+  };
+
+  if (targetCityId) {
+    appState.selectedCityId = targetCityId;
+    appState.selectedTile = null;
+    renderDomesticScreen();
+    const stageEl = document.querySelector('.domestic-stage');
+    const targetCity = g.cities[targetCityId];
+    const buffers = appState.isoRenderer?.renderTransitionBuffers
+      ? appState.isoRenderer.renderTransitionBuffers(targetCity, oldSeason, g.season)
+      : null;
+
+    if (stageEl && buffers) {
+      playSeasonTransition({
+        container: stageEl,
+        buffers,
+        seasonTitle: tSeasonLabel(g.season),
+        seasonSeal,
+        seasonSub,
+        reduced: isReducedSeasonFx(),
+        onSwap: () => {
+          if (appState.isoRenderer && appState.game?.cities[targetCityId]) {
+            appState.isoRenderer.render(appState.game.cities[targetCityId], appState.game.season, appState.selectedTile);
+          }
+        },
+        onDone: () => {
+          triggerPostSeasonModals();
+        },
+      });
+      return;
+    }
+  }
+
+  // Fallback: 無可顯示內城或 buffer 不可用時退回水墨轉場與大地圖
   playInkTransition(
     getFactionName(g, g.playerFaction),
     tSeasonLabel(g.season),
-    `${tData('seasons', sIdx, 'name', eff.name)}・${tData('seasons', sIdx, 'role', eff.role)}: ${tData('seasons', sIdx, 'shortDesc', eff.shortDesc)}`,
+    seasonSub,
     1150,
   );
   renderWorldMap();
@@ -4164,6 +4244,13 @@ function openSettingsModal() {
         </div>
 
         <div class="sidebar-card">
+          <div class="sidebar-kv">
+            <span>${tPair('換季光影動畫', 'Season Light FX')}</span>
+            <button class="btn-ghost" id="btn-toggle-reduced-season" style="padding:2px 10px;font-size:11px;${isReducedSeasonFx() ? 'border-color:var(--gold-bright);color:var(--gold-bright);' : ''}">${isReducedSeasonFx() ? tPair('精簡換季 (0.45s)', 'Fast (0.45s)') : tPair('完整光影 (1.2s)', 'Full (1.2s)')}</button>
+          </div>
+        </div>
+
+        <div class="sidebar-card">
           <div style="font-weight:800;color:var(--gold-soft);font-size:12px;margin-bottom:4px;">${t('saveSlotsTitle')}</div>
           ${slotRows}
         </div>
@@ -4205,6 +4292,11 @@ function openSettingsModal() {
     document.getElementById('btn-bgm-inc')?.addEventListener('click', () => { SFX.setBgmVolume(SFX.getBgmVolume() + 0.1); SFX.click(); renderSettings(); });
     document.getElementById('btn-sfx-dec')?.addEventListener('click', () => { SFX.setSfxVolume(SFX.getSfxVolume() - 0.1); SFX.click(); renderSettings(); });
     document.getElementById('btn-sfx-inc')?.addEventListener('click', () => { SFX.setSfxVolume(SFX.getSfxVolume() + 0.1); SFX.click(); renderSettings(); });
+    document.getElementById('btn-toggle-reduced-season')?.addEventListener('click', () => {
+      setReducedSeasonFx(!isReducedSeasonFx());
+      SFX.click();
+      renderSettings();
+    });
 
     modalBox.querySelectorAll('[data-lang]').forEach((btn) => {
       btn.addEventListener('click', () => {
