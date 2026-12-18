@@ -114,7 +114,7 @@ function hexToNormRgb(hex) {
   ];
 }
 
-// 計算 1.20s（正規化 progress 0..1）的光影關鍵影格
+// 計算 2.60s（正規化 progress 0..1）的光影關鍵影格
 function sampleLightingState(p) {
   const SUN_DAY = hexToNormRgb('#FFF2DC');
   const SUN_SUNSET = hexToNormRgb('#FF7E36');
@@ -130,47 +130,55 @@ function sampleLightingState(p) {
   const DIR_NIGHT = [0.00, 0.10, 0.05];
   const DIR_DAWN = [-0.85, 0.30, 0.15];
 
-  // Phase 1: Sunset (0.00 .. 0.375  ->  0.00..0.45s / 1.20s)
-  // Phase 2: InkNight (0.375 .. 0.625 -> 0.45..0.75s / 1.20s)
-  // Phase 3: Sunrise (0.625 .. 1.000  -> 0.75..1.20s / 1.20s)
-  const seasonMix = smoothstep(0.433, 0.567, p); // 0.52s .. 0.68s
+  // Phase 1: Sunset   0.00–0.75s -> p = 0.000..0.288
+  // Phase 2: InkNight 0.75–1.35s -> p = 0.288..0.519 (BG swap 0.95–1.25s -> 0.365..0.481)
+  // Phase 3: Sunrise  1.35–2.05s -> p = 0.519..0.788
+  // Phase 4: DayHold  2.05–2.60s -> p = 0.788..1.000 (維持全亮白天，等待書法標題暫留後漸淡)
+  const seasonMix = smoothstep(0.365, 0.481, p);
   let sunDir, sunColor, ambColor, ambGain, emissiveGain, rimStrength;
 
-  if (p < 0.375) {
-    const k = smoothstep(0.0, 0.375, p);
+  if (p < 0.288) {
+    const k = smoothstep(0.0, 0.288, p);
     sunDir = lerpVec3(DIR_DAY, DIR_SUNSET, k);
     sunColor = lerpVec3(SUN_DAY, SUN_SUNSET, k);
     ambColor = lerpVec3(AMB_DAY, AMB_SUNSET, k);
     ambGain = lerp(0.65, 0.36, k);
-    emissiveGain = lerp(0.0, 0.38, k);
-    rimStrength = lerp(0.0, 0.52, Math.sin(k * Math.PI));
-  } else if (p < 0.625) {
-    const k = (p - 0.375) / 0.25;
+    emissiveGain = lerp(0.0, 0.40, k);
+    rimStrength = lerp(0.0, 0.55, Math.sin(k * Math.PI));
+  } else if (p < 0.519) {
+    const k = (p - 0.288) / (0.519 - 0.288);
     if (k < 0.5) {
       const m = smoothstep(0.0, 0.5, k);
       sunDir = lerpVec3(DIR_SUNSET, DIR_NIGHT, m);
       sunColor = lerpVec3(SUN_SUNSET, SUN_NIGHT, m);
       ambColor = lerpVec3(AMB_SUNSET, AMB_NIGHT, m);
-      ambGain = lerp(0.36, 0.24, m);
-      emissiveGain = lerp(0.38, 1.38, m);
+      ambGain = lerp(0.36, 0.23, m);
+      emissiveGain = lerp(0.40, 1.42, m);
       rimStrength = lerp(0.28, 0.08, m);
     } else {
       const m = smoothstep(0.5, 1.0, k);
       sunDir = lerpVec3(DIR_NIGHT, DIR_DAWN, m);
       sunColor = lerpVec3(SUN_NIGHT, SUN_DAWN, m);
       ambColor = lerpVec3(AMB_NIGHT, AMB_SUNSET, m * 0.4);
-      ambGain = lerp(0.24, 0.42, m);
-      emissiveGain = lerp(1.38, 0.85, m);
-      rimStrength = lerp(0.08, 0.48, m);
+      ambGain = lerp(0.23, 0.42, m);
+      emissiveGain = lerp(1.42, 0.85, m);
+      rimStrength = lerp(0.08, 0.50, m);
     }
-  } else {
-    const k = smoothstep(0.625, 1.0, p);
+  } else if (p < 0.788) {
+    const k = smoothstep(0.519, 0.788, p);
     sunDir = lerpVec3(DIR_DAWN, DIR_DAY, k);
     sunColor = lerpVec3(SUN_DAWN, SUN_DAY, k);
     ambColor = lerpVec3(lerpVec3(AMB_NIGHT, AMB_SUNSET, 0.4), AMB_DAY, k);
     ambGain = lerp(0.42, 0.65, k);
     emissiveGain = lerp(0.85, 0.0, k);
-    rimStrength = lerp(0.48, 0.0, k);
+    rimStrength = lerp(0.50, 0.0, k);
+  } else {
+    sunDir = DIR_DAY;
+    sunColor = SUN_DAY;
+    ambColor = AMB_DAY;
+    ambGain = 0.65;
+    emissiveGain = 0.0;
+    rimStrength = 0.0;
   }
 
   return { sunDir, sunColor, ambColor, ambGain, emissiveGain, seasonMix, rimStrength };
@@ -304,7 +312,7 @@ export function playSeasonTransition({
     return;
   }
 
-  const durationMs = reduced ? 450 : 1200;
+  const durationMs = reduced ? 900 : 2600;
   const cssW = Math.max(1, container.clientWidth || buffers.cssW || 960);
   const cssH = Math.max(1, container.clientHeight || buffers.cssH || 540);
   const dpr = Math.min(1.5, window.devicePixelRatio || 1);
@@ -410,22 +418,27 @@ export function playSeasonTransition({
   const drawFrame = (p) => {
     const st = sampleLightingState(p);
 
-    // 於墨夜中段 (t=0.50) 無縫切換底層 2D Canvas 至新季節，避免結束瞬間閃跳
-    if (!swapped && p >= 0.50) {
+    // 於墨夜中段 (t≈1.10s, p=0.425) 無縫切換底層 2D Canvas 至新季節，避免結束瞬間閃跳
+    if (!swapped && p >= 0.425) {
       swapped = true;
       if (typeof onSwap === 'function') onSwap();
     }
 
-    // 書法季名與朱印淡入淡出（集中在墨夜階段 0.25..0.82）
+    // 無框書法季名與朱印時序：
+    // 0.00–0.85s (p<0.327) 隱藏專心看日落掃影
+    // 0.85–1.15s (p=0.327..0.442) 接近全暗緩緩浮現
+    // 1.15–2.30s (p=0.442..0.885) 貫穿夜色、破曉並於全亮後暫留 0.25s
+    // 2.30–2.60s (p=0.885..1.000) 漸淡消失
     if (captionEl) {
       let capOp = 0;
-      if (p < 0.24) capOp = 0;
-      else if (p < 0.42) capOp = smoothstep(0.24, 0.42, p);
-      else if (p <= 0.72) capOp = 1.0;
-      else capOp = 1.0 - smoothstep(0.72, 0.90, p);
+      if (p < 0.327) capOp = 0;
+      else if (p < 0.442) capOp = smoothstep(0.327, 0.442, p);
+      else if (p <= 0.885) capOp = 1.0;
+      else capOp = 1.0 - smoothstep(0.885, 1.0, p);
       captionEl.style.opacity = capOp.toFixed(3);
-      const scale = 0.96 + 0.04 * smoothstep(0.24, 0.52, p);
-      captionEl.style.transform = `translateY(${((1 - capOp) * 6).toFixed(1)}px) scale(${scale.toFixed(3)})`;
+      const rise = p < 0.442 ? (1 - capOp) * 7 : 0;
+      const scale = 0.97 + 0.03 * smoothstep(0.327, 0.46, p);
+      captionEl.style.transform = `translateY(${rise.toFixed(1)}px) scale(${scale.toFixed(3)})`;
     }
 
     if (glPool) {

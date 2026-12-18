@@ -1592,7 +1592,7 @@ function renderDomesticScreen() {
             const ov = Math.max(0, (city.troops || 0) - cap);
             return ov > 0 ? `<div class="transit-warn-text">${tPair(`溢兵 ${ov} 不可出戰（請擴建民居或調兵）`, `Overflow ${ov} troops cannot attack`)}</div>` : '';
           })()}
-          <div style="display:grid; grid-template-columns:1.35fr 1fr; gap:6px;">
+          <div class="dom-troop-btn-row">
             <button id="btn-recruit" class="btn-ghost" ${(city.recruitedThisSeason || (city.ap ?? 0) < 1 || g.treasuries[fac].gold < 150 || g.treasuries[fac].food < 150) ? 'disabled' : ''}>
               ${city.recruitedThisSeason ? t('recruitedDone') : `${t('emergencyRecruit')} (${tPair('150錢/150糧', '150G/150F')})`}
             </button>
@@ -4246,7 +4246,7 @@ function openSettingsModal() {
         <div class="sidebar-card">
           <div class="sidebar-kv">
             <span>${tPair('換季光影動畫', 'Season Light FX')}</span>
-            <button class="btn-ghost" id="btn-toggle-reduced-season" style="padding:2px 10px;font-size:11px;${isReducedSeasonFx() ? 'border-color:var(--gold-bright);color:var(--gold-bright);' : ''}">${isReducedSeasonFx() ? tPair('精簡換季 (0.45s)', 'Fast (0.45s)') : tPair('完整光影 (1.2s)', 'Full (1.2s)')}</button>
+            <button class="btn-ghost" id="btn-toggle-reduced-season" style="padding:2px 10px;font-size:11px;${isReducedSeasonFx() ? 'border-color:var(--gold-bright);color:var(--gold-bright);' : ''}">${isReducedSeasonFx() ? tPair('精簡換季 (0.9s)', 'Fast (0.9s)') : tPair('完整光影 (2.6s)', 'Full (2.6s)')}</button>
           </div>
         </div>
 
