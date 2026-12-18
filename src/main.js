@@ -920,6 +920,7 @@ function renderWorldMap() {
   // 繪製雙層微彎水墨官道 SVG（貝茲曲線貼合地形，僅高亮當前選中城池路線）
   const drawnPairs = new Set();
   const roadLines = [];
+  const activeRoadLines = [];
   for (const cMeta of CITIES) {
     for (const nbId of cMeta.neighbors) {
       const pairKey = [cMeta.id, nbId].sort().join('--');
@@ -946,14 +947,26 @@ function renderWorldMap() {
       const cB = g.cities[nb.id];
       const isAttackRoad = highlight && (cA.owner !== cB.owner) && (cA.owner === fac || cB.owner === fac);
 
-      roadLines.push(`
-        <path d="${dPath}" fill="none"
-          stroke="rgba(246, 232, 198, ${highlight ? '0.68' : '0.32'})"
-          stroke-width="${highlight ? '1.15' : '0.70'}" stroke-linecap="round" />
-        <path d="${dPath}" fill="none"
-          stroke="${isAttackRoad ? '#ef4444' : highlight ? '#fde047' : isSea ? 'rgba(59,130,246,0.72)' : 'rgba(42, 27, 15, 0.55)'}"
-          stroke-width="${highlight ? '0.68' : '0.38'}" stroke-dasharray="${isSea ? '1.3 1.2' : '2.0 1.4'}" stroke-linecap="round" />
-      `);
+      if (highlight) {
+        const activeColor = isAttackRoad ? '#fb923c' : (isSea ? '#38bdf8' : '#fde047');
+        activeRoadLines.push(`
+          <path d="${dPath}" fill="none"
+            stroke="rgba(18, 12, 7, 0.68)"
+            stroke-width="1.45" stroke-linecap="round" />
+          <path class="road-flow-active" d="${dPath}" fill="none"
+            stroke="${activeColor}"
+            stroke-width="0.78" stroke-dasharray="${isSea ? '1.5 1.2' : '2.2 1.3'}" stroke-linecap="round" />
+        `);
+      } else {
+        roadLines.push(`
+          <path d="${dPath}" fill="none"
+            stroke="rgba(246, 232, 198, 0.52)"
+            stroke-width="0.92" stroke-linecap="round" />
+          <path d="${dPath}" fill="none"
+            stroke="${isSea ? 'rgba(59,130,246,0.78)' : 'rgba(42, 27, 15, 0.72)'}"
+            stroke-width="0.54" stroke-dasharray="${isSea ? '1.3 1.2' : '2.0 1.3'}" stroke-linecap="round" />
+        `);
+      }
     }
   }
 
@@ -970,9 +983,9 @@ function renderWorldMap() {
     const y2 = toMeta.y * 100;
     const mx = (x1 + x2) / 2;
     const my = (y1 + y2) / 2;
-    roadLines.push(`
-      <line x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}"
-        stroke="#facc15" stroke-width="0.85" stroke-dasharray="1.8 1.2" stroke-linecap="round" />
+    activeRoadLines.push(`
+      <line class="road-flow-active" x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}"
+        stroke="#facc15" stroke-width="0.88" stroke-dasharray="1.8 1.2" stroke-linecap="round" />
     `);
     transitBadgesHtml.push(`
       <div class="transit-badge" data-recall-transit="${tr.id}" title="${tPair('點擊 0 AP 撤回', 'Click for 0 AP recall')}"
@@ -1001,9 +1014,11 @@ function renderWorldMap() {
            data-city="${c.id}" style="left:${(cMeta.x * 100).toFixed(2)}%; top:${(cMeta.y * 100).toFixed(2)}%;">
         <div class="city-pin-model">
           <span class="city-pin-aura" style="background:radial-gradient(ellipse at center, ${ownerColor} 0%, rgba(0,0,0,0) 72%);"></span>
-          ${isCoalition ? `<div class="coalition-banner">${tPair('決戰', 'FINAL')}</div><div class="coalition-ring-outer"></div><div class="coalition-ring-inner"></div><div class="coalition-embers"><span></span><span></span><span></span></div>` : ''}<img class="city-pin-sprite" src="${spriteSrc}" alt="${c.name}" />
+          ${isCoalition ? `<div class="coalition-banner">${tPair('決戰', 'FINAL')}</div><div class="coalition-ring-outer"></div><div class="coalition-ring-inner"></div><div class="coalition-embers"><span></span><span></span><span></span></div>` : ''}
+          ${(isAtk && !isCoalition) ? `<div class="city-attackable-badge" title="${tPair('可出兵攻打', 'Attackable')}">${icon('swords', 11)}</div>` : ''}
+          <img class="city-pin-sprite" src="${spriteSrc}" alt="${c.name}" />
         </div>
-        <div class="city-pin-tag">${tData('cities', c.id, 'name', c.name)}</div>
+        <div class="city-pin-tag"><span class="city-owner-dot" style="background:${ownerColor};"></span>${tData('cities', c.id, 'name', c.name)}</div>
       </div>
     `;
   }).join('');
@@ -1036,6 +1051,7 @@ function renderWorldMap() {
               <img class="map-bg-img" src="./assets/world-map.webp" alt="墨甲三國大地圖" />
               <svg class="map-roads-svg" viewBox="0 0 100 100" preserveAspectRatio="none">${roadLines.join('')}</svg>
               ${pinsHtml}
+              <svg class="map-roads-svg map-roads-active" viewBox="0 0 100 100" preserveAspectRatio="none">${activeRoadLines.join('')}</svg>
               ${transitBadgesHtml.join('')}
             </div>
           </div>

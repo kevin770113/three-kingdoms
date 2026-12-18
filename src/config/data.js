@@ -105,7 +105,7 @@ export const SPECIAL_BUILDINGS = {
 export const CITIES = [
   {
     id: 'xuchang', name: '許昌', initialOwner: 'wei', homeFaction: 'wei', tier: 'capital',
-    x: 0.59, y: 0.50, neighbors: ['ye', 'guandu'],
+    x: 0.60, y: 0.53, neighbors: ['ye', 'guandu'],
     initTroops: 600, initFortHp: 1000, discoverGeneral: 'caocao', mvpFirstCaptureBonus: false,
     terrainTalent: { name: '中原兵樞', desc: '本城兵營產兵 +15%', barracksMult: 1.15 },
   },
@@ -117,13 +117,13 @@ export const CITIES = [
   },
   {
     id: 'guandu', name: '官渡', initialOwner: 'neutral', homeFaction: 'wei', tier: 'outer',
-    x: 0.64, y: 0.37, neighbors: ['xuchang', 'ye', 'luoyang', 'kuaiji'], seaLinks: ['kuaiji'],
+    x: 0.66, y: 0.36, neighbors: ['xuchang', 'ye', 'luoyang', 'kuaiji'], seaLinks: ['kuaiji'],
     initTroops: 450, initFortHp: 800, discoverGeneral: 'zhangliao', mvpFirstCaptureBonus: false,
     terrainTalent: { name: '轉運要衝', desc: '自本城出征耗糧 -15%', marchFoodMult: 0.85 },
   },
   {
     id: 'chengdu', name: '成都', initialOwner: 'shu', homeFaction: 'shu', tier: 'capital',
-    x: 0.27, y: 0.67, neighbors: ['hanzhong', 'zitong'],
+    x: 0.24, y: 0.68, neighbors: ['hanzhong', 'zitong'],
     initTroops: 600, initFortHp: 1000, discoverGeneral: 'liubei', mvpFirstCaptureBonus: false,
     terrainTalent: { name: '天府之國', desc: '本城良田產糧 +30%', farmMult: 1.30 },
   },
@@ -135,7 +135,7 @@ export const CITIES = [
   },
   {
     id: 'zitong', name: '梓潼', initialOwner: 'neutral', homeFaction: 'shu', tier: 'outer',
-    x: 0.35, y: 0.76, neighbors: ['chengdu', 'hanzhong', 'xiangyang'],
+    x: 0.36, y: 0.79, neighbors: ['chengdu', 'hanzhong', 'xiangyang'],
     initTroops: 450, initFortHp: 800, discoverGeneral: 'zhugeliang', mvpFirstCaptureBonus: false,
     terrainTalent: { name: '蜀道商埠', desc: '本城市集銅錢 +20%', marketMult: 1.20 },
   },
@@ -159,7 +159,7 @@ export const CITIES = [
   },
   {
     id: 'luoyang', name: '洛陽', initialOwner: 'neutral', homeFaction: 'neutral', tier: 'boss',
-    x: 0.50, y: 0.42, neighbors: ['guandu', 'chibi', 'changan', 'xiangyang'],
+    x: 0.48, y: 0.40, neighbors: ['guandu', 'chibi', 'changan', 'xiangyang'],
     initTroops: 1800, initFortHp: 2200, discoverGeneral: 'lubu', mvpFirstCaptureBonus: false,
     terrainTalent: { name: '天下帝都', desc: '本城全資源產出 +15%', allYieldMult: 1.15 },
   },
