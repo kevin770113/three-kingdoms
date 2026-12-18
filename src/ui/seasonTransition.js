@@ -437,7 +437,7 @@ export function playSeasonTransition({
 
   let swapped = false;
   let finished = false;
-  const startTime = performance.now();
+  let startTime = null;
 
   const cleanup = (skipped = false) => {
     if (finished) return;
@@ -469,10 +469,10 @@ export function playSeasonTransition({
     if (typeof onDone === 'function') onDone(skipped);
   };
 
-  // 前 400ms 鎖定跳過，防止連點「結束本季」誤觸瞬間取消演出
+  // 前 400ms 鎖定跳過（以首幀 rAF startTime 起算，避免紋理上傳卡頓吃掉日落或誤觸跳過）
   const onSkip = (e) => {
     e.stopPropagation();
-    if (performance.now() - startTime < 400) return;
+    if (startTime === null || (performance.now() - startTime) < 400) return;
     cleanup(true);
   };
   overlay.addEventListener('pointerdown', onSkip);
@@ -536,6 +536,7 @@ export function playSeasonTransition({
 
   const tick = (now) => {
     if (finished) return;
+    if (startTime === null) startTime = now;
     const p = clamp01((now - startTime) / durationMs);
     drawFrame(p);
     if (p >= 1.0) {

@@ -3262,3 +3262,49 @@ button {
   font-size: 12.5px;
   letter-spacing: 0.06em;
 }
+
+/* v3.7.3 內城 2D 手繪 <-> 3D 試點即時對比切換鈕 */
+.domestic-stage-hud {
+  flex-wrap: wrap;
+}
+
+.domestic-stage-hud-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.pill-toggle-bld {
+  cursor: pointer;
+  min-height: 34px;
+  padding: 4px 12px;
+  background: rgba(24, 18, 12, 0.88);
+  border: 1px solid var(--gold-bright);
+  color: var(--gold-bright);
+  font-weight: 700;
+  font-size: 12px;
+  transition: background 0.15s ease, transform 0.12s ease;
+}
+
+.pill-toggle-bld:hover {
+  background: rgba(54, 40, 22, 0.94);
+}
+
+.pill-toggle-bld:active {
+  transform: scale(0.97);
+}
+
+@media (max-width: 960px) {
+  .pill-toggle-bld {
+    min-height: 40px;
+    padding: 6px 12px;
+    font-size: 11.5px;
+  }
+  .domestic-stage-season-pill {
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}

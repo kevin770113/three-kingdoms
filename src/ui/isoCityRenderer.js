@@ -21,6 +21,27 @@ const BLD_SPRITE_PATHS = {
   wonder_strategy: './assets/buildings/wonder-strategy.webp',
 };
 
+// v3.7.3 2D 手繪 <-> 3D 試點即時對比開關（預設 '2d'）
+const BLD_MODE_STORAGE_KEY = 'inksteel_bld_render_mode';
+
+export function getBuildingRenderMode() {
+  try {
+    return localStorage.getItem(BLD_MODE_STORAGE_KEY) === '3d' ? '3d' : '2d';
+  } catch {
+    return '2d';
+  }
+}
+
+export function setBuildingRenderMode(mode) {
+  const next = mode === '3d' ? '3d' : '2d';
+  try {
+    localStorage.setItem(BLD_MODE_STORAGE_KEY, next);
+  } catch {
+    // ignore storage errors
+  }
+  return next;
+}
+
 // v3.7 Phase 1 預渲染 3D 等角三通道貼圖（Albedo + View-Space Normal + Emissive）
 const BLD_3D_IDS = ['main_hall_1', 'forge', 'house', 'beacon', 'wonder_xuchang'];
 const BLD_3D_PATHS = {};
@@ -546,7 +567,8 @@ export function createIsoCityRenderer(canvas) {
         const isHall = cell.type === 'hall';
         const isSpecial = cell.type === 'special';
         const specMeta = isSpecial ? SPECIAL_BUILDINGS[city.id] : null;
-        const key3d = get3dKeyForCell(city, cell);
+        const use3d = getBuildingRenderMode() === '3d';
+        const key3d = use3d ? get3dKeyForCell(city, cell) : null;
         const spr3d = key3d ? loadAsset(`3d_${key3d}_albedo`, BLD_3D_PATHS[key3d].albedo) : null;
         const sprKey = isHall ? 'hall' : (isSpecial ? (specMeta?.spriteKey || 'wonder_military') : cell.type);
         const spr = spr3d || loadAsset(sprKey, BLD_SPRITE_PATHS[sprKey]);
@@ -772,7 +794,8 @@ export function createIsoCityRenderer(canvas) {
           const isHall = cell.type === 'hall';
           const isSpecial = cell.type === 'special';
           const specMeta = isSpecial ? SPECIAL_BUILDINGS[city.id] : null;
-          const key3d = get3dKeyForCell(city, cell);
+          const use3d = getBuildingRenderMode() === '3d';
+          const key3d = use3d ? get3dKeyForCell(city, cell) : null;
           const spr3d = key3d ? loadAsset(`3d_${key3d}_albedo`, BLD_3D_PATHS[key3d].albedo) : null;
           const sprKey = isHall ? 'hall' : (isSpecial ? (specMeta?.spriteKey || 'wonder_military') : cell.type);
           const spr = spr3d || loadAsset(sprKey, BLD_SPRITE_PATHS[sprKey]);
@@ -829,7 +852,8 @@ export function createIsoCityRenderer(canvas) {
         const isHall = cell.type === 'hall';
         const isSpecial = cell.type === 'special';
         const specMeta = isSpecial ? SPECIAL_BUILDINGS[city.id] : null;
-        const key3d = get3dKeyForCell(city, cell);
+        const use3d = getBuildingRenderMode() === '3d';
+        const key3d = use3d ? get3dKeyForCell(city, cell) : null;
         const spr3d = key3d ? loadAsset(`3d_${key3d}_albedo`, BLD_3D_PATHS[key3d].albedo) : null;
         const sprKey = isHall ? 'hall' : (isSpecial ? (specMeta?.spriteKey || 'wonder_military') : cell.type);
         const sprAny = spr3d || loadAsset(sprKey, BLD_SPRITE_PATHS[sprKey]);
@@ -841,15 +865,42 @@ export function createIsoCityRenderer(canvas) {
         const sy = spr3d ? (pt.y + th * 0.14 - drawSize * 0.72) : (pt.y + th * 0.40 - drawSize);
 
         if (sprAny) mCtx.drawImage(sprAny, sx, sy, drawSize, drawSize);
-        if (!key3d) continue;
 
-        const nImg = loadAsset(`3d_${key3d}_normal`, BLD_3D_PATHS[key3d].normal);
-        const eImg = loadAsset(`3d_${key3d}_emissive`, BLD_3D_PATHS[key3d].emissive);
-        if (nImg) nCtx.drawImage(nImg, sx, sy, drawSize, drawSize);
-        if (eImg) {
+        if (key3d) {
+          const nImg = loadAsset(`3d_${key3d}_normal`, BLD_3D_PATHS[key3d].normal);
+          const eImg = loadAsset(`3d_${key3d}_emissive`, BLD_3D_PATHS[key3d].emissive);
+          if (nImg) nCtx.drawImage(nImg, sx, sy, drawSize, drawSize);
+          if (eImg) {
+            eCtx.save();
+            eCtx.globalCompositeOperation = 'lighter';
+            eCtx.drawImage(eImg, sx, sy, drawSize, drawSize);
+            eCtx.restore();
+          }
+        } else {
+          // 2D 手繪建築於墨夜階段繪製程序化暖燈光暈，確保 2D 模式同樣享有完整點燈演出
+          let glowScale = 0.95;
+          let midRgb = '255, 122, 26';
+          if (isHall || isSpecial) {
+            glowScale = 1.25;
+          } else if (cell.type === 'forge' || cell.type === 'beacon') {
+            glowScale = 1.15;
+            midRgb = '255, 94, 26';
+          } else if (cell.type === 'farm' || cell.type === 'waterwheel') {
+            glowScale = 0.50;
+          }
+          const cx = pt.x;
+          const cy = pt.y - drawSize * 0.18;
+          const rad = Math.max(8, drawSize * 0.28 * glowScale);
+          const gGrad = eCtx.createRadialGradient(cx, cy, rad * 0.06, cx, cy, rad);
+          gGrad.addColorStop(0.0, 'rgba(255, 243, 176, 0.90)');
+          gGrad.addColorStop(0.48, `rgba(${midRgb}, 0.45)`);
+          gGrad.addColorStop(1.0, `rgba(${midRgb}, 0.0)`);
           eCtx.save();
           eCtx.globalCompositeOperation = 'lighter';
-          eCtx.drawImage(eImg, sx, sy, drawSize, drawSize);
+          eCtx.fillStyle = gGrad;
+          eCtx.beginPath();
+          eCtx.arc(cx, cy, rad, 0, Math.PI * 2);
+          eCtx.fill();
           eCtx.restore();
         }
       }

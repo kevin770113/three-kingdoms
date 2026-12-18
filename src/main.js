@@ -107,7 +107,7 @@ import {
 } from './engine/gameState.js';
 import { createBattleEngine } from './engine/battleEngine.js';
 import { createBattleRenderer } from './ui/battleRenderer.js';
-import { createIsoCityRenderer } from './ui/isoCityRenderer.js';
+import { createIsoCityRenderer, getBuildingRenderMode, setBuildingRenderMode } from './ui/isoCityRenderer.js';
 import { playSeasonTransition, cancelActiveSeasonTransition, isReducedSeasonFx, setReducedSeasonFx } from './ui/seasonTransition.js';
 import { SFX } from './ui/sfx.js';
 import { icon, cityPinSvg } from './ui/icons.js';
@@ -1565,8 +1565,11 @@ function renderDomesticScreen() {
       <div class="domestic-stage">
         <canvas id="iso-city-canvas" class="iso-canvas"></canvas>
         <div class="domestic-stage-hud">
-          <span class="pill pill-gold">${tData('cities', city.id, 'name', city.name)} Lv.${city.level} (${getCityGridDims(city.level).rows}×${getCityGridDims(city.level).cols})</span>
-          <span class="pill">${tData('seasons', sIdx, 'name', seasonEff.name)}・${tData('seasons', sIdx, 'role', seasonEff.role)}: ${tData('seasons', sIdx, 'shortDesc', seasonEff.shortDesc)}</span>
+          <div class="domestic-stage-hud-left">
+            <span class="pill pill-gold">${tData('cities', city.id, 'name', city.name)} Lv.${city.level} (${getCityGridDims(city.level).rows}×${getCityGridDims(city.level).cols})</span>
+            <button id="btn-toggle-bld-mode" class="pill pill-toggle-bld" type="button">${getBuildingRenderMode() === '3d' ? tPair('建築：3D 試點', 'Bldg: 3D Pilot') : tPair('建築：2D 手繪', 'Bldg: 2D Art')}</button>
+          </div>
+          <span class="pill domestic-stage-season-pill">${tData('seasons', sIdx, 'name', seasonEff.name)}・${tData('seasons', sIdx, 'role', seasonEff.role)}: ${tData('seasons', sIdx, 'shortDesc', seasonEff.shortDesc)}</span>
         </div>
       </div>
 
@@ -1632,6 +1635,20 @@ function renderDomesticScreen() {
   const iso = createIsoCityRenderer(canvas);
   appState.isoRenderer = iso;
   iso.render(city, g.season, appState.selectedTile);
+
+  const bldModeBtn = document.getElementById('btn-toggle-bld-mode');
+  bldModeBtn?.addEventListener('click', () => {
+    SFX.click();
+    const next = getBuildingRenderMode() === '3d' ? '2d' : '3d';
+    setBuildingRenderMode(next);
+    bldModeBtn.textContent = next === '3d'
+      ? tPair('建築：3D 試點', 'Bldg: 3D Pilot')
+      : tPair('建築：2D 手繪', 'Bldg: 2D Art');
+    iso.render(city, g.season, appState.selectedTile);
+    showToast(next === '3d'
+      ? tPair('已切換為 3D 試點建築', 'Switched to 3D Pilot Buildings')
+      : tPair('已切換為 2D 手繪建築', 'Switched to 2D Hand-Painted Buildings'));
+  });
 
   canvas.addEventListener('click', (e) => {
     const rect = canvas.getBoundingClientRect();
@@ -4096,7 +4113,7 @@ function openQaEventPanel() {
       <button class="btn-ghost" id="qa-promo-6">${icon('crown', 14)} 6. 觸發「6城大將軍晉升」彈窗</button>
       <button class="btn-ghost" id="qa-medal-banner">${icon('trophy', 14)} 7. 測試「墨甲勳章」頂部解鎖橫幅</button>
       <button class="btn-ghost" id="qa-grant-res" ${!appState.game ? 'disabled' : ''}>${icon('coins', 14)} 8. 發放測試軍資（+5000錢糧・解鎖T4）</button>
-      <button class="btn-primary" id="qa-preview-season" ${!appState.game ? 'disabled' : ''}>${icon('spark', 14)} 9. 預覽「內城換季日落入夜日出」演出</button>
+      <button class="btn-primary" id="qa-preview-season" ${!appState.game ? 'disabled' : ''}>${icon('spark', 14)} 9. 預覽「內城換季日落入夜日出」演出（目前：${getBuildingRenderMode() === '3d' ? '3D 試點' : '2D 手繪'}）</button>
     </div>
   `, { wide: true });
 
@@ -4286,6 +4303,10 @@ function openSettingsModal() {
             <span>${tPair('換季光影動畫', 'Season Light FX')}</span>
             <button class="btn-ghost" id="btn-toggle-reduced-season" style="padding:2px 10px;font-size:11px;${isReducedSeasonFx() ? 'border-color:var(--gold-bright);color:var(--gold-bright);' : ''}">${isReducedSeasonFx() ? tPair('精簡換季 (0.9s)', 'Fast (0.9s)') : tPair('完整光影 (2.6s)', 'Full (2.6s)')}</button>
           </div>
+          <div class="sidebar-kv" style="margin-top:6px;">
+            <span>${tPair('內城建築顯示', 'City Building Style')}</span>
+            <button class="btn-ghost" id="btn-settings-bld-mode" style="padding:2px 10px;font-size:11px;${getBuildingRenderMode() === '3d' ? 'border-color:var(--gold-bright);color:var(--gold-bright);' : ''}">${getBuildingRenderMode() === '3d' ? tPair('建築：3D 試點', 'Bldg: 3D Pilot') : tPair('建築：2D 手繪', 'Bldg: 2D Art')}</button>
+          </div>
         </div>
 
         <div class="sidebar-card">
@@ -4334,6 +4355,13 @@ function openSettingsModal() {
       setReducedSeasonFx(!isReducedSeasonFx());
       SFX.click();
       renderSettings();
+    });
+    document.getElementById('btn-settings-bld-mode')?.addEventListener('click', () => {
+      const next = getBuildingRenderMode() === '3d' ? '2d' : '3d';
+      setBuildingRenderMode(next);
+      SFX.click();
+      renderSettings();
+      if (appState.screen === 'domestic') renderDomesticScreen();
     });
 
     modalBox.querySelectorAll('[data-lang]').forEach((btn) => {
