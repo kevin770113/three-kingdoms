@@ -915,7 +915,7 @@ function renderWorldMap() {
   const selCity = g.cities[appState.selectedCityId];
   const isMine = selCity.owner === fac;
   const attackableMap = getAttackableTargets(g);
-  const attackableSet = new Set(Object.keys(attackableMap));
+  const attackableSet = new Set(attackableMap.keys());
 
   // 繪製雙層微彎水墨官道 SVG（貝茲曲線貼合地形，僅高亮當前選中城池路線）
   const drawnPairs = new Set();
@@ -1218,7 +1218,7 @@ function renderWorldMap() {
       return;
     }
     if (canAttackSelected) {
-      const origins = attackableMap[selCity.id] || [];
+      const origins = attackableMap.get(selCity.id) || [];
       if (origins.length > 0) initiateAttackFlow(origins[0], selCity.id);
       return;
     }
