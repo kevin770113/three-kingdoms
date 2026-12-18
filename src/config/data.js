@@ -2,7 +2,7 @@
  * 《墨甲三國》v3.1 完整靜態數值與設定表（無時限精神時光屋＋橫屏 16:9 史詩攻城）
  */
 
-export const GAME_VERSION = 'v3.6';
+export const GAME_VERSION = 'v3.6.4';
 // 上線前改為 false 即可完全隱藏 QA 測試開關
 export const QA_DEBUG_MODE = true;
 export const SEASON_NAMES = ['春', '夏', '秋', '冬'];
@@ -159,7 +159,7 @@ export const CITIES = [
   },
   {
     id: 'luoyang', name: '洛陽', initialOwner: 'neutral', homeFaction: 'neutral', tier: 'boss',
-    x: 0.48, y: 0.40, neighbors: ['guandu', 'chibi', 'changan', 'xiangyang'],
+    x: 0.51, y: 0.41, neighbors: ['guandu', 'chibi', 'changan', 'xiangyang'],
     initTroops: 1800, initFortHp: 2200, discoverGeneral: 'lubu', mvpFirstCaptureBonus: false,
     terrainTalent: { name: '天下帝都', desc: '本城全資源產出 +15%', allYieldMult: 1.15 },
   },

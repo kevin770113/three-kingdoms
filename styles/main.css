@@ -551,7 +551,9 @@ button {
   filter: drop-shadow(0 0 9px rgba(253, 224, 71, 0.92));
 }
 
-.city-pin.attackable .city-pin-model {}
+.city-pin.attackable .city-pin-model {
+  /* v3.6.3: 移除紅光以免與吳國勢力色混淆，改由上方金框雙劍徽章標示 */
+}
 
 .city-pin-aura {
   position: absolute;
@@ -2933,18 +2935,163 @@ button {
   color: #fde68a;
 }
 
-.title-actions-row-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-.title-actions-row-3 button { padding: 7px 4px; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.title-footer-links { display: flex; justify-content: flex-end; padding-top: 1px; }
-.title-text-link { background: none; border: none; padding: 2px 4px; color: var(--ink-muted); font-size: 11px; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; opacity: 0.82; }
-.title-text-link:hover { color: var(--gold-soft); opacity: 1; }
-.btn-end-season-top { flex-shrink: 0; padding: 5px 9px !important; font-size: 11.5px !important; border-color: var(--gold-bright) !important; color: var(--gold-bright) !important; white-space: nowrap; }
+/* v3.6.1: Title 3-col actions, minimal privacy link, top-right End Season button */
+.title-actions-row-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.title-actions-row-3 button {
+  padding: 7px 4px;
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.title-footer-links {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 1px;
+}
+.title-text-link {
+  background: none;
+  border: none;
+  padding: 2px 4px;
+  color: var(--ink-muted);
+  font-size: 11px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  opacity: 0.82;
+}
+.title-text-link:hover {
+  color: var(--gold-soft);
+  opacity: 1;
+}
+.btn-end-season-top {
+  flex-shrink: 0;
+  padding: 5px 9px !important;
+  font-size: 11.5px !important;
+  border-color: var(--gold-bright) !important;
+  color: var(--gold-bright) !important;
+  white-space: nowrap;
+}
 
-.map-roads-active { z-index: 11; opacity: 0.92; pointer-events: none; }
-.city-pin.selected { z-index: 13 !important; }
-@keyframes roadDashFlow { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -7; } }
-.road-flow-active { animation: roadDashFlow 0.9s linear infinite; }
-.city-attackable-badge { position: absolute; top: -6px; right: -4px; z-index: 6; width: 20px; height: 20px; border-radius: 50%; background: rgba(18, 12, 7, 0.92); border: 1.5px solid #facc15; color: #fef08a; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,0.7), 0 0 6px rgba(250,204,21,0.55); animation: atkBadgeFloat 1.5s ease-in-out infinite; pointer-events: none; }
-@keyframes atkBadgeFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
-.city-pin-tag { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px !important; font-size: 11px !important; }
-.city-owner-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; box-shadow: 0 0 3px rgba(0,0,0,0.85); }
+/* v3.6.4: Antique Ink-Wash Map (Rice-Paper Slips, Carved Stone Seals, Ink Pennant, Sub-city Ink Roads) & Update Banner */
+.city-pin.selected {
+  z-index: 13 !important;
+}
+.city-pin-aura {
+  opacity: 0.30 !important;
+}
+.city-pin.is-capital .city-pin-aura,
+.city-pin.is-boss .city-pin-aura {
+  opacity: 0.36 !important;
+}
+@keyframes roadDashFlow {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -5.8; }
+}
+.road-flow-active {
+  animation: roadDashFlow 1.25s linear infinite;
+}
+.city-target-flag {
+  position: absolute;
+  top: -8px;
+  right: -7px;
+  z-index: 6;
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 2px rgba(20, 12, 6, 0.55));
+  transform-origin: 28% 90%;
+  animation: flagFlutter 2.2s ease-in-out infinite;
+}
+@keyframes flagFlutter {
+  0%, 100% { transform: rotate(-3deg) translateY(0); }
+  50% { transform: rotate(4deg) translateY(-1.5px); }
+}
+.city-pin-tag {
+  margin-top: -5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 48px;
+  height: 20px;
+  padding: 0 8px !important;
+  background: url('../assets/map/label-scroll-normal.webp') center / 100% 100% no-repeat !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  color: #24180d !important;
+  font-family: "Noto Serif TC", "Songti TC", "PMingLiU", "Georgia", serif;
+  font-size: 10.5px !important;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  white-space: nowrap;
+  filter: drop-shadow(0 1.5px 2px rgba(24, 15, 8, 0.42));
+  transition: transform 0.16s ease, filter 0.16s ease;
+}
+.city-pin-tag.has-seal {
+  padding: 0 7px 0 4px !important;
+}
+.city-pin.selected .city-pin-tag {
+  background: url('../assets/map/label-scroll-selected.webp') center / 100% 100% no-repeat !important;
+  color: #1a1005 !important;
+  transform: scale(1.06);
+  filter: drop-shadow(0 0 5px rgba(212, 168, 83, 0.78));
+}
+.city-seal-img {
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+  flex-shrink: 0;
+  mix-blend-mode: multiply;
+  opacity: 0.94;
+  pointer-events: none;
+}
+.city-pin-label {
+  display: inline-block;
+  transform: translateY(-0.5px);
+}
+
+/* Version Update Banner */
+.update-banner {
+  position: fixed;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9999;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px 5px 12px;
+  background: rgba(22, 15, 9, 0.95);
+  border: 1px solid rgba(212, 168, 83, 0.85);
+  border-radius: 999px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.65), 0 0 10px rgba(212, 168, 83, 0.25);
+  color: #f6e7c6;
+  font-size: 12px;
+  white-space: nowrap;
+  backdrop-filter: blur(6px);
+}
+.update-banner-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 700;
+  color: #fde68a;
+}
+.update-banner-btn {
+  padding: 3px 10px !important;
+  font-size: 11.5px !important;
+  border-radius: 999px !important;
+}
+.update-banner-close {
+  padding: 3px 8px !important;
+  font-size: 11px !important;
+  border-radius: 999px !important;
+}

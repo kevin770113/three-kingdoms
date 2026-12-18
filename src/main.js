@@ -540,6 +540,7 @@ function cleanupActiveViews() {
 
 // ================= 1. 標題頁（橫屏雙欄） =================
 function renderTitleScreen() {
+  checkForAppUpdate(false);
   cleanupActiveViews();
   appState.screen = 'title';
   appState.coldOpenActive = false;
@@ -948,23 +949,17 @@ function renderWorldMap() {
       const isAttackRoad = highlight && (cA.owner !== cB.owner) && (cA.owner === fac || cB.owner === fac);
 
       if (highlight) {
-        const activeColor = isAttackRoad ? '#fb923c' : (isSea ? '#38bdf8' : '#fde047');
+        const activeColor = isAttackRoad ? '#b83a2d' : (isSea ? '#4b8db5' : '#c4932f');
         activeRoadLines.push(`
-          <path d="${dPath}" fill="none"
-            stroke="rgba(18, 12, 7, 0.68)"
-            stroke-width="1.45" stroke-linecap="round" />
           <path class="road-flow-active" d="${dPath}" fill="none"
-            stroke="${activeColor}"
-            stroke-width="0.78" stroke-dasharray="${isSea ? '1.5 1.2' : '2.2 1.3'}" stroke-linecap="round" />
+            stroke="${activeColor}" filter="url(#ink-road-filter)"
+            stroke-width="0.72" stroke-dasharray="${isSea ? '1.2 1.0' : '1.9 1.0'}" stroke-linecap="round" />
         `);
       } else {
         roadLines.push(`
           <path d="${dPath}" fill="none"
-            stroke="rgba(246, 232, 198, 0.52)"
-            stroke-width="0.92" stroke-linecap="round" />
-          <path d="${dPath}" fill="none"
-            stroke="${isSea ? 'rgba(59,130,246,0.78)' : 'rgba(42, 27, 15, 0.72)'}"
-            stroke-width="0.54" stroke-dasharray="${isSea ? '1.3 1.2' : '2.0 1.3'}" stroke-linecap="round" />
+            stroke="${isSea ? 'rgba(56, 98, 128, 0.56)' : 'rgba(58, 38, 22, 0.52)'}"
+            stroke-width="0.44" stroke-dasharray="${isSea ? '0.9 1.0' : '1.1 1.0'}" stroke-linecap="round" />
         `);
       }
     }
@@ -985,7 +980,7 @@ function renderWorldMap() {
     const my = (y1 + y2) / 2;
     activeRoadLines.push(`
       <line class="road-flow-active" x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}"
-        stroke="#facc15" stroke-width="0.88" stroke-dasharray="1.8 1.2" stroke-linecap="round" />
+        stroke="#c4932f" filter="url(#ink-road-filter)" stroke-width="0.76" stroke-dasharray="1.6 1.0" stroke-linecap="round" />
     `);
     transitBadgesHtml.push(`
       <div class="transit-badge" data-recall-transit="${tr.id}" title="${tPair('點擊 0 AP 撤回', 'Click for 0 AP recall')}"
@@ -1009,16 +1004,23 @@ function renderWorldMap() {
       : c.level >= 3
         ? './assets/map/city-lv3.webp'
         : './assets/map/city-lv1.webp';
+    const sealSrc = c.owner === 'neutral'
+      ? ''
+      : (c.owner === fac
+        ? './assets/map/seal-player.webp'
+        : (c.owner === 'wei'
+          ? './assets/map/seal-wei.webp'
+          : (c.owner === 'shu' ? './assets/map/seal-shu.webp' : './assets/map/seal-wu.webp')));
     return `
       <div class="city-pin ${isSel ? 'selected' : ''} ${isAtk ? 'attackable' : ''} ${isCoalition ? 'coalition-core' : ''} ${isCap ? 'is-capital' : ''} ${isBoss ? 'is-boss' : ''}"
            data-city="${c.id}" style="left:${(cMeta.x * 100).toFixed(2)}%; top:${(cMeta.y * 100).toFixed(2)}%;">
         <div class="city-pin-model">
           <span class="city-pin-aura" style="background:radial-gradient(ellipse at center, ${ownerColor} 0%, rgba(0,0,0,0) 72%);"></span>
           ${isCoalition ? `<div class="coalition-banner">${tPair('決戰', 'FINAL')}</div><div class="coalition-ring-outer"></div><div class="coalition-ring-inner"></div><div class="coalition-embers"><span></span><span></span><span></span></div>` : ''}
-          ${(isAtk && !isCoalition) ? `<div class="city-attackable-badge" title="${tPair('可出兵攻打', 'Attackable')}">${icon('swords', 11)}</div>` : ''}
+          ${(isAtk && !isCoalition) ? `<img class="city-target-flag" src="./assets/map/pin-target-flag.webp" alt="${tPair('可出兵攻打', 'Attackable')}" title="${tPair('可出兵攻打', 'Attackable')}" />` : ''}
           <img class="city-pin-sprite" src="${spriteSrc}" alt="${c.name}" />
         </div>
-        <div class="city-pin-tag"><span class="city-owner-dot" style="background:${ownerColor};"></span>${tData('cities', c.id, 'name', c.name)}</div>
+        <div class="city-pin-tag ${sealSrc ? 'has-seal' : ''}">${sealSrc ? `<img class="city-seal-img" src="${sealSrc}" alt="" />` : ''}<span class="city-pin-label">${tData('cities', c.id, 'name', c.name)}</span></div>
       </div>
     `;
   }).join('');
@@ -1049,9 +1051,17 @@ function renderWorldMap() {
           <div class="map-canvas-box">
             <div class="map-inner">
               <img class="map-bg-img" src="./assets/world-map.webp" alt="墨甲三國大地圖" />
-              <svg class="map-roads-svg" viewBox="0 0 100 100" preserveAspectRatio="none">${roadLines.join('')}</svg>
+              <svg class="map-roads-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
+                <defs>
+                  <filter id="ink-road-filter" x="-8%" y="-8%" width="116%" height="116%">
+                    <feTurbulence type="fractalNoise" baseFrequency="0.16" numOctaves="2" result="noise" />
+                    <feDisplacementMap in="SourceGraphic" in2="noise" scale="0.42" xChannelSelector="R" yChannelSelector="G" />
+                  </filter>
+                </defs>
+                ${roadLines.join('')}
+                ${activeRoadLines.join('')}
+              </svg>
               ${pinsHtml}
-              <svg class="map-roads-svg map-roads-active" viewBox="0 0 100 100" preserveAspectRatio="none">${activeRoadLines.join('')}</svg>
               ${transitBadgesHtml.join('')}
             </div>
           </div>
@@ -4290,9 +4300,78 @@ if (typeof window !== 'undefined') {
   });
 }
 
+// ================= v3.6.4 版本更新通知與一鍵自動刷新 =================
+const appUpdateState = { checkedAt: 0, latestVersion: null, notes: '', dismissed: false };
+
+function renderUpdateBanner() {
+  const existing = document.getElementById('app-update-banner');
+  if (appUpdateState.dismissed || !appUpdateState.latestVersion || appUpdateState.latestVersion === GAME_VERSION) {
+    if (existing) existing.remove();
+    return;
+  }
+  const el = existing || document.createElement('div');
+  el.id = 'app-update-banner';
+  el.className = 'update-banner';
+  const verText = appUpdateState.latestVersion;
+  const safeNote = String(appUpdateState.notes || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  const noteAttr = safeNote ? ` title="${safeNote}"` : '';
+  el.innerHTML = `
+    <span class="update-banner-text"${noteAttr}>${icon('spark', 13)} ${tPair(`發現新版本 ${verText}`, `New version ${verText} available`)}</span>
+    <button id="btn-apply-update" class="btn-primary update-banner-btn">${tPair('立即更新', 'Update Now')}</button>
+    <button id="btn-dismiss-update" class="btn-ghost update-banner-close">${tPair('稍後', 'Later')}</button>
+  `;
+  if (!existing) document.body.appendChild(el);
+  const applyBtn = el.querySelector('#btn-apply-update');
+  const closeBtn = el.querySelector('#btn-dismiss-update');
+  if (applyBtn) {
+    applyBtn.onclick = async () => {
+      applyBtn.disabled = true;
+      applyBtn.textContent = tPair('更新中...', 'Updating...');
+      try { if (appState.game) saveGame(); } catch {}
+      try {
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        }
+      } catch {}
+      const url = `${window.location.pathname}?v=${encodeURIComponent(verText)}&t=${Date.now()}`;
+      window.location.replace(url);
+    };
+  }
+  if (closeBtn) {
+    closeBtn.onclick = () => {
+      appUpdateState.dismissed = true;
+      el.remove();
+    };
+  }
+}
+
+async function checkForAppUpdate(force = false) {
+  const now = Date.now();
+  if (!force && now - appUpdateState.checkedAt < 30000) return;
+  appUpdateState.checkedAt = now;
+  try {
+    const res = await fetch(`./version.json?t=${now}`, { cache: 'no-store' });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data && typeof data.version === 'string' && data.version && data.version !== GAME_VERSION) {
+      appUpdateState.latestVersion = data.version;
+      appUpdateState.notes = typeof data.notes === 'string' ? data.notes : '';
+      renderUpdateBanner();
+    }
+  } catch {
+    // 離線或本機 file:// 預覽時靜默忽略
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') checkForAppUpdate(false);
+});
+
 // ================= 啟動初始化 =================
 async function boot() {
   try {
+    checkForAppUpdate(true);
     await Platform.init();
     updateLandscapeGate();
     const coldDone = (() => {
