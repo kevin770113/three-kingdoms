@@ -602,19 +602,25 @@ function renderTitleScreen() {
         </div>
 
         <div class="title-actions">
-          <button id="btn-start-new" class="btn-primary" style="width:100%; padding:10px;">
-            ${icon('swords', 15)} ${tData('factions', facKey, 'name', fac.name)} · ${t('startNew')}
-          </button>
-          <div class="title-actions-row">
-            ${saved
-              ? `<button id="btn-continue" class="btn-ghost">${icon('play', 14)} ${t('continueGame')} (${tSeasonLabel(saved.season)})</button>`
-              : `<button id="btn-replay-coldopen" class="btn-ghost">${icon('flame', 14)} ${t('coldOpenTutorial')}</button>`}
-            <button id="btn-hof" class="btn-ghost">${icon('crown', 14)} ${t('hallOfFame')}（${hof.length}）</button>
+          ${saved ? `
+            <div class="title-actions-row">
+              <button id="btn-continue" class="btn-primary" style="padding:9px 8px;">${icon('play', 14)} ${tPair('繼續舊檔', 'Continue')}</button>
+              <button id="btn-start-new" class="btn-ghost" style="padding:9px 8px; border-color:var(--gold-bright); color:var(--gold-soft);">
+                ${icon('swords', 14)} ${tData('factions', facKey, 'name', fac.name)} · ${t('startNew')}
+              </button>
+            </div>
+          ` : `
+            <button id="btn-start-new" class="btn-primary" style="width:100%; padding:10px;">
+              ${icon('swords', 15)} ${tData('factions', facKey, 'name', fac.name)} · ${t('startNew')}
+            </button>
+          `}
+          <div class="title-actions-row-3">
+            <button id="btn-start-free" class="btn-ghost" style="${freeUnlocked ? 'border-color:var(--gold-bright);color:var(--gold-bright);' : 'opacity:0.62;border-style:dashed;'}">${icon(freeUnlocked ? 'crown' : 'lock', 12)} ${freeUnlocked ? tPair('自由模式', 'Free Mode') : t('freeModeSoon')}</button>
+            <button id="btn-hof" class="btn-ghost">${icon('crown', 12)} ${t('hallOfFame')} (${hof.length})</button>
+            <button id="btn-replay-coldopen" class="btn-ghost">${icon('flame', 12)} ${saved ? t('replayColdOpen') : t('coldOpenTutorial')}</button>
           </div>
-          <div class="title-actions-row">
-            ${saved ? `<button id="btn-replay-coldopen" class="btn-ghost">${icon('flame', 13)} ${t('replayColdOpen')}</button>` : ''}
-            <button id="btn-start-free" class="btn-ghost" style="${freeUnlocked ? 'border-color:var(--gold-bright);color:var(--gold-bright);' : 'opacity:0.62;border-style:dashed;'}">${icon(freeUnlocked ? 'crown' : 'lock', 13)} ${freeUnlocked ? t('freeMode') : t('freeModeSoon')}</button>
-            <button id="btn-title-privacy" class="btn-ghost">${t('privacyPolicy')}</button>
+          <div class="title-footer-links">
+            <button id="btn-title-privacy" class="title-text-link">${t('privacyPolicy')}</button>
           </div>
         </div>
       </div>
@@ -1044,21 +1050,25 @@ function renderWorldMap() {
       <aside class="map-sidebar">
         <div class="sidebar-top-fixed">
           <div class="sidebar-city-head">
-            <div class="sidebar-city-name">${tData('cities', selCity.id, 'name', selCity.name)} <small style="font-size:12px; color:${getFactionMeta(g, selCity.owner)?.color || '#ccc'};">(Lv.${selCity.level} · ${selCity.owner === 'neutral' ? t('neutral') : getFactionName(g, selCity.owner)})</small></div>
+            <div class="sidebar-city-name">${tData('cities', selCity.id, 'name', selCity.name)} <small style="font-size:11.5px; color:${getFactionMeta(g, selCity.owner)?.color || '#ccc'};">(Lv.${selCity.level} · ${selCity.owner === 'neutral' ? t('neutral') : getFactionName(g, selCity.owner)})</small></div>
+            <button id="btn-end-season" class="btn-ghost btn-end-season-top">${icon('fastForward', 13)} ${t('endSeason')}</button>
           </div>
 
           <div class="sidebar-actions">
-            <button id="btn-enter-domestic" class="btn-primary" ${!isMine ? 'disabled' : ''}>${icon('castle', 14)} ${t('enterDomestic')}</button>
-            <button id="btn-transfer" class="btn-ghost" ${!isMine ? 'disabled' : ''}>${icon('repeat', 14)} ${t('transferAssign')}</button>
-            <button id="btn-attack" class="btn-danger ${(!canAttackFromHere && !canAttackSelected) ? 'btn-soft-disabled' : ''}">${icon('swords', 14)} ${!isMine ? t('attackThisCity') : t('attackFromHere')}</button>
-            ${(!isMine && canScoutCity(g, selCity.id)) ? `<button id="btn-scout-city" class="btn-ghost" style="border-color:#38bdf8;color:#7dd3fc;grid-column:1/-1;">${icon('eye', 14)} ${tPair('斥候偵查（50 銅錢｜0 AP）', 'Scout City (50G · 0 AP)')}</button>` : ''}
-            ${(() => {
-              if (isMine) return '';
+            ${isMine ? `
+              <button id="btn-enter-domestic" class="btn-primary">${icon('castle', 14)} ${t('enterDomestic')}</button>
+              <button id="btn-transfer" class="btn-ghost">${icon('repeat', 14)} ${t('transferAssign')}</button>
+              <button id="btn-attack" class="btn-danger ${!canAttackFromHere ? 'btn-soft-disabled' : ''}" style="grid-column:1/-1;">${icon('swords', 14)} ${t('attackFromHere')}</button>
+            ` : (() => {
               const capInfo = getCapitulationInfo(g, selCity.id);
-              if (!capInfo.eligible) return '';
-              return `<button id="btn-capitulate" class="btn-ghost" style="border-color:#fde047;color:#fde047;grid-column:1/-1;">${icon('scroll', 14)} ${t('capitulateBtn')} (${capInfo.rate}%｜${tPair('1軍令・200錢・200糧', '1 Ord · 200G · 200F')})</button>`;
+              if (capInfo.eligible) {
+                return `
+                  <button id="btn-attack" class="btn-danger ${!canAttackSelected ? 'btn-soft-disabled' : ''}">${icon('swords', 14)} ${t('attackThisCity')}</button>
+                  <button id="btn-capitulate" class="btn-ghost" style="border-color:#fde047;color:#fde047;">${icon('scroll', 13)} ${t('capitulateBtn')} (${capInfo.rate}%)</button>
+                `;
+              }
+              return `<button id="btn-attack" class="btn-danger ${!canAttackSelected ? 'btn-soft-disabled' : ''}" style="grid-column:1/-1;">${icon('swords', 14)} ${t('attackThisCity')}</button>`;
             })()}
-            <button id="btn-end-season" class="btn-ghost" style="border-color:var(--gold-bright); color:var(--gold-bright);">${icon('fastForward', 14)} ${t('endSeason')}</button>
           </div>
         </div>
 
@@ -1112,6 +1122,7 @@ function renderWorldMap() {
                   <div class="sidebar-kv"><span>${t('fortHp')}</span><strong class="fog-val">??? / ???</strong></div>
                   <div class="sidebar-kv"><span>${t('stationedGenerals')}</span><strong class="fog-val">???</strong></div>
                   <div style="font-size:11.5px; color:#94a3b8; margin-top:4px;">${tPair('情報未明（可派斥候偵查）', 'Intel unknown (Send Scouts to reveal)')}</div>
+                  ${canScoutCity(g, selCity.id) ? `<button id="btn-scout-city" class="btn-ghost" style="width:100%; margin-top:6px; border-color:#38bdf8; color:#7dd3fc; padding:7px 8px; font-size:12px;">${icon('eye', 14)} ${tPair('斥候偵查（50 銅錢｜0 AP）', 'Scout City (50G · 0 AP)')}</button>` : ''}
                 </div>
               `;
             }
