@@ -1,6 +1,6 @@
-// ================= 動態四季光影過場渲染器（Transient WebGL2 Shader） =================
-// 平時內城維持純 2D Canvas（零閒置 WebGL 開銷）；僅在換季 1.2s（或精簡 0.45s）啟用單一復用畫布。
-// 支援 WebGL2 -> WebGL1 -> 2D Canvas 自動降級，結束立即釋放暫存紋理防 iOS Safari VRAM 洩漏。
+// ================= 動態四季光影過場渲染器（Transient WebGL2 Shader · v3.7.2） =================
+// 平時內城維持純 2D Canvas（零閒置 WebGL 開銷）；僅在換季 2.6s（或精簡 0.9s）啟用單一復用畫布。
+// 支援 WebGL2 -> WebGL1 -> 2D Canvas 自動降級，含 4-tap 漸進動態長影、日出斜向暖金光束、9-tap 夜燈大暈光與 0.4s 防誤觸鎖定。
 
 const VERT_SRC = `
 attribute vec2 aPos;
@@ -19,6 +19,7 @@ uniform sampler2D uAlbedoOld;
 uniform sampler2D uAlbedoNew;
 uniform sampler2D uNormal;
 uniform sampler2D uEmissive;
+uniform sampler2D uBuildingMask;
 
 uniform vec2 uTexelSize;
 uniform vec3 uSunDir;
@@ -28,6 +29,10 @@ uniform float uAmbientGain;
 uniform float uEmissiveGain;
 uniform float uSeasonMix;
 uniform float uRimStrength;
+uniform float uShadowLen;
+uniform float uShadowAlpha;
+uniform float uBeamPos;
+uniform float uBeamStrength;
 
 void main() {
   vec4 albOld = texture2D(uAlbedoOld, vUv);
@@ -40,31 +45,60 @@ void main() {
   vec3 N = normalize(nSample * 2.0 - 1.0);
   vec3 L = normalize(uSunDir);
 
-  float ndotl = max(dot(N, L), 0.0);
-  // 建築垂直立面判斷：地面法線接近 (0,0,1)，立體建築側面 z 較小
+  float rawNdotL = clamp(dot(N, L), 0.0, 1.0);
+  float diff = pow(rawNdotL, 0.85);
+  // 建築立體幾何遮罩：平面底圖法線接近 (0,0,1)，3D 建築屋頂與牆面 z 較小
   float isGeo = clamp((0.97 - N.z) * 12.0, 0.0, 1.0);
 
-  // 柔和 Lambertian + 低角度暖金輪廓邊光
-  float wrap = max((dot(N, L) + 0.25) / 1.25, 0.0);
-  float diff = mix(ndotl, wrap, 0.32);
+  // 3D 建築拉強法線受光對比與背光冷暗調，外圍 2D 平面維持均勻柔和不過曝
+  vec3 ambient = uAmbientColor * uAmbientGain;
+  vec3 direct = uSunColor * diff * mix(0.75, 1.55, isGeo);
+  vec3 backShade = mix(vec3(1.0), vec3(0.45, 0.52, 0.72), isGeo * (1.0 - diff) * 0.65);
 
   vec3 viewDir = vec3(0.0, 0.0, 1.0);
-  float rim = pow(clamp(1.0 - max(dot(N, viewDir), 0.0), 0.0, 1.0), 2.4) * isGeo;
+  float rim = pow(clamp(1.0 - max(dot(N, viewDir), 0.0), 0.0, 1.0), 2.3) * isGeo;
   float rimMask = clamp(0.45 + 0.55 * max(L.x * -N.x + L.y * -N.y, 0.0), 0.0, 1.0);
   vec3 rimLight = uSunColor * rim * rimMask * uRimStrength;
 
-  // 5-tap 柔和夜燈暈光（不超出暗場對比）
-  vec3 emC = texture2D(uEmissive, vUv).rgb;
-  vec3 emL = texture2D(uEmissive, vUv + vec2(-uTexelSize.x * 2.5, 0.0)).rgb;
-  vec3 emR = texture2D(uEmissive, vUv + vec2( uTexelSize.x * 2.5, 0.0)).rgb;
-  vec3 emU = texture2D(uEmissive, vUv + vec2(0.0, -uTexelSize.y * 2.5)).rgb;
-  vec3 emD = texture2D(uEmissive, vUv + vec2(0.0,  uTexelSize.y * 2.5)).rgb;
-  vec3 emissive = emC * 0.72 + (emL + emR + emU + emD) * 0.16;
+  vec3 lit = albedo * (ambient + direct) * backShade + rimLight * 0.40;
 
-  vec3 ambient = uAmbientColor * uAmbientGain;
-  vec3 direct = uSunColor * diff * 0.88;
-  // 基礎光量維持平衡：正午接近原圖亮度，日落偏橙紫，墨夜低調深藍
-  vec3 lit = albedo * (ambient + direct) + rimLight * 0.35 + emissive * uEmissiveGain;
+  // 4-tap 漸進拉長動態投影（沿光線反方向從底座滑出；以 1.0 - selfMask 嚴格保護 2D/3D 建築本體不被塗黑）
+  if (uShadowAlpha > 0.01 && uShadowLen > 0.5) {
+    float selfMask = smoothstep(0.18, 0.55, texture2D(uBuildingMask, vUv).a);
+    vec2 shDir = vec2(-L.x, abs(L.y) * 0.36 + 0.14) * uTexelSize * uShadowLen;
+    float s1 = texture2D(uBuildingMask, vUv - shDir * 0.25).a * 0.95;
+    float s2 = texture2D(uBuildingMask, vUv - shDir * 0.52).a * 0.80;
+    float s3 = texture2D(uBuildingMask, vUv - shDir * 0.78).a * 0.58;
+    float s4 = texture2D(uBuildingMask, vUv - shDir * 1.00).a * 0.36;
+    float castSh = clamp(max(max(s1, s2), max(s3, s4)), 0.0, 1.0) * (1.0 - selfMask) * uShadowAlpha;
+    lit *= mix(1.0, 0.42, castSh);
+  }
+
+  // Phase 3 日出斜向暖金晨光光束掃過全城（含外圍 2D 城牆與護城河）
+  if (uBeamStrength > 0.005) {
+    float diag = vUv.x * 0.80 + vUv.y * 0.40;
+    float beam = exp(-pow((diag - uBeamPos) * 4.5, 2.0)) * uBeamStrength;
+    lit += vec3(1.0, 0.86, 0.54) * beam * 0.34;
+  }
+
+  // 9-tap 寬半徑夜燈暈光（內圈 3.5px + 外圈 7.0px）
+  vec3 emC = texture2D(uEmissive, vUv).rgb;
+  vec2 tIn = uTexelSize * 3.5;
+  vec2 tOut = uTexelSize * 7.0;
+  vec3 emIn = (
+    texture2D(uEmissive, vUv + vec2(-tIn.x, 0.0)).rgb +
+    texture2D(uEmissive, vUv + vec2( tIn.x, 0.0)).rgb +
+    texture2D(uEmissive, vUv + vec2(0.0, -tIn.y)).rgb +
+    texture2D(uEmissive, vUv + vec2(0.0,  tIn.y)).rgb
+  ) * 0.25;
+  vec3 emOut = (
+    texture2D(uEmissive, vUv + vec2(-tOut.x, -tOut.y)).rgb +
+    texture2D(uEmissive, vUv + vec2( tOut.x, -tOut.y)).rgb +
+    texture2D(uEmissive, vUv + vec2(-tOut.x,  tOut.y)).rgb +
+    texture2D(uEmissive, vUv + vec2( tOut.x,  tOut.y)).rgb
+  ) * 0.25;
+  vec3 emissive = emC * 0.68 + emIn * 0.42 + emOut * 0.22;
+  lit += emissive * uEmissiveGain;
 
   gl_FragColor = vec4(clamp(lit, 0.0, 1.0), alpha);
 }
@@ -114,37 +148,41 @@ function hexToNormRgb(hex) {
   ];
 }
 
-// 計算 2.60s（正規化 progress 0..1）的光影關鍵影格
+// 計算 2.60s（正規化 progress 0..1）的光影、長影與光束關鍵影格
 function sampleLightingState(p) {
   const SUN_DAY = hexToNormRgb('#FFF2DC');
-  const SUN_SUNSET = hexToNormRgb('#FF7E36');
-  const SUN_NIGHT = hexToNormRgb('#1E2D4A').map((v) => v * 0.18);
+  const SUN_SUNSET = hexToNormRgb('#FF7A2E');
+  const SUN_NIGHT = hexToNormRgb('#1E2D4A').map((v) => v * 0.16);
   const SUN_DAWN = hexToNormRgb('#FFCA6B');
 
   const AMB_DAY = hexToNormRgb('#9AA8B8');
   const AMB_SUNSET = hexToNormRgb('#4A3548');
-  const AMB_NIGHT = hexToNormRgb('#162238');
+  const AMB_NIGHT = hexToNormRgb('#142036');
 
   const DIR_DAY = [-0.60, 0.70, 0.55];
-  const DIR_SUNSET = [0.85, 0.25, 0.18];
+  const DIR_SUNSET = [0.88, 0.24, 0.16];
   const DIR_NIGHT = [0.00, 0.10, 0.05];
-  const DIR_DAWN = [-0.85, 0.30, 0.15];
+  const DIR_DAWN = [-0.88, 0.28, 0.15];
 
   // Phase 1: Sunset   0.00–0.75s -> p = 0.000..0.288
   // Phase 2: InkNight 0.75–1.35s -> p = 0.288..0.519 (BG swap 0.95–1.25s -> 0.365..0.481)
   // Phase 3: Sunrise  1.35–2.05s -> p = 0.519..0.788
-  // Phase 4: DayHold  2.05–2.60s -> p = 0.788..1.000 (維持全亮白天，等待書法標題暫留後漸淡)
+  // Phase 4: DayHold  2.05–2.60s -> p = 0.788..1.000
   const seasonMix = smoothstep(0.365, 0.481, p);
   let sunDir, sunColor, ambColor, ambGain, emissiveGain, rimStrength;
+  let shadowLen = 0;
+  let shadowAlpha = 0;
 
   if (p < 0.288) {
     const k = smoothstep(0.0, 0.288, p);
     sunDir = lerpVec3(DIR_DAY, DIR_SUNSET, k);
     sunColor = lerpVec3(SUN_DAY, SUN_SUNSET, k);
     ambColor = lerpVec3(AMB_DAY, AMB_SUNSET, k);
-    ambGain = lerp(0.65, 0.36, k);
-    emissiveGain = lerp(0.0, 0.40, k);
-    rimStrength = lerp(0.0, 0.55, Math.sin(k * Math.PI));
+    ambGain = lerp(0.65, 0.34, k);
+    emissiveGain = lerp(0.0, 0.55, k);
+    rimStrength = lerp(0.0, 0.65, Math.sin(k * Math.PI));
+    shadowLen = lerp(4, 48, k);
+    shadowAlpha = lerp(0.15, 0.92, Math.sin(k * Math.PI * 0.85));
   } else if (p < 0.519) {
     const k = (p - 0.288) / (0.519 - 0.288);
     if (k < 0.5) {
@@ -152,26 +190,33 @@ function sampleLightingState(p) {
       sunDir = lerpVec3(DIR_SUNSET, DIR_NIGHT, m);
       sunColor = lerpVec3(SUN_SUNSET, SUN_NIGHT, m);
       ambColor = lerpVec3(AMB_SUNSET, AMB_NIGHT, m);
-      ambGain = lerp(0.36, 0.23, m);
-      emissiveGain = lerp(0.40, 1.42, m);
-      rimStrength = lerp(0.28, 0.08, m);
+      // 墨夜最深處壓低環境光至 0.18，讓全城燈火瞬間跳出來
+      ambGain = lerp(0.34, 0.18, m);
+      emissiveGain = lerp(0.55, 2.60, m);
+      rimStrength = lerp(0.30, 0.08, m);
+      shadowLen = lerp(48, 22, m);
+      shadowAlpha = lerp(0.75, 0.0, m);
     } else {
       const m = smoothstep(0.5, 1.0, k);
       sunDir = lerpVec3(DIR_NIGHT, DIR_DAWN, m);
       sunColor = lerpVec3(SUN_NIGHT, SUN_DAWN, m);
-      ambColor = lerpVec3(AMB_NIGHT, AMB_SUNSET, m * 0.4);
-      ambGain = lerp(0.23, 0.42, m);
-      emissiveGain = lerp(1.42, 0.85, m);
-      rimStrength = lerp(0.08, 0.50, m);
+      ambColor = lerpVec3(AMB_NIGHT, AMB_SUNSET, m * 0.42);
+      ambGain = lerp(0.18, 0.40, m);
+      emissiveGain = lerp(2.60, 1.25, m);
+      rimStrength = lerp(0.08, 0.58, m);
+      shadowLen = lerp(24, 48, m);
+      shadowAlpha = lerp(0.0, 0.72, m);
     }
   } else if (p < 0.788) {
     const k = smoothstep(0.519, 0.788, p);
     sunDir = lerpVec3(DIR_DAWN, DIR_DAY, k);
     sunColor = lerpVec3(SUN_DAWN, SUN_DAY, k);
-    ambColor = lerpVec3(lerpVec3(AMB_NIGHT, AMB_SUNSET, 0.4), AMB_DAY, k);
-    ambGain = lerp(0.42, 0.65, k);
-    emissiveGain = lerp(0.85, 0.0, k);
-    rimStrength = lerp(0.50, 0.0, k);
+    ambColor = lerpVec3(lerpVec3(AMB_NIGHT, AMB_SUNSET, 0.42), AMB_DAY, k);
+    ambGain = lerp(0.40, 0.65, k);
+    emissiveGain = lerp(1.25, 0.0, k);
+    rimStrength = lerp(0.58, 0.0, k);
+    shadowLen = lerp(48, 0, k);
+    shadowAlpha = lerp(0.85, 0.0, k);
   } else {
     sunDir = DIR_DAY;
     sunColor = SUN_DAY;
@@ -179,9 +224,19 @@ function sampleLightingState(p) {
     ambGain = 0.65;
     emissiveGain = 0.0;
     rimStrength = 0.0;
+    shadowLen = 0;
+    shadowAlpha = 0;
   }
 
-  return { sunDir, sunColor, ambColor, ambGain, emissiveGain, seasonMix, rimStrength };
+  // Phase 3 日出暖金斜向光束（p = 0.52..0.82）
+  const beamT = smoothstep(0.52, 0.82, p);
+  const beamPos = lerp(-0.32, 1.32, beamT);
+  const beamStrength = (p >= 0.51 && p <= 0.83) ? Math.sin(beamT * Math.PI) : 0.0;
+
+  return {
+    sunDir, sunColor, ambColor, ambGain, emissiveGain, seasonMix, rimStrength,
+    shadowLen, shadowAlpha, beamPos, beamStrength,
+  };
 }
 
 // 單例復用池（最多 1 個暫時性 WebGL 上下文，平時隱藏）
@@ -256,6 +311,7 @@ function ensureGlPipeline() {
     uAlbedoNew: gl.getUniformLocation(prog, 'uAlbedoNew'),
     uNormal: gl.getUniformLocation(prog, 'uNormal'),
     uEmissive: gl.getUniformLocation(prog, 'uEmissive'),
+    uBuildingMask: gl.getUniformLocation(prog, 'uBuildingMask'),
     uTexelSize: gl.getUniformLocation(prog, 'uTexelSize'),
     uSunDir: gl.getUniformLocation(prog, 'uSunDir'),
     uSunColor: gl.getUniformLocation(prog, 'uSunColor'),
@@ -264,6 +320,10 @@ function ensureGlPipeline() {
     uEmissiveGain: gl.getUniformLocation(prog, 'uEmissiveGain'),
     uSeasonMix: gl.getUniformLocation(prog, 'uSeasonMix'),
     uRimStrength: gl.getUniformLocation(prog, 'uRimStrength'),
+    uShadowLen: gl.getUniformLocation(prog, 'uShadowLen'),
+    uShadowAlpha: gl.getUniformLocation(prog, 'uShadowAlpha'),
+    uBeamPos: gl.getUniformLocation(prog, 'uBeamPos'),
+    uBeamStrength: gl.getUniformLocation(prog, 'uBeamStrength'),
   };
   return pool;
 }
@@ -292,8 +352,8 @@ export function cancelActiveSeasonTransition() {
 }
 
 /**
- * 播放 1.2s（或精簡 0.45s）動態四季光影過場。
- * 內含：日落掃影 -> 墨夜點燈與背景無縫切換 + 書法標題朱印 -> 日出破曉。
+ * 播放 2.6s（或精簡 0.9s）動態四季光影過場。
+ * 內含：日落拉長影 -> 墨夜全城點燈與背景無縫切換 + 上方無框書法標題朱印 -> 日出暖金光束掃城。
  */
 export function playSeasonTransition({
   container,
@@ -319,7 +379,6 @@ export function playSeasonTransition({
   const outW = Math.round(cssW * dpr);
   const outH = Math.round(cssH * dpr);
 
-  // 建立文字覆蓋層（書法季名 + 朱砂篆印）
   const overlay = document.createElement('div');
   overlay.className = 'season-shader-overlay';
   overlay.innerHTML = `
@@ -351,19 +410,21 @@ export function playSeasonTransition({
     gl.viewport(0, 0, outW, outH);
     gl.useProgram(program);
 
+    const maskSrc = buffers.buildingMask || buffers.emissive;
     const texOld = createTextureFromSource(gl, buffers.albedoOld);
     const texNew = createTextureFromSource(gl, buffers.albedoNew);
     const texNrm = createTextureFromSource(gl, buffers.normal);
     const texEmi = createTextureFromSource(gl, buffers.emissive);
-    textures = [texOld, texNew, texNrm, texEmi];
+    const texMask = createTextureFromSource(gl, maskSrc);
+    textures = [texOld, texNew, texNrm, texEmi, texMask];
 
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texOld); gl.uniform1i(glPool.uniforms.uAlbedoOld, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texNew); gl.uniform1i(glPool.uniforms.uAlbedoNew, 1);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, texNrm); gl.uniform1i(glPool.uniforms.uNormal, 2);
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, texEmi); gl.uniform1i(glPool.uniforms.uEmissive, 3);
+    gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, texMask); gl.uniform1i(glPool.uniforms.uBuildingMask, 4);
     gl.uniform2f(glPool.uniforms.uTexelSize, 1.0 / Math.max(1, buffers.albedoOld.width), 1.0 / Math.max(1, buffers.albedoOld.height));
   } else {
-    // 2D Canvas 自動降級路徑
     fallbackCanvas = document.createElement('canvas');
     fallbackCanvas.className = 'season-webgl-overlay';
     fallbackCanvas.width = outW;
@@ -408,8 +469,10 @@ export function playSeasonTransition({
     if (typeof onDone === 'function') onDone(skipped);
   };
 
+  // 前 400ms 鎖定跳過，防止連點「結束本季」誤觸瞬間取消演出
   const onSkip = (e) => {
     e.stopPropagation();
+    if (performance.now() - startTime < 400) return;
     cleanup(true);
   };
   overlay.addEventListener('pointerdown', onSkip);
@@ -418,17 +481,11 @@ export function playSeasonTransition({
   const drawFrame = (p) => {
     const st = sampleLightingState(p);
 
-    // 於墨夜中段 (t≈1.10s, p=0.425) 無縫切換底層 2D Canvas 至新季節，避免結束瞬間閃跳
     if (!swapped && p >= 0.425) {
       swapped = true;
       if (typeof onSwap === 'function') onSwap();
     }
 
-    // 無框書法季名與朱印時序：
-    // 0.00–0.85s (p<0.327) 隱藏專心看日落掃影
-    // 0.85–1.15s (p=0.327..0.442) 接近全暗緩緩浮現
-    // 1.15–2.30s (p=0.442..0.885) 貫穿夜色、破曉並於全亮後暫留 0.25s
-    // 2.30–2.60s (p=0.885..1.000) 漸淡消失
     if (captionEl) {
       let capOp = 0;
       if (p < 0.327) capOp = 0;
@@ -450,6 +507,10 @@ export function playSeasonTransition({
       gl.uniform1f(uniforms.uEmissiveGain, st.emissiveGain);
       gl.uniform1f(uniforms.uSeasonMix, st.seasonMix);
       gl.uniform1f(uniforms.uRimStrength, st.rimStrength);
+      gl.uniform1f(uniforms.uShadowLen, st.shadowLen);
+      gl.uniform1f(uniforms.uShadowAlpha, st.shadowAlpha);
+      gl.uniform1f(uniforms.uBeamPos, st.beamPos);
+      gl.uniform1f(uniforms.uBeamStrength, st.beamStrength);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     } else if (fallbackCtx) {
       fallbackCtx.clearRect(0, 0, outW, outH);
@@ -458,17 +519,15 @@ export function playSeasonTransition({
       fallbackCtx.globalAlpha = st.seasonMix;
       fallbackCtx.drawImage(buffers.albedoNew, 0, 0, outW, outH);
       fallbackCtx.globalAlpha = 1.0;
-      // 暗夜罩色
-      const nightAmt = clamp01((0.65 - st.ambGain) / 0.42);
+      const nightAmt = clamp01((0.65 - st.ambGain) / 0.47);
       if (nightAmt > 0.01) {
-        fallbackCtx.fillStyle = `rgba(22, 34, 56, ${(nightAmt * 0.68).toFixed(3)})`;
+        fallbackCtx.fillStyle = `rgba(20, 32, 54, ${(nightAmt * 0.72).toFixed(3)})`;
         fallbackCtx.fillRect(0, 0, outW, outH);
       }
-      // 暖光 Emissive 加色
       if (st.emissiveGain > 0.02) {
         fallbackCtx.save();
         fallbackCtx.globalCompositeOperation = 'lighter';
-        fallbackCtx.globalAlpha = clamp01(st.emissiveGain * 0.85);
+        fallbackCtx.globalAlpha = clamp01(st.emissiveGain * 0.55);
         fallbackCtx.drawImage(buffers.emissive, 0, 0, outW, outH);
         fallbackCtx.restore();
       }

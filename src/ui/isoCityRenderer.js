@@ -34,12 +34,21 @@ for (const id of BLD_3D_IDS) {
 
 function get3dKeyForCell(city, cell) {
   if (!cell || !city) return null;
-  if (cell.type === 'hall' && city.level === 1) return 'main_hall_1';
+  if (cell.type === 'hall') return 'main_hall_1';
   if (cell.type === 'forge') return 'forge';
   if (cell.type === 'house') return 'house';
   if (cell.type === 'beacon') return 'beacon';
   if (cell.type === 'special' && city.id === 'xuchang') return 'wonder_xuchang';
   return null;
+}
+
+function get3dScaleMult(city, cell, isHall, isSpecial) {
+  if (isHall) {
+    const lv = city?.level || 1;
+    return lv >= 3 ? 1.15 : (lv === 2 ? 1.09 : 1.02);
+  }
+  if (isSpecial) return 1.08;
+  return 0.90 + ((cell?.level || 1) - 1) * 0.04;
 }
 
 const TERRAIN_SPRITE_PATHS = {
@@ -557,7 +566,7 @@ export function createIsoCityRenderer(canvas) {
         }
 
         const scaleMult = spr3d
-          ? (isHall ? 1.02 : (isSpecial ? 1.08 : (0.90 + (cell.level - 1) * 0.04)))
+          ? get3dScaleMult(city, cell, isHall, isSpecial)
           : (isHall ? 0.96 : (isSpecial ? 1.06 : (0.76 + (cell.level - 1) * 0.04)));
         const drawSize = tw * scaleMult;
 
@@ -720,6 +729,7 @@ export function createIsoCityRenderer(canvas) {
     const cNew = makeCanvas();
     const cNrm = makeCanvas();
     const cEmi = makeCanvas();
+    const cMask = makeCanvas();
 
     const drawAlbedoBuffer = (target, seasonNum) => {
       const ctx = target.getContext('2d');
@@ -767,7 +777,7 @@ export function createIsoCityRenderer(canvas) {
           const sprKey = isHall ? 'hall' : (isSpecial ? (specMeta?.spriteKey || 'wonder_military') : cell.type);
           const spr = spr3d || loadAsset(sprKey, BLD_SPRITE_PATHS[sprKey]);
           const scaleMult = spr3d
-            ? (isHall ? 1.02 : (isSpecial ? 1.08 : (0.90 + (cell.level - 1) * 0.04)))
+            ? get3dScaleMult(city, cell, isHall, isSpecial)
             : (isHall ? 0.96 : (isSpecial ? 1.06 : (0.76 + (cell.level - 1) * 0.04)));
           const drawSize = tw * scaleMult;
           if (spr) {
@@ -805,21 +815,33 @@ export function createIsoCityRenderer(canvas) {
     const oy = cssH * (isLv3Grid ? 0.585 : 0.57) - ((dims.rows + dims.cols - 2) * th) / 4;
     const toPt = (r, c) => ({ x: ox + (c - r) * (tw / 2), y: oy + (c + r) * (th / 2) });
 
+    // 第 5 張離屏緩衝：所有建築（含 2D 與 3D）的 Alpha 剪影遮罩，供動態長影與防建築自遮使用
+    const mCtx = cMask.getContext('2d');
+    mCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
     for (let sum = 0; sum <= dims.rows + dims.cols - 2; sum++) {
       for (let r = 0; r < dims.rows; r++) {
         const c = sum - r;
         if (c < 0 || c >= dims.cols) continue;
         const cell = city.grid[r]?.[c];
         if (!cell) continue;
-        const key3d = get3dKeyForCell(city, cell);
-        if (!key3d) continue;
         const pt = toPt(r, c);
         const isHall = cell.type === 'hall';
         const isSpecial = cell.type === 'special';
-        const scaleMult = isHall ? 1.02 : (isSpecial ? 1.08 : (0.90 + (cell.level - 1) * 0.04));
+        const specMeta = isSpecial ? SPECIAL_BUILDINGS[city.id] : null;
+        const key3d = get3dKeyForCell(city, cell);
+        const spr3d = key3d ? loadAsset(`3d_${key3d}_albedo`, BLD_3D_PATHS[key3d].albedo) : null;
+        const sprKey = isHall ? 'hall' : (isSpecial ? (specMeta?.spriteKey || 'wonder_military') : cell.type);
+        const sprAny = spr3d || loadAsset(sprKey, BLD_SPRITE_PATHS[sprKey]);
+        const scaleMult = spr3d
+          ? get3dScaleMult(city, cell, isHall, isSpecial)
+          : (isHall ? 0.96 : (isSpecial ? 1.06 : (0.76 + (cell.level - 1) * 0.04)));
         const drawSize = tw * scaleMult;
         const sx = pt.x - drawSize * 0.50;
-        const sy = pt.y + th * 0.14 - drawSize * 0.72;
+        const sy = spr3d ? (pt.y + th * 0.14 - drawSize * 0.72) : (pt.y + th * 0.40 - drawSize);
+
+        if (sprAny) mCtx.drawImage(sprAny, sx, sy, drawSize, drawSize);
+        if (!key3d) continue;
 
         const nImg = loadAsset(`3d_${key3d}_normal`, BLD_3D_PATHS[key3d].normal);
         const eImg = loadAsset(`3d_${key3d}_emissive`, BLD_3D_PATHS[key3d].emissive);
@@ -833,7 +855,7 @@ export function createIsoCityRenderer(canvas) {
       }
     }
 
-    return { albedoOld: cOld, albedoNew: cNew, normal: cNrm, emissive: cEmi, cssW, cssH };
+    return { albedoOld: cOld, albedoNew: cNew, normal: cNrm, emissive: cEmi, buildingMask: cMask, cssW, cssH };
   }
 
   return { render, setHover, setPreBuildType, screenToGrid, triggerBuildFx, renderTransitionBuffers, stop };

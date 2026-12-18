@@ -3250,7 +3250,8 @@ function openDynamicEventModal(ev) {
       showToast(res.toast);
       saveGame();
       closeModal();
-      renderWorldMap();
+      if (appState.screen === 'domestic') renderDomesticScreen();
+      else renderWorldMap();
     });
   });
 }
@@ -4095,6 +4096,7 @@ function openQaEventPanel() {
       <button class="btn-ghost" id="qa-promo-6">${icon('crown', 14)} 6. 觸發「6城大將軍晉升」彈窗</button>
       <button class="btn-ghost" id="qa-medal-banner">${icon('trophy', 14)} 7. 測試「墨甲勳章」頂部解鎖橫幅</button>
       <button class="btn-ghost" id="qa-grant-res" ${!appState.game ? 'disabled' : ''}>${icon('coins', 14)} 8. 發放測試軍資（+5000錢糧・解鎖T4）</button>
+      <button class="btn-primary" id="qa-preview-season" ${!appState.game ? 'disabled' : ''}>${icon('spark', 14)} 9. 預覽「內城換季日落入夜日出」演出</button>
     </div>
   `, { wide: true });
 
@@ -4144,6 +4146,42 @@ function openQaEventPanel() {
     closeModal();
     if (appState.screen === 'map') renderWorldMap();
     else if (appState.screen === 'domestic') renderDomesticScreen();
+  });
+  document.getElementById('qa-preview-season')?.addEventListener('click', () => {
+    if (!appState.game) return;
+    const g = appState.game;
+    const targetCityId = resolveOwnedDomesticCityId(g);
+    if (!targetCityId) return;
+    SFX.click();
+    closeModal();
+    appState.selectedCityId = targetCityId;
+    appState.selectedTile = null;
+    renderDomesticScreen();
+    const stageEl = document.querySelector('.domestic-stage');
+    const targetCity = g.cities[targetCityId];
+    const nextSeason = g.season + 1;
+    const sIdx = getSeasonIdx(nextSeason);
+    const eff = getSeasonEffect(nextSeason);
+    const seasonChars = ['春', '夏', '秋', '冬'];
+    const buffers = appState.isoRenderer?.renderTransitionBuffers
+      ? appState.isoRenderer.renderTransitionBuffers(targetCity, g.season, nextSeason)
+      : null;
+    if (stageEl && buffers) {
+      playSeasonTransition({
+        container: stageEl,
+        buffers,
+        seasonTitle: tSeasonLabel(nextSeason),
+        seasonSeal: seasonChars[sIdx] || '季',
+        seasonSub: `${tData('seasons', sIdx, 'name', eff.name)}・${tData('seasons', sIdx, 'role', eff.role)}：${tData('seasons', sIdx, 'shortDesc', eff.shortDesc)}`,
+        reduced: isReducedSeasonFx(),
+        onSwap: () => {
+          if (appState.isoRenderer) appState.isoRenderer.render(targetCity, g.season, appState.selectedTile);
+        },
+        onDone: () => {
+          showToast('QA：內城換季光影預覽完成');
+        },
+      });
+    }
   });
 }
 
