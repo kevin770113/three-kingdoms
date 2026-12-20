@@ -94,16 +94,18 @@ function get3dKeyForCell(city, cell) {
 }
 
 function get3dScaleMult(city, cell, isHall, isSpecial) {
-  const lvBonus = ((cell?.level || 1) - 1) * 0.04;
+  // v3.9.0-A: 全體建築足跡微縮 -9%，露出 4×4 屋簷間的淡色青石巷道
+  const alleyScale = 0.91;
+  const lvBonus = ((cell?.level || 1) - 1) * 0.036;
   if (isHall) {
     const lv = city?.level || 1;
-    return lv >= 3 ? 1.18 : (lv === 2 ? 1.11 : 1.05);
+    return (lv >= 3 ? 1.15 : (lv === 2 ? 1.09 : 1.03)) * alleyScale;
   }
-  if (isSpecial) return 1.12;
-  if (cell?.type === 'forge') return 1.03 + lvBonus;
-  if (cell?.type === 'granary' || cell?.type === 'barracks' || cell?.type === 'market') return 0.98 + lvBonus;
-  if (cell?.type === 'waterwheel' || cell?.type === 'beacon') return 0.95 + lvBonus;
-  return 0.93 + lvBonus;
+  if (isSpecial) return 1.10 * alleyScale;
+  if (cell?.type === 'forge') return (1.03 + lvBonus) * alleyScale;
+  if (cell?.type === 'granary' || cell?.type === 'barracks' || cell?.type === 'market') return (0.98 + lvBonus) * alleyScale;
+  if (cell?.type === 'waterwheel' || cell?.type === 'beacon') return (0.95 + lvBonus) * alleyScale;
+  return (0.93 + lvBonus) * alleyScale;
 }
 
 const TERRAIN_SPRITE_PATHS = {
@@ -135,7 +137,7 @@ const SEASON_BG_PATHS = [
 ];
 
 export function createIsoCityRenderer(canvas) {
-  let layout = { originX: 0, originY: 0, tw: 92, th: 50, rows: 3, cols: 3 };
+  let layout = { originX: 0, originY: 0, tw: 92, th: 50, rows: 3, cols: 3, W: 960, H: 540 };
   let lastCity = null;
   let lastSeason = 1;
   let lastSelected = null;
@@ -145,9 +147,60 @@ export function createIsoCityRenderer(canvas) {
   let lastTs = 0;
   let elapsed = 0;
 
-  // 建造落地煙塵與漂浮文字效果
+  // v3.9.0-A: 城內鏡頭預設 1.18x（裁除四角邊草、完整保留城牆護城河），支援雙指縮放 1.0x~2.2x 與拖曳平移
+  const cam = { zoom: 1.18, panX: 0, panY: 0, minZoom: 1.0, maxZoom: 2.2 };
+  function clampCam(W = layout.W || 960, H = layout.H || 540) {
+    cam.zoom = Math.max(cam.minZoom, Math.min(cam.maxZoom, cam.zoom));
+    const maxPx = Math.max(0, (W * (cam.zoom - 1)) * 0.52 + (cam.zoom > 1.01 ? 14 : 0));
+    const maxPy = Math.max(0, (H * (cam.zoom - 1)) * 0.52 + (cam.zoom > 1.01 ? 10 : 0));
+    cam.panX = Math.max(-maxPx, Math.min(maxPx, cam.panX));
+    cam.panY = Math.max(-maxPy, Math.min(maxPy, cam.panY));
+  }
+  function setCamera(next = {}) {
+    if (typeof next.zoom === 'number' && Number.isFinite(next.zoom)) cam.zoom = next.zoom;
+    if (typeof next.panX === 'number' && Number.isFinite(next.panX)) cam.panX = next.panX;
+    if (typeof next.panY === 'number' && Number.isFinite(next.panY)) cam.panY = next.panY;
+    clampCam();
+    if (lastCity) renderFrame(lastCity, lastSeason, lastSelected, 0);
+  }
+  function getCamera() {
+    return { zoom: cam.zoom, panX: cam.panX, panY: cam.panY };
+  }
+  function resetCamera() {
+    cam.zoom = 1.18;
+    cam.panX = 0;
+    cam.panY = 0;
+    if (lastCity) renderFrame(lastCity, lastSeason, lastSelected, 0);
+  }
+  function zoomAt(nextZoom, anchorX, anchorY) {
+    const W = layout.W || canvas.clientWidth || 960;
+    const H = layout.H || canvas.clientHeight || 540;
+    const oldZ = cam.zoom;
+    const clampedZ = Math.max(cam.minZoom, Math.min(cam.maxZoom, nextZoom));
+    if (Math.abs(clampedZ - oldZ) < 0.0005) return;
+    const ax = (typeof anchorX === 'number' ? anchorX : W / 2) - W / 2;
+    const ay = (typeof anchorY === 'number' ? anchorY : H / 2) - H / 2;
+    const ratio = clampedZ / oldZ;
+    cam.panX = ax - (ax - cam.panX) * ratio;
+    cam.panY = ay - (ay - cam.panY) * ratio;
+    cam.zoom = clampedZ;
+    clampCam(W, H);
+    if (lastCity) renderFrame(lastCity, lastSeason, lastSelected, 0);
+  }
+
+  // 建造落地煙塵、漂浮文字與活城微光（鍛造火星＋煙囪嫋煙）
   const buildDusts = [];
   const floatLabels = [];
+  const forgeSparks = Array.from({ length: 18 }, (_, i) => ({
+    seed: i * 1.37,
+    phase: (i * 0.19) % 1,
+    speed: 0.42 + (i % 4) * 0.14,
+  }));
+  const chimneyWisps = Array.from({ length: 14 }, (_, i) => ({
+    seed: i * 2.13,
+    phase: (i * 0.23) % 1,
+    speed: 0.18 + (i % 3) * 0.05,
+  }));
 
   // 四季環境飄落粒子池（28 顆）
   const particles = Array.from({ length: 28 }, (_, i) => ({
@@ -176,6 +229,7 @@ export function createIsoCityRenderer(canvas) {
   }
 
   for (const s of SEASON_BG_PATHS) loadAsset(s.key, s.src);
+  loadAsset('city_walls_emissive', './assets/city_walls_emissive.webp');
   for (const [k, p] of Object.entries(BLD_SPRITE_PATHS)) loadAsset(k, p);
   for (const [k, p] of Object.entries(TERRAIN_SPRITE_PATHS)) loadAsset(`terrain_${k}`, p);
   for (const [id, paths] of Object.entries(BLD_3D_PATHS)) {
@@ -192,8 +246,12 @@ export function createIsoCityRenderer(canvas) {
   }
 
   function screenToGrid(px, py) {
-    const dx = px - layout.originX;
-    const dy = py - layout.originY;
+    const W = layout.W || canvas.clientWidth || 960;
+    const H = layout.H || canvas.clientHeight || 540;
+    const wx = (px - W / 2 - cam.panX) / cam.zoom + W / 2;
+    const wy = (py - H / 2 - cam.panY) / cam.zoom + H / 2;
+    const dx = wx - layout.originX;
+    const dy = wy - layout.originY;
     const c = Math.floor((dx / (layout.tw / 2) + dy / (layout.th / 2)) / 2 + 0.5);
     const r = Math.floor((dy / (layout.th / 2) - dx / (layout.tw / 2)) / 2 + 0.5);
     if (r >= 0 && r < layout.rows && c >= 0 && c < layout.cols) {
@@ -239,48 +297,54 @@ export function createIsoCityRenderer(canvas) {
     if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lineW; ctx.stroke(); }
   }
 
-  function drawLevelBadge(ctx, cx, cy, text, accentColor = '#d4a853') {
+  function drawLevelBadge(ctx, cx, cy, text, accentColor = '#c8a055') {
     ctx.save();
-    ctx.font = 'bold 11px -apple-system, "Noto Sans TC", sans-serif';
-    const w = Math.max(36, ctx.measureText(text).width + 12);
-    const h = 18;
+    ctx.font = '700 10.5px "Noto Serif TC", "Songti TC", "Noto Sans TC", serif';
+    const w = Math.max(40, ctx.measureText(text).width + 16);
+    const h = 19;
     const x = cx - w / 2;
     const y = cy - h / 2;
-    ctx.fillStyle = 'rgba(20, 13, 8, 0.90)';
+    // 深墨宣紙卷軸牌匾（去 HTML 膠囊感）
+    ctx.fillStyle = 'rgba(26, 22, 18, 0.90)';
+    ctx.fillRect(x, y, w, h);
     ctx.strokeStyle = accentColor;
-    ctx.lineWidth = 1.1;
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, h, 4);
-    ctx.fill();
-    ctx.stroke();
+    ctx.lineWidth = 1.0;
+    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+    // 左右鎏金卷軸端柱
+    ctx.fillStyle = accentColor;
+    ctx.fillRect(x - 1.5, y - 1, 2.5, h + 2);
+    ctx.fillRect(x + w - 1.0, y - 1, 2.5, h + 2);
 
-    ctx.fillStyle = '#fde68a';
+    ctx.fillStyle = '#efe5cf';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, cx, cy + 0.5);
     ctx.restore();
   }
 
-  function drawCompactLevelPip(ctx, cx, cy, text, accentColor = '#d4a853') {
+  // v3.9.0-A: 極小朱砂／鎏金方印角標（貼於基座右下角，零遮擋屋瓦）
+  function drawSealCornerBadge(ctx, cx, cy, glyph, styleType = 'vermilion') {
     ctx.save();
-    ctx.font = '700 9.5px -apple-system, "Noto Sans TC", sans-serif';
-    const w = Math.max(22, ctx.measureText(text).width + 8);
-    const h = 13;
-    const x = cx - w / 2;
-    const y = cy - h / 2;
-    ctx.fillStyle = 'rgba(16, 11, 7, 0.68)';
-    ctx.strokeStyle = accentColor;
-    ctx.globalAlpha = 0.88;
-    ctx.lineWidth = 0.85;
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, h, 3.5);
-    ctx.fill();
-    ctx.stroke();
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = '#f6e2b3';
+    const s = 14;
+    const x = cx - s / 2;
+    const y = cy - s / 2;
+    const isGold = styleType === 'gold';
+    const isRoyal = styleType === 'royal';
+    ctx.fillStyle = isGold
+      ? 'rgba(164, 122, 42, 0.92)'
+      : isRoyal
+        ? 'rgba(34, 52, 74, 0.92)'
+        : 'rgba(148, 38, 32, 0.90)';
+    ctx.fillRect(x, y, s, s);
+    ctx.strokeStyle = isGold ? 'rgba(245, 225, 164, 0.85)' : 'rgba(240, 226, 200, 0.65)';
+    ctx.lineWidth = 0.9;
+    ctx.strokeRect(x + 0.5, y + 0.5, s - 1, s - 1);
+
+    ctx.font = '800 9px "Noto Serif TC", "Songti TC", serif';
+    ctx.fillStyle = '#f4ece0';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(text, cx, cy + 0.5);
+    ctx.fillText(glyph, cx, cy + 0.5);
     ctx.restore();
   }
 
@@ -410,7 +474,16 @@ export function createIsoCityRenderer(canvas) {
       th,
       rows: dims.rows,
       cols: dims.cols,
+      W,
+      H,
     };
+    clampCam(W, H);
+
+    // 套用鏡頭縮放與平移變換（世界空間）
+    ctx.save();
+    ctx.translate(W / 2 + cam.panX, H / 2 + cam.panY);
+    ctx.scale(cam.zoom, cam.zoom);
+    ctx.translate(-W / 2, -H / 2);
 
     // 1. 繪製當前季節 4:3 橫向水墨全景底圖（cover 模式）
     if (bgImg) {
@@ -451,6 +524,7 @@ export function createIsoCityRenderer(canvas) {
     ctx.restore();
 
     // 3. 繪製菱形地塊與選取高亮
+    const terrainBadgesToDraw = [];
     for (let r = 0; r < dims.rows; r++) {
       for (let c = 0; c < dims.cols; c++) {
         const pt = isoToScreen(r, c);
@@ -496,20 +570,11 @@ export function createIsoCityRenderer(canvas) {
             ctx.fill();
           }
           if (!cell) {
-            const tLabel = `${getLang() === 'en' ? tTile.nameEn : tTile.name} +${Math.round(tTile.bonus * 100)}%`;
-            ctx.font = '700 9px "Noto Sans TC", sans-serif';
-            const lw = Math.min(tw + 18, ctx.measureText(tLabel).width + 10);
-            ctx.fillStyle = 'rgba(20, 14, 9, 0.78)';
-            ctx.beginPath();
-            ctx.roundRect(pt.x - lw / 2, pt.y + th * 0.14, lw, 14, 4);
-            ctx.fill();
-            ctx.strokeStyle = 'rgba(246, 213, 122, 0.72)';
-            ctx.lineWidth = 0.9;
-            ctx.stroke();
-            ctx.fillStyle = '#fde68a';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(tLabel, pt.x, pt.y + th * 0.14 + 7.2, lw - 6);
+            terrainBadgesToDraw.push({
+              x: pt.x,
+              y: pt.y + th * 0.16,
+              text: `${getLang() === 'en' ? tTile.nameEn : tTile.name} +${Math.round(tTile.bonus * 100)}%`,
+            });
           }
           ctx.restore();
         }
@@ -679,14 +744,54 @@ export function createIsoCityRenderer(canvas) {
           drawDiamond(ctx, pt.x, pt.y - 6, tw * 0.6, th * 0.6, isHall ? facColor : (isSpecial ? '#ca8a04' : '#8c6b2d'), '#f6d57a', 1.6);
         }
 
+        // v3.9.0-A: 活城微光（鍛造坊飛濺火星＋炊煙嫋嫋）
+        if (cell.type === 'forge') {
+          ctx.save();
+          for (let si = 0; si < 5; si++) {
+            const sp = forgeSparks[(r * 4 + c * 3 + si) % forgeSparks.length];
+            const prog = (elapsed * sp.speed + sp.phase) % 1;
+            const fx = pt.x + Math.sin(elapsed * 3.1 + sp.seed) * (tw * 0.10) + tw * 0.04;
+            const fy = pt.y - drawSize * 0.42 - prog * (drawSize * 0.36);
+            const alpha = Math.sin(prog * Math.PI) * 0.88;
+            ctx.fillStyle = si % 2 === 0
+              ? `rgba(255, 184, 77, ${alpha.toFixed(2)})`
+              : `rgba(232, 92, 42, ${alpha.toFixed(2)})`;
+            ctx.beginPath();
+            ctx.arc(fx, fy, 1.3 + (1 - prog) * 1.1, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+        if (cell.type === 'forge' || cell.type === 'house' || cell.type === 'barracks') {
+          ctx.save();
+          const count = cell.type === 'forge' ? 3 : 2;
+          for (let wi = 0; wi < count; wi++) {
+            const wp = chimneyWisps[(r * 3 + c * 5 + wi) % chimneyWisps.length];
+            const prog = (elapsed * wp.speed + wp.phase) % 1;
+            const wx = pt.x + tw * 0.06 + Math.sin(elapsed * 1.1 + wp.seed) * (tw * 0.08) + prog * 8;
+            const wy = pt.y - drawSize * 0.46 - prog * (drawSize * 0.42);
+            const alpha = Math.sin(prog * Math.PI) * (cell.type === 'forge' ? 0.24 : 0.16);
+            ctx.fillStyle = `rgba(222, 214, 198, ${alpha.toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(wx, wy, 2.8 + prog * 6.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
         const isFocused = (selectedTile && selectedTile.r === r && selectedTile.c === c)
           || (lastHovered && lastHovered.r === r && lastHovered.c === c);
+        const cnLv = ['壹', '貳', '參'][Math.max(0, Math.min(2, (cell.level || 1) - 1))];
         if (isHall) {
+          const hLv = ['壹', '貳', '參'][Math.max(0, Math.min(2, (city.level || 1) - 1))];
           badgesToDraw.push({
             x: pt.x,
             y: pt.y + th * 0.36,
+            sealX: pt.x + tw * 0.22,
+            sealY: pt.y + th * 0.24,
             text: `${t('mainHallShort')} Lv.${city.level}`,
-            shortText: `Lv.${city.level}`,
+            glyph: hLv,
+            sealStyle: 'royal',
             accent: facColor,
             focused: isFocused,
           });
@@ -695,9 +800,12 @@ export function createIsoCityRenderer(canvas) {
           badgesToDraw.push({
             x: pt.x,
             y: pt.y + th * 0.36,
+            sealX: pt.x + tw * 0.22,
+            sealY: pt.y + th * 0.24,
             text: sName,
-            shortText: tPair('奇觀', 'Wdr'),
-            accent: '#fde047',
+            glyph: '奇',
+            sealStyle: 'gold',
+            accent: '#d8b464',
             focused: isFocused,
           });
         } else {
@@ -706,32 +814,31 @@ export function createIsoCityRenderer(canvas) {
           badgesToDraw.push({
             x: pt.x,
             y: pt.y + th * 0.36,
+            sealX: pt.x + tw * 0.22,
+            sealY: pt.y + th * 0.24,
             text: `${bName} Lv.${cell.level}`,
-            shortText: `Lv.${cell.level}`,
-            accent: cell.level >= 3 ? '#fde047' : 'rgba(212, 168, 83, 0.72)',
+            glyph: cnLv,
+            sealStyle: cell.level >= 3 ? 'gold' : 'vermilion',
+            accent: cell.level >= 3 ? '#d8b464' : '#b85042',
             focused: isFocused,
           });
         }
       }
     }
 
-    // 5. 頂層銘牌（v3.7.5 預設極簡角標不遮建築，選取/懸停時展開完整名牌）
+    // 4.5. 特殊地塊銘牌（演武重鎮 +35% 等）置於所有建築之後繪製，徹底解決被鄰近基座遮擋問題
+    for (const tb of terrainBadgesToDraw) {
+      drawLevelBadge(ctx, tb.x, tb.y, tb.text, '#d8b464');
+    }
+
+    // 5. 頂層銘牌（v3.9.0-A 預設極小朱砂/鎏金方印角標，選取/懸停或全顯時展開宣紙卷軸牌匾）
     const showFullLabels = getBuildingLabelMode() === 'full';
     for (const bd of badgesToDraw) {
       if (showFullLabels || bd.focused) {
         drawLevelBadge(ctx, bd.x, bd.y, bd.text, bd.accent);
       } else {
-        drawCompactLevelPip(ctx, bd.x, bd.y, bd.shortText, bd.accent);
+        drawSealCornerBadge(ctx, bd.sealX, bd.sealY, bd.glyph, bd.sealStyle);
       }
-    }
-
-    if (city.level >= 3 && SPECIAL_BUILDINGS[city.id]) {
-      const specName = tData('specials', city.id, 'name', SPECIAL_BUILDINGS[city.id].name);
-      const built = hasSpecialBuildingBuilt(city);
-      const label = built
-        ? tPair(`奇觀已落成：${specName}`, `Wonder Active: ${specName}`)
-        : tPair(`Lv.3 奇觀待建：${specName}（請點選空地建造）`, `Lv.3 Wonder Ready: ${specName} (Build on empty tile)`);
-      drawLevelBadge(ctx, W / 2, H - 18, label, built ? '#fde047' : '#fb923c');
     }
 
     // 6. 建造落地煙塵與綠色漂浮字
@@ -775,7 +882,19 @@ export function createIsoCityRenderer(canvas) {
       ctx.restore();
     }
 
-    // 7. 四季飄落環境粒子
+    ctx.restore(); // 結束世界空間鏡頭縮放與平移
+
+    // 6.5. 奇觀提示橫幅（螢幕空間底部置中，不受鏡頭縮放裁切）
+    if (city.level >= 3 && SPECIAL_BUILDINGS[city.id]) {
+      const specName = tData('specials', city.id, 'name', SPECIAL_BUILDINGS[city.id].name);
+      const built = hasSpecialBuildingBuilt(city);
+      const label = built
+        ? tPair(`奇觀已落成：${specName}`, `Wonder Active: ${specName}`)
+        : tPair(`Lv.3 奇觀待建：${specName}（請點選空地建造）`, `Lv.3 Wonder Ready: ${specName} (Build on empty tile)`);
+      drawLevelBadge(ctx, W / 2, H - 18, label, built ? '#d8b464' : '#c97236');
+    }
+
+    // 7. 四季飄落環境粒子（螢幕空間）
     drawSeasonParticles(ctx, W, H, seasonIdx, dt);
   }
 
@@ -843,9 +962,16 @@ export function createIsoCityRenderer(canvas) {
     const cEmi = makeCanvas();
     const cMask = makeCanvas();
 
+    const applyCamTransform = (ctx) => {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.translate(cssW / 2 + cam.panX, cssH / 2 + cam.panY);
+      ctx.scale(cam.zoom, cam.zoom);
+      ctx.translate(-cssW / 2, -cssH / 2);
+    };
+
     const drawAlbedoBuffer = (target, seasonNum) => {
       const ctx = target.getContext('2d');
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      applyCamTransform(ctx);
       const sIdx = Math.max(0, Math.min(3, (seasonNum - 1) % 4));
       const seasonInfo = SEASON_BG_PATHS[sIdx] || SEASON_BG_PATHS[0];
       const bgImg = loadAsset(seasonInfo.key, seasonInfo.src);
@@ -904,22 +1030,32 @@ export function createIsoCityRenderer(canvas) {
     nCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     nCtx.fillStyle = '#8080FF';
     nCtx.fillRect(0, 0, cssW, cssH);
+    applyCamTransform(nCtx);
 
-    // Emissive 畫布預設填充純黑 #000000
+    // Emissive 畫布預設填充零光底色，並先疊入 2D 城牆角樓與城門火盆夜燈貼圖
     const eCtx = cEmi.getContext('2d');
     eCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    eCtx.fillStyle = '#000000';
+    eCtx.fillStyle = 'rgb(0, 0, 0)';
     eCtx.fillRect(0, 0, cssW, cssH);
+    applyCamTransform(eCtx);
 
     const dims = getCityGridDims(city.level);
     const refBg = loadAsset(SEASON_BG_PATHS[0].key, SEASON_BG_PATHS[0].src);
     const cl = computeCourtyardLayout(cssW, cssH, dims, refBg);
-    const { tw, th, originX: ox, originY: oy } = cl;
+    const { tw, th, originX: ox, originY: oy, dx: bgDx, dy: bgDy, dw: bgDw, dh: bgDh } = cl;
     const toPt = (r, c) => ({ x: ox + (c - r) * (tw / 2), y: oy + (c + r) * (th / 2) });
+
+    const wallEmi = loadAsset('city_walls_emissive', './assets/city_walls_emissive.webp');
+    if (wallEmi) {
+      eCtx.save();
+      eCtx.globalCompositeOperation = 'lighter';
+      eCtx.drawImage(wallEmi, bgDx, bgDy, bgDw, bgDh);
+      eCtx.restore();
+    }
 
     // 第 5 張離屏緩衝：所有建築（含 2D 與 3D）的 Alpha 剪影遮罩，供動態長影與防建築自遮使用
     const mCtx = cMask.getContext('2d');
-    mCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    applyCamTransform(mCtx);
 
     for (let sum = 0; sum <= dims.rows + dims.cols - 2; sum++) {
       for (let r = 0; r < dims.rows; r++) {
@@ -988,5 +1124,5 @@ export function createIsoCityRenderer(canvas) {
     return { albedoOld: cOld, albedoNew: cNew, normal: cNrm, emissive: cEmi, buildingMask: cMask, cssW, cssH };
   }
 
-  return { render, setHover, setPreBuildType, screenToGrid, triggerBuildFx, renderTransitionBuffers, stop };
+  return { render, setHover, setPreBuildType, screenToGrid, triggerBuildFx, renderTransitionBuffers, setCamera, getCamera, resetCamera, zoomAt, stop };
 }

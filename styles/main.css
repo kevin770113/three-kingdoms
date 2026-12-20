@@ -3355,3 +3355,369 @@ button {
     text-overflow: ellipsis;
   }
 }
+
+/* ==========================================================================
+   《墨甲三國》v3.9.0-A — 古宣紙卷軸・礦物彩・飛白朱砂 UI 全面去網頁化覆寫層
+   ========================================================================== */
+:root {
+  --bg-deep: #181410;
+  --bg-wood: #221c16;
+  --bg-panel: rgba(27, 22, 18, 0.96);
+  --bg-card: rgba(34, 28, 22, 0.88);
+  --ink-slate: #1e262e;
+  --ink-slate-hi: #2b3742;
+  --xuan-paper: #efe5cf;
+  --xuan-warm: #e4d6b8;
+  --cinnabar: #9e2a2b;
+  --cinnabar-hi: #b8382f;
+  --cinnabar-deep: #6b1b1c;
+  --gold: #c8a055;
+  --gold-bright: #e5c67e;
+  --gold-soft: #d9b872;
+  --ink-text: #efe5cf;
+  --ink-muted: #b5a58b;
+  --border-gold: rgba(200, 160, 85, 0.34);
+  --border-strong: rgba(223, 190, 122, 0.68);
+  --font-calligraphy: "Noto Serif TC", "Songti TC", "Kaiti TC", "BiauKai", Georgia, serif;
+  --font-main: -apple-system, BlinkMacSystemFont, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  --xuan-fiber: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0.18'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.11'/%3E%3C/svg%3E");
+}
+
+/* 全域古宣纖維肌理＋墨韻暗角 */
+.app-shell {
+  background:
+    radial-gradient(ellipse at 50% 35%, rgba(44, 36, 28, 0.86) 0%, rgba(22, 18, 14, 0.98) 78%),
+    var(--xuan-fiber),
+    var(--bg-deep);
+}
+.app-shell::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9500;
+  background-image: var(--xuan-fiber);
+  background-repeat: repeat;
+  opacity: 0.32;
+  mix-blend-mode: overlay;
+}
+
+/* 三層字體階層：T1 書法標題 / T2 朱砂墨印 / T3 清晰等寬數值 */
+.title-logo,
+.faction-detail-title,
+.sidebar-city-name,
+.modal-title,
+.season-ink-title,
+.landscape-gate-title {
+  font-family: var(--font-calligraphy);
+  letter-spacing: 0.06em;
+  text-shadow: 0 2px 6px rgba(16, 12, 8, 0.72);
+}
+
+.sidebar-kv strong,
+.step-val,
+.top-hud .pill {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 去膠囊化：1px 圓角膠囊改為墨鐵／宣紙卷軸方牌匾 */
+.pill {
+  border-radius: 3px;
+  background:
+    linear-gradient(180deg, rgba(38, 32, 26, 0.94), rgba(24, 20, 16, 0.96)),
+    var(--xuan-fiber);
+  border: 1px solid rgba(200, 160, 85, 0.36);
+  box-shadow: inset 0 1px 0 rgba(239, 229, 207, 0.08);
+  padding: 3px 8px;
+}
+.pill-gold {
+  color: var(--gold-bright);
+  border-color: rgba(217, 184, 114, 0.56);
+  background: linear-gradient(180deg, rgba(56, 44, 26, 0.92), rgba(32, 24, 16, 0.96));
+}
+.pill-toggle-bld {
+  border-radius: 3px;
+  background: rgba(24, 20, 16, 0.88);
+  border: 1px solid rgba(200, 160, 85, 0.44);
+  color: var(--xuan-paper);
+  font-family: var(--font-calligraphy);
+  font-weight: 700;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+.pill-toggle-bld:hover {
+  background: rgba(46, 36, 24, 0.95);
+  border-color: var(--gold-bright);
+}
+
+/* 飛白朱砂按鈕與墨鐵匾額按鈕（徹底去除刺眼黃紅 HTML 按鈕） */
+.btn-primary {
+  border-radius: 3px;
+  color: var(--xuan-paper);
+  font-family: var(--font-calligraphy);
+  letter-spacing: 0.05em;
+  background:
+    linear-gradient(135deg, rgba(176, 54, 46, 0.96) 0%, rgba(132, 34, 30, 0.98) 55%, rgba(104, 24, 22, 0.98) 100%),
+    var(--xuan-fiber);
+  border: 1px solid rgba(223, 190, 122, 0.72);
+  box-shadow:
+    inset 0 0 0 1px rgba(239, 229, 207, 0.14),
+    inset 0 -2px 6px rgba(24, 10, 8, 0.45),
+    0 3px 10px rgba(14, 10, 8, 0.48);
+}
+.btn-primary:hover {
+  filter: brightness(1.08);
+  border-color: var(--gold-bright);
+}
+
+.btn-danger {
+  border-radius: 3px;
+  color: var(--xuan-paper);
+  font-family: var(--font-calligraphy);
+  letter-spacing: 0.04em;
+  background:
+    linear-gradient(135deg, rgba(142, 38, 34, 0.95) 0%, rgba(92, 22, 20, 0.98) 100%);
+  border: 1px solid rgba(220, 134, 118, 0.52);
+  box-shadow: inset 0 0 0 1px rgba(239, 229, 207, 0.09);
+}
+
+.btn-ghost {
+  border-radius: 3px;
+  color: var(--xuan-paper);
+  background:
+    linear-gradient(180deg, rgba(36, 30, 24, 0.92), rgba(24, 20, 16, 0.95)),
+    var(--xuan-fiber);
+  border: 1px solid rgba(200, 160, 85, 0.34);
+  box-shadow: inset 0 1px 0 rgba(239, 229, 207, 0.06);
+}
+.btn-ghost:hover {
+  border-color: var(--border-strong);
+  background: linear-gradient(180deg, rgba(48, 39, 30, 0.96), rgba(30, 24, 19, 0.98));
+}
+
+.btn-icon {
+  border-radius: 3px;
+  background: rgba(30, 25, 20, 0.92);
+  border: 1px solid rgba(200, 160, 85, 0.36);
+}
+
+/* Bugfix #1: Toast 移至底部獨立墨韻宣紙綬帶槽位，100% 不與季節橫幅重疊 */
+.toast-layer {
+  top: auto !important;
+  bottom: 14px !important;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9200;
+}
+.toast-item {
+  border-radius: 2px;
+  background:
+    linear-gradient(90deg, rgba(158, 42, 43, 0.94) 0px, rgba(158, 42, 43, 0.94) 4px, rgba(24, 20, 16, 0.95) 4px, rgba(24, 20, 16, 0.95) calc(100% - 4px), rgba(158, 42, 43, 0.94) calc(100% - 4px));
+  border: 1px solid rgba(217, 184, 114, 0.62);
+  color: var(--xuan-paper);
+  font-family: var(--font-calligraphy);
+  letter-spacing: 0.04em;
+  padding: 6px 16px;
+  box-shadow: 0 6px 20px rgba(14, 11, 8, 0.68);
+  animation: toastRibbonIn 0.22s ease, toastRibbonOut 0.3s ease 1.85s forwards;
+}
+@keyframes toastRibbonIn {
+  from { opacity: 0; transform: translateY(10px) scaleX(0.94); }
+  to { opacity: 1; transform: translateY(0) scaleX(1); }
+}
+@keyframes toastRibbonOut {
+  to { opacity: 0; transform: translateY(6px); }
+}
+
+/* Bugfix #2: 大地圖右側城池勢力標籤高對比朱砂/花青印章（修復深藍字配深棕底） */
+.sidebar-city-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  color: var(--xuan-paper);
+}
+.sidebar-city-seal {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 2px;
+  font-family: var(--font-calligraphy);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--xuan-paper);
+  border: 1px solid rgba(239, 229, 207, 0.42);
+  box-shadow: inset 0 0 0 1px rgba(20, 16, 12, 0.35);
+}
+.seal-fac-wei {
+  background: linear-gradient(135deg, #274469 0%, #1c314d 100%);
+  border-color: rgba(164, 198, 236, 0.62);
+  color: #edf4fc;
+}
+.seal-fac-shu {
+  background: linear-gradient(135deg, #26593b 0%, #1b402a 100%);
+  border-color: rgba(154, 222, 182, 0.58);
+  color: #edf9f1;
+}
+.seal-fac-wu {
+  background: linear-gradient(135deg, #9e2a2b 0%, #6f1c1d 100%);
+  border-color: rgba(244, 182, 174, 0.58);
+  color: #fcf0ee;
+}
+.seal-fac-neutral {
+  background: linear-gradient(135deg, #52493e 0%, #3a332b 100%);
+  border-color: rgba(217, 184, 114, 0.48);
+  color: var(--xuan-paper);
+}
+
+/* 勢力選擇頁：右側改為立軸屏風結構，消除中央空洞黑幕 */
+.title-screen {
+  background:
+    radial-gradient(circle at 28% 46%, rgba(158, 42, 43, 0.08), transparent 55%),
+    radial-gradient(circle at 76% 50%, rgba(200, 160, 85, 0.08), transparent 52%);
+}
+.faction-card {
+  border-radius: 4px;
+  border: 1px solid rgba(200, 160, 85, 0.38);
+  box-shadow: inset 0 0 0 1px rgba(20, 16, 12, 0.65), 0 6px 18px rgba(14, 11, 8, 0.52);
+}
+.faction-card.selected {
+  border-color: var(--gold-bright);
+  box-shadow:
+    0 0 0 1px var(--cinnabar-hi),
+    0 0 18px rgba(200, 160, 85, 0.34);
+}
+.title-right {
+  position: relative;
+  justify-content: flex-start;
+  gap: 10px;
+  border-radius: 3px;
+  background:
+    linear-gradient(180deg, rgba(31, 25, 20, 0.96) 0%, rgba(23, 19, 15, 0.98) 100%),
+    var(--xuan-fiber);
+  border: 1px solid rgba(200, 160, 85, 0.46);
+  border-top: 3px solid var(--gold);
+  border-bottom: 3px solid var(--gold);
+  box-shadow:
+    inset 0 0 0 1px rgba(239, 229, 207, 0.06),
+    inset 0 16px 28px rgba(14, 11, 8, 0.35),
+    0 12px 30px rgba(14, 11, 8, 0.55);
+  padding: 12px 15px;
+}
+.faction-detail-list {
+  gap: 0;
+  border-top: 1px solid rgba(200, 160, 85, 0.24);
+  border-bottom: 1px solid rgba(200, 160, 85, 0.24);
+  background: rgba(20, 16, 12, 0.42);
+}
+.faction-detail-row {
+  background: transparent;
+  border: none;
+  border-bottom: 1px dashed rgba(200, 160, 85, 0.18);
+  border-radius: 0;
+  padding: 7px 9px;
+  line-height: 1.48;
+}
+.faction-detail-row:last-child {
+  border-bottom: none;
+}
+.title-actions {
+  margin-top: auto;
+  padding-top: 6px;
+}
+
+/* 頂部 HUD、右側欄與彈窗：深墨宣紙卷軸質感，去除盒中盒儀表板 */
+.top-hud,
+.map-sidebar,
+.domestic-sidebar {
+  background:
+    linear-gradient(180deg, rgba(28, 23, 18, 0.97) 0%, rgba(21, 17, 14, 0.98) 100%),
+    var(--xuan-fiber);
+  border-color: rgba(200, 160, 85, 0.34);
+}
+.sidebar-card,
+.sidebar-intel-card,
+.delegation-bar {
+  border-radius: 3px;
+  background: rgba(20, 16, 13, 0.48);
+  border: none;
+  border-left: 2px solid rgba(200, 160, 85, 0.48);
+  border-top: 1px solid rgba(200, 160, 85, 0.18);
+  border-bottom: 1px solid rgba(200, 160, 85, 0.18);
+  box-shadow: none;
+}
+.modal-box {
+  border-radius: 4px;
+  background:
+    linear-gradient(180deg, rgba(32, 26, 20, 0.98) 0%, rgba(22, 18, 14, 0.99) 100%),
+    var(--xuan-fiber);
+  border: 1px solid rgba(217, 184, 114, 0.56);
+  border-top: 3px solid var(--cinnabar);
+  border-bottom: 3px solid var(--gold);
+  box-shadow: 0 22px 56px rgba(14, 11, 8, 0.82);
+}
+
+/* Bugfix #4 & #5: 武將立繪解碼無黑閃＋技能說明高辨識清晰字距 */
+.general-detail-portrait-wrap {
+  background: radial-gradient(circle at 50% 35%, rgba(44, 35, 26, 0.8), rgba(22, 18, 14, 0.95));
+  border-radius: 3px;
+  border: 1px solid rgba(200, 160, 85, 0.42);
+}
+.general-detail-portrait.portrait-decoded {
+  animation: portraitInkReveal 0.18s ease-out both;
+}
+@keyframes portraitInkReveal {
+  from { opacity: 0.25; transform: scale(1.015); }
+  to { opacity: 1; transform: scale(1); }
+}
+.detail-section {
+  border-radius: 3px;
+  background: rgba(20, 16, 13, 0.55);
+  border: 1px solid rgba(200, 160, 85, 0.22);
+  letter-spacing: 0.02em;
+}
+
+/* 水平飛白乾刷轉場動畫（取代平淡 CSS 淡入淡出） */
+.season-ink-layer {
+  background: rgba(20, 16, 13, 0.92);
+  overflow: hidden;
+}
+.ink-brush-wipe {
+  position: absolute;
+  inset: -6% -12%;
+  background:
+    linear-gradient(90deg,
+      rgba(20, 16, 13, 0) 0%,
+      rgba(26, 22, 18, 0.96) 14%,
+      rgba(30, 38, 46, 0.98) 50%,
+      rgba(158, 42, 43, 0.26) 84%,
+      rgba(20, 16, 13, 0) 100%),
+    var(--xuan-fiber);
+  transform: translateX(-105%) skewX(-8deg);
+  pointer-events: none;
+}
+.season-ink-layer:not(.hidden) .ink-brush-wipe {
+  animation: dryBrushSweep 0.46s cubic-bezier(0.22, 0.82, 0.28, 1) forwards;
+}
+.season-ink-layer:not(.hidden) .season-ink-title-box {
+  animation: inkBleedReveal 0.34s ease-out both;
+}
+@keyframes dryBrushSweep {
+  0% { transform: translateX(-105%) skewX(-8deg); opacity: 0.95; }
+  48% { transform: translateX(0%) skewX(-4deg); opacity: 1; }
+  100% { transform: translateX(108%) skewX(-8deg); opacity: 0.88; }
+}
+@keyframes inkBleedReveal {
+  0% { opacity: 0; transform: scale(0.94); filter: blur(3px); }
+  100% { opacity: 1; transform: scale(1); filter: blur(0); }
+}
+
+/* 內城季節橫幅收斂為古宣墨條，與下方 Toast 徹底分離 */
+.domestic-stage-season-pill,
+.map-season-badge {
+  border-radius: 3px;
+  background: rgba(22, 18, 14, 0.88);
+  border: 1px solid rgba(200, 160, 85, 0.38);
+  border-left: 3px solid var(--cinnabar);
+  color: var(--xuan-paper);
+}

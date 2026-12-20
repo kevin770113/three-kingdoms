@@ -353,11 +353,42 @@ function loadFromSlot(slotKey) {
 // ================= Toast 與 Modal 工具 =================
 function showToast(msg) {
   if (!toastLayer) return;
+  while (toastLayer.children.length >= 2) {
+    toastLayer.firstElementChild?.remove();
+  }
   const el = document.createElement('div');
   el.className = 'toast-item';
   el.textContent = msg;
   toastLayer.appendChild(el);
-  setTimeout(() => el.remove(), 2100);
+  setTimeout(() => el.remove(), 2200);
+}
+
+// v3.9.0-A: 武將立繪預載與 img.decode() 閘門（徹底消除開啟詳情視窗時的黑幀閃爍）
+const decodedPortraitCache = new Map();
+function preloadAndDecodePortrait(src, timeoutMs = 360) {
+  if (!src || typeof Image === 'undefined') return Promise.resolve();
+  if (decodedPortraitCache.has(src)) return decodedPortraitCache.get(src);
+  const p = new Promise((resolve) => {
+    let settled = false;
+    const done = () => { if (!settled) { settled = true; resolve(); } };
+    const timer = setTimeout(done, timeoutMs);
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      if (typeof img.decode === 'function') {
+        img.decode().catch(() => {}).finally(() => { clearTimeout(timer); done(); });
+      } else {
+        clearTimeout(timer); done();
+      }
+    };
+    img.onerror = () => { clearTimeout(timer); done(); };
+    img.src = src;
+  });
+  decodedPortraitCache.set(src, p);
+  return p;
+}
+for (const preloadSrc of ['./assets/generals/caocao.webp', './assets/generals/liubei.webp', './assets/generals/sunquan.webp']) {
+  preloadAndDecodePortrait(preloadSrc, 1200);
 }
 
 function openModal(html, { closeOnBackdrop = true, wide = false } = {}) {
@@ -1093,7 +1124,7 @@ function renderWorldMap() {
       <aside class="map-sidebar">
         <div class="sidebar-top-fixed">
           <div class="sidebar-city-head">
-            <div class="sidebar-city-name">${tData('cities', selCity.id, 'name', selCity.name)} <small style="font-size:11.5px; color:${getFactionMeta(g, selCity.owner)?.color || '#ccc'};">(Lv.${selCity.level} · ${selCity.owner === 'neutral' ? t('neutral') : getFactionName(g, selCity.owner)})</small></div>
+            <div class="sidebar-city-name">${tData('cities', selCity.id, 'name', selCity.name)} <span class="sidebar-city-seal seal-fac-${selCity.owner}">Lv.${selCity.level}・${selCity.owner === 'neutral' ? t('neutral') : getFactionName(g, selCity.owner)}</span></div>
             <button id="btn-end-season" class="btn-ghost btn-end-season-top">${icon('fastForward', 13)} ${t('endSeason')}</button>
           </div>
 
@@ -1225,6 +1256,7 @@ function renderWorldMap() {
   document.getElementById('btn-enter-domestic')?.addEventListener('click', () => {
     SFX.click();
     appState.selectedTile = null;
+    appState.domCam = null;
     runInkTransition(tData('cities', selCity.id, 'name', selCity.name), t('enterDomestic'), tPair('修築農商・強兵蓄糧', 'Build Farms, Markets & Barracks'), () => renderDomesticScreen());
   });
 
@@ -1568,7 +1600,8 @@ function renderDomesticScreen() {
           <div class="domestic-stage-hud-left">
             <span class="pill pill-gold">${tData('cities', city.id, 'name', city.name)} Lv.${city.level} (${getCityGridDims(city.level).rows}×${getCityGridDims(city.level).cols})</span>
             <button id="btn-toggle-bld-mode" class="pill pill-toggle-bld" type="button">${getBuildingRenderMode() === '3d' ? tPair('建築：3D 水墨', 'Bldg: 3D Ink') : tPair('建築：2D 手繪', 'Bldg: 2D Art')}</button>
-            <button id="btn-toggle-bld-labels" class="pill pill-toggle-bld" type="button">${getBuildingLabelMode() === 'full' ? tPair('名牌：全顯', 'Labels: Full') : tPair('名牌：精簡', 'Labels: Min')}</button>
+            <button id="btn-toggle-bld-labels" class="pill pill-toggle-bld" type="button">${getBuildingLabelMode() === 'full' ? tPair('名牌：全顯', 'Labels: Full') : tPair('名牌：印章', 'Labels: Seal')}</button>
+            <button id="btn-dom-cam-reset" class="pill pill-toggle-bld" type="button" title="${t('resetView')}">${tPair('視角復位', 'Reset View')}</button>
           </div>
           <span class="pill domestic-stage-season-pill">${tData('seasons', sIdx, 'name', seasonEff.name)}・${tData('seasons', sIdx, 'role', seasonEff.role)}: ${tData('seasons', sIdx, 'shortDesc', seasonEff.shortDesc)}</span>
         </div>
@@ -1635,7 +1668,21 @@ function renderDomesticScreen() {
   const canvas = document.getElementById('iso-city-canvas');
   const iso = createIsoCityRenderer(canvas);
   appState.isoRenderer = iso;
+  if (appState.domCam && appState.domCam.cityId === city.id) {
+    iso.setCamera(appState.domCam);
+  }
   iso.render(city, g.season, appState.selectedTile);
+
+  const saveDomCam = () => {
+    const c = iso.getCamera();
+    appState.domCam = { cityId: city.id, zoom: c.zoom, panX: c.panX, panY: c.panY };
+  };
+
+  document.getElementById('btn-dom-cam-reset')?.addEventListener('click', () => {
+    SFX.click();
+    iso.resetCamera();
+    saveDomCam();
+  });
 
   const bldModeBtn = document.getElementById('btn-toggle-bld-mode');
   bldModeBtn?.addEventListener('click', () => {
@@ -1647,7 +1694,7 @@ function renderDomesticScreen() {
       : tPair('建築：2D 手繪', 'Bldg: 2D Art');
     iso.render(city, g.season, appState.selectedTile);
     showToast(next === '3d'
-      ? tPair('已切換為 3D 試點建築', 'Switched to 3D Pilot Buildings')
+      ? tPair('已切換為 3D 水墨建築', 'Switched to 3D Ink Buildings')
       : tPair('已切換為 2D 手繪建築', 'Switched to 2D Hand-Painted Buildings'));
   });
 
@@ -1656,27 +1703,97 @@ function renderDomesticScreen() {
     SFX.click();
     const next = getBuildingLabelMode() === 'full' ? 'compact' : 'full';
     setBuildingLabelMode(next);
-    bldLabelBtn.textContent = next === 'full' ? tPair('名牌：全顯', 'Labels: Full') : tPair('名牌：精簡', 'Labels: Min');
+    bldLabelBtn.textContent = next === 'full' ? tPair('名牌：全顯', 'Labels: Full') : tPair('名牌：印章', 'Labels: Seal');
     iso.render(city, g.season, appState.selectedTile);
-    showToast(next === 'full' ? tPair('建築名牌：全部展開', 'Building labels: Full') : tPair('建築名牌：極簡角標（點選顯示全名）', 'Building labels: Minimal (tap for full name)'));
+    showToast(next === 'full' ? tPair('建築名牌：全部展開', 'Building labels: Full') : tPair('建築名牌：朱砂印章（點選展開）', 'Building labels: Seal badge (tap to inspect)'));
   });
 
-  canvas.addEventListener('click', (e) => {
-    const rect = canvas.getBoundingClientRect();
-    const hit = iso.screenToGrid(e.clientX - rect.left, e.clientY - rect.top);
-    if (hit) {
-      SFX.click();
-      appState.selectedTile = hit;
-      renderDomesticScreen();
+  // v3.9.0-A: 內城畫布雙指縮放 (1.0x~2.2x) + 單指/滑鼠拖曳平移 + 滾輪縮放（與點擊選格互斥）
+  canvas.style.touchAction = 'none';
+  const activePtrs = new Map();
+  let dragStart = null;
+  let didPanOrPinch = false;
+  let pinchState = null;
+
+  canvas.addEventListener('pointerdown', (e) => {
+    activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try { canvas.setPointerCapture(e.pointerId); } catch {}
+    if (activePtrs.size === 1) {
+      const c = iso.getCamera();
+      dragStart = { x: e.clientX, y: e.clientY, panX: c.panX, panY: c.panY };
+      didPanOrPinch = false;
+      pinchState = null;
+    } else if (activePtrs.size === 2) {
+      const pts = Array.from(activePtrs.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      const rect = canvas.getBoundingClientRect();
+      const midX = (pts[0].x + pts[1].x) * 0.5 - rect.left;
+      const midY = (pts[0].y + pts[1].y) * 0.5 - rect.top;
+      pinchState = { startDist: Math.max(12, dist), startZoom: iso.getCamera().zoom, midX, midY };
+      didPanOrPinch = true;
+      dragStart = null;
     }
   });
 
-  canvas.addEventListener('mousemove', (e) => {
-    const rect = canvas.getBoundingClientRect();
-    const hit = iso.screenToGrid(e.clientX - rect.left, e.clientY - rect.top);
-    iso.setHover(hit);
+  canvas.addEventListener('pointermove', (e) => {
+    if (activePtrs.has(e.pointerId)) {
+      activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activePtrs.size === 2 && pinchState) {
+        const pts = Array.from(activePtrs.values());
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        const rect = canvas.getBoundingClientRect();
+        const midX = (pts[0].x + pts[1].x) * 0.5 - rect.left;
+        const midY = (pts[0].y + pts[1].y) * 0.5 - rect.top;
+        const targetZoom = pinchState.startZoom * (dist / pinchState.startDist);
+        iso.zoomAt(targetZoom, midX, midY);
+        saveDomCam();
+        return;
+      }
+      if (activePtrs.size === 1 && dragStart) {
+        const dx = e.clientX - dragStart.x;
+        const dy = e.clientY - dragStart.y;
+        if (Math.hypot(dx, dy) > 7) didPanOrPinch = true;
+        if (didPanOrPinch) {
+          iso.setCamera({ panX: dragStart.panX + dx, panY: dragStart.panY + dy });
+          saveDomCam();
+        }
+        return;
+      }
+    }
+    if (e.pointerType === 'mouse') {
+      const rect = canvas.getBoundingClientRect();
+      const hit = iso.screenToGrid(e.clientX - rect.left, e.clientY - rect.top);
+      iso.setHover(hit);
+    }
   });
+
+  const endPtr = (e) => {
+    const wasSingleTap = activePtrs.size === 1 && !didPanOrPinch && e.type === 'pointerup';
+    activePtrs.delete(e.pointerId);
+    if (activePtrs.size < 2) pinchState = null;
+    if (activePtrs.size === 0) dragStart = null;
+    if (wasSingleTap) {
+      const rect = canvas.getBoundingClientRect();
+      const hit = iso.screenToGrid(e.clientX - rect.left, e.clientY - rect.top);
+      if (hit) {
+        SFX.click();
+        appState.selectedTile = hit;
+        saveDomCam();
+        renderDomesticScreen();
+      }
+    }
+  };
+  canvas.addEventListener('pointerup', endPtr);
+  canvas.addEventListener('pointercancel', endPtr);
   canvas.addEventListener('mouseleave', () => iso.setHover(null));
+
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    const factor = e.deltaY < 0 ? 1.12 : 0.89;
+    iso.zoomAt(iso.getCamera().zoom * factor, e.clientX - rect.left, e.clientY - rect.top);
+    saveDomCam();
+  }, { passive: false });
 
   screenRoot.querySelectorAll('[data-build]').forEach((btn) => {
     btn.addEventListener('mouseenter', () => iso.setPreBuildType(btn.dataset.build));
@@ -2048,6 +2165,8 @@ function openRosterModal() {
       const passDesc = tData('generals', gm.id, 'passiveDesc', gm.passive?.desc || '');
       const govDesc = tData('generals', gm.id, 'govDesc', gm.govDesc || '');
 
+      const detailPortraitSrc = gm.cardImg || gm.avatarImg || './assets/generals/caocao.webp';
+      preloadAndDecodePortrait(detailPortraitSrc).then(() => {
       openModal(`
         <div class="modal-header">
           <div class="modal-title">${icon('crown', 16)} ${gName} <small style="color:var(--ink-muted);font-weight:700;">${gTitle}</small></div>
@@ -2056,7 +2175,7 @@ function openRosterModal() {
         <div class="general-detail-grid">
           <div class="general-detail-left">
             <div class="general-detail-portrait-wrap">
-              <img class="general-detail-portrait" src="${gm.cardImg || gm.avatarImg || './assets/generals/caocao.webp'}" alt="${gName}" />
+              <img class="general-detail-portrait portrait-decoded" src="${detailPortraitSrc}" alt="${gName}" decoding="sync" />
             </div>
             <div style="display:flex; flex-wrap:wrap; gap:5px; justify-content:center; width:100%;">
               <span class="pill" style="border-color:${facObj?.color || '#d4a853'}; color:${facObj?.color || '#fde047'};">${facName}</span>
@@ -2195,6 +2314,7 @@ function openRosterModal() {
         inspectingGid = null;
         SFX.click();
         renderRoster();
+      });
       });
       return;
     }
@@ -2430,7 +2550,6 @@ function openDeployModal({ isAttack, originCityId, targetCityId, defenseInfo = n
           </div>
           <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; margin-top:3px;">
             <div class="unit-btn-row">${unitBtns}</div>
-            <div style="display:flex; gap:2px;">${renderAptBadgesHtml(gm)}</div>
           </div>
         </div>
       `;

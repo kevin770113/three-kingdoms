@@ -201,7 +201,7 @@ export function createBattleRenderer(canvas) {
       ctx.save();
       ctx.globalAlpha = a * 0.85;
       const grad = ctx.createLinearGradient(sp.x, sp.y, sp.x + bm.dir * W * 0.55, sp.y);
-      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(0, '#f4ece0');
       grad.addColorStop(0.25, bm.color);
       grad.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = grad;
@@ -225,7 +225,7 @@ export function createBattleRenderer(canvas) {
       ctx.moveTo(-14, 0);
       ctx.lineTo(6, 0);
       ctx.stroke();
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = '#f4ece0';
       ctx.beginPath();
       ctx.arc(6, 0, p.big ? 3 : 1.8, 0, Math.PI * 2);
       ctx.fill();
@@ -244,7 +244,7 @@ export function createBattleRenderer(canvas) {
       ctx.beginPath();
       ctx.arc(0, 0, sl.r * sc, -0.95, 0.95);
       ctx.stroke();
-      ctx.strokeStyle = '#ffffff';
+      ctx.strokeStyle = '#f4ece0';
       ctx.lineWidth = 2.5 * a;
       ctx.beginPath();
       ctx.arc(0, 0, sl.r * sc, -0.8, 0.8);
