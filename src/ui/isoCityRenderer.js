@@ -21,14 +21,14 @@ const BLD_SPRITE_PATHS = {
   wonder_strategy: './assets/buildings/wonder-strategy.webp',
 };
 
-// v3.7.3 2D 手繪 <-> 3D 試點即時對比開關（預設 '2d'）
-const BLD_MODE_STORAGE_KEY = 'inksteel_bld_render_mode';
+// v3.7.4 3D 精修版預設開啟（保留 2D/3D 即時切換供 QA 對比）
+const BLD_MODE_STORAGE_KEY = 'inksteel_bld_render_mode_v2';
 
 export function getBuildingRenderMode() {
   try {
-    return localStorage.getItem(BLD_MODE_STORAGE_KEY) === '3d' ? '3d' : '2d';
+    return localStorage.getItem(BLD_MODE_STORAGE_KEY) === '2d' ? '2d' : '3d';
   } catch {
-    return '2d';
+    return '3d';
   }
 }
 
@@ -64,12 +64,15 @@ function get3dKeyForCell(city, cell) {
 }
 
 function get3dScaleMult(city, cell, isHall, isSpecial) {
+  const lvBonus = ((cell?.level || 1) - 1) * 0.04;
   if (isHall) {
     const lv = city?.level || 1;
-    return lv >= 3 ? 1.15 : (lv === 2 ? 1.09 : 1.02);
+    return lv >= 3 ? 1.18 : (lv === 2 ? 1.11 : 1.05);
   }
-  if (isSpecial) return 1.08;
-  return 0.90 + ((cell?.level || 1) - 1) * 0.04;
+  if (isSpecial) return 1.12;
+  if (cell?.type === 'forge') return 1.03 + lvBonus;
+  if (cell?.type === 'beacon') return 0.94 + lvBonus;
+  return 0.92 + lvBonus;
 }
 
 const TERRAIN_SPRITE_PATHS = {

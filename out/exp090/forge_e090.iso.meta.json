@@ -1,0 +1,59 @@
+{
+  "model_id": "forge_e090",
+  "mode": "render_iso",
+  "iso_render": {
+    "res": 384,
+    "passes": 3,
+    "ortho_scale": 2.1123,
+    "anchor_x": 0.5,
+    "anchor_y": 0.86,
+    "bbox": [
+      90,
+      140,
+      487,
+      513
+    ],
+    "normal_rgb_mean": [
+      0.5173,
+      0.5925,
+      0.8311
+    ],
+    "mat_preset": "inksteel_v2",
+    "exposure": 0.9,
+    "sat": 1.2,
+    "shadow_alpha": 0.38,
+    "cycles_backend": "OPTIX",
+    "albedo_kb": 18.22,
+    "normal_kb": 25.87,
+    "ao_kb": 8.9,
+    "render_sec": 20.97,
+    "qa_pass": true,
+    "qa_metrics": {
+      "body_mean_luma": 50.19,
+      "luma_p5": 16.63,
+      "luma_p50": 47.37,
+      "luma_p95": 91.2,
+      "crushed_black_pct": 3.66,
+      "blown_white_pct": 0.0,
+      "body_mean_hsv_sat": 0.203,
+      "ground_shadow_max_alpha": 0.204
+    },
+    "qa_warnings": [],
+    "albedo_drive_path": "/content/drive/MyDrive/Kintovale_Gen3D_Engine/Outputs/phase1_buildings_3d_v2/forge_e090_albedo.webp",
+    "normal_drive_path": "/content/drive/MyDrive/Kintovale_Gen3D_Engine/Outputs/phase1_buildings_3d_v2/forge_e090_normal.webp",
+    "ao_drive_path": "/content/drive/MyDrive/Kintovale_Gen3D_Engine/Outputs/phase1_buildings_3d_v2/forge_e090_ao.webp"
+  },
+  "qa_pass": true,
+  "qa_metrics": {
+    "body_mean_luma": 50.19,
+    "luma_p5": 16.63,
+    "luma_p50": 47.37,
+    "luma_p95": 91.2,
+    "crushed_black_pct": 3.66,
+    "blown_white_pct": 0.0,
+    "body_mean_hsv_sat": 0.203,
+    "ground_shadow_max_alpha": 0.204
+  },
+  "qa_warnings": [],
+  "elapsed_sec": 20.99
+}
