@@ -63,8 +63,12 @@ export function setBuildingLabelMode(mode) {
   return next;
 }
 
-// v3.7 Phase 1 預渲染 3D 等角三通道貼圖（Albedo + View-Space Normal + Emissive）
-const BLD_3D_IDS = ['main_hall_1', 'forge', 'house', 'beacon', 'wonder_xuchang'];
+// v3.8.0 全建築 12/12 預渲染 3D 等角三通道貼圖（Albedo + View-Space Normal + Emissive）
+const BLD_3D_IDS = [
+  'main_hall_1', 'forge', 'house', 'beacon',
+  'barracks', 'farm', 'waterwheel', 'market', 'granary',
+  'wonder_xuchang', 'wonder_economy', 'wonder_strategy',
+];
 const BLD_3D_PATHS = {};
 for (const id of BLD_3D_IDS) {
   BLD_3D_PATHS[id] = {
@@ -74,13 +78,18 @@ for (const id of BLD_3D_IDS) {
   };
 }
 
+const BLD_3D_REGULAR_SET = new Set(['forge', 'house', 'beacon', 'barracks', 'farm', 'waterwheel', 'market', 'granary']);
+
 function get3dKeyForCell(city, cell) {
   if (!cell || !city) return null;
   if (cell.type === 'hall') return 'main_hall_1';
-  if (cell.type === 'forge') return 'forge';
-  if (cell.type === 'house') return 'house';
-  if (cell.type === 'beacon') return 'beacon';
-  if (cell.type === 'special' && city.id === 'xuchang') return 'wonder_xuchang';
+  if (BLD_3D_REGULAR_SET.has(cell.type)) return cell.type;
+  if (cell.type === 'special') {
+    const spec = SPECIAL_BUILDINGS[city.id];
+    if (spec?.spriteKey === 'wonder_economy') return 'wonder_economy';
+    if (spec?.spriteKey === 'wonder_strategy') return 'wonder_strategy';
+    return 'wonder_xuchang';
+  }
   return null;
 }
 
@@ -92,8 +101,9 @@ function get3dScaleMult(city, cell, isHall, isSpecial) {
   }
   if (isSpecial) return 1.12;
   if (cell?.type === 'forge') return 1.03 + lvBonus;
-  if (cell?.type === 'beacon') return 0.94 + lvBonus;
-  return 0.92 + lvBonus;
+  if (cell?.type === 'granary' || cell?.type === 'barracks' || cell?.type === 'market') return 0.98 + lvBonus;
+  if (cell?.type === 'waterwheel' || cell?.type === 'beacon') return 0.95 + lvBonus;
+  return 0.93 + lvBonus;
 }
 
 const TERRAIN_SPRITE_PATHS = {

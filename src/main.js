@@ -1567,7 +1567,7 @@ function renderDomesticScreen() {
         <div class="domestic-stage-hud">
           <div class="domestic-stage-hud-left">
             <span class="pill pill-gold">${tData('cities', city.id, 'name', city.name)} Lv.${city.level} (${getCityGridDims(city.level).rows}×${getCityGridDims(city.level).cols})</span>
-            <button id="btn-toggle-bld-mode" class="pill pill-toggle-bld" type="button">${getBuildingRenderMode() === '3d' ? tPair('建築：3D 試點', 'Bldg: 3D Pilot') : tPair('建築：2D 手繪', 'Bldg: 2D Art')}</button>
+            <button id="btn-toggle-bld-mode" class="pill pill-toggle-bld" type="button">${getBuildingRenderMode() === '3d' ? tPair('建築：3D 水墨', 'Bldg: 3D Ink') : tPair('建築：2D 手繪', 'Bldg: 2D Art')}</button>
             <button id="btn-toggle-bld-labels" class="pill pill-toggle-bld" type="button">${getBuildingLabelMode() === 'full' ? tPair('名牌：全顯', 'Labels: Full') : tPair('名牌：精簡', 'Labels: Min')}</button>
           </div>
           <span class="pill domestic-stage-season-pill">${tData('seasons', sIdx, 'name', seasonEff.name)}・${tData('seasons', sIdx, 'role', seasonEff.role)}: ${tData('seasons', sIdx, 'shortDesc', seasonEff.shortDesc)}</span>
@@ -1643,7 +1643,7 @@ function renderDomesticScreen() {
     const next = getBuildingRenderMode() === '3d' ? '2d' : '3d';
     setBuildingRenderMode(next);
     bldModeBtn.textContent = next === '3d'
-      ? tPair('建築：3D 試點', 'Bldg: 3D Pilot')
+      ? tPair('建築：3D 水墨', 'Bldg: 3D Ink')
       : tPair('建築：2D 手繪', 'Bldg: 2D Art');
     iso.render(city, g.season, appState.selectedTile);
     showToast(next === '3d'
@@ -4316,7 +4316,7 @@ function openSettingsModal() {
           </div>
           <div class="sidebar-kv" style="margin-top:6px;">
             <span>${tPair('內城建築顯示', 'City Building Style')}</span>
-            <button class="btn-ghost" id="btn-settings-bld-mode" style="padding:2px 10px;font-size:11px;${getBuildingRenderMode() === '3d' ? 'border-color:var(--gold-bright);color:var(--gold-bright);' : ''}">${getBuildingRenderMode() === '3d' ? tPair('建築：3D 試點', 'Bldg: 3D Pilot') : tPair('建築：2D 手繪', 'Bldg: 2D Art')}</button>
+            <button class="btn-ghost" id="btn-settings-bld-mode" style="padding:2px 10px;font-size:11px;${getBuildingRenderMode() === '3d' ? 'border-color:var(--gold-bright);color:var(--gold-bright);' : ''}">${getBuildingRenderMode() === '3d' ? tPair('建築：3D 水墨', 'Bldg: 3D Ink') : tPair('建築：2D 手繪', 'Bldg: 2D Art')}</button>
           </div>
         </div>
 
