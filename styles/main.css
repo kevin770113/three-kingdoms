@@ -1230,65 +1230,213 @@ button {
   margin-top: 6px;
 }
 
-/* ================= 主將大絕全螢幕 Cut-in ================= */
+/* ================= 主將大絕斜切乾筆水墨 Cut-in（v3.9.0） ================= */
 .cutin-layer {
   position: fixed;
   inset: 0;
   z-index: 7500;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 5.5vh 4vw 0;
   pointer-events: none;
   overflow: hidden;
+}
+
+.cutin-hitstop {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  background: radial-gradient(circle at 38% 42%, rgba(244, 236, 220, 0.85), rgba(24, 20, 18, 0.72));
+  mix-blend-mode: difference;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.cutin-layer:not(.hidden) .cutin-hitstop {
+  animation: cutinHitstopFlash 0.16s ease-out forwards;
 }
 
 .cutin-bg {
   position: absolute;
   inset: 0;
-  background: linear-gradient(105deg, rgba(14, 9, 6, 0.88) 0%, rgba(92, 24, 16, 0.72) 52%, rgba(14, 9, 6, 0.88) 100%);
+  z-index: 1;
+  background: linear-gradient(112deg, rgba(18, 14, 12, 0.82) 0%, rgba(78, 22, 18, 0.56) 44%, rgba(18, 14, 12, 0.22) 100%);
+  clip-path: polygon(0% 0%, 100% 0%, 100% 62%, 0% 76%);
 }
 
-.cutin-img {
+.cutin-brush-band {
   position: relative;
   z-index: 2;
-  height: 92dvh;
-  max-width: 48vw;
-  object-fit: contain;
-  filter: drop-shadow(0 0 28px rgba(253, 224, 71, 0.5));
-  animation: cutinSlide 0.28s ease-out;
+  width: min(50vw, 480px);
+  height: min(64dvh, 360px);
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  clip-path: polygon(0% 10%, 96% 0%, 88% 88%, 0% 98%);
+  background: linear-gradient(108deg, rgba(24, 20, 18, 0.94) 0%, rgba(114, 30, 26, 0.82) 66%, rgba(24, 20, 18, 0.0) 100%);
+  border-top: 2px solid rgba(216, 180, 100, 0.78);
+  border-bottom: 3px solid rgba(158, 42, 43, 0.85);
+  box-shadow: 0 14px 36px rgba(14, 10, 8, 0.65);
+  animation: cutinBandSlash 0.24s cubic-bezier(0.2, 0.85, 0.25, 1) forwards;
+}
+
+.cutin-brush-band::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(112deg, rgba(24, 20, 18, 0) 64%, rgba(24, 20, 18, 0.92) 96%);
+  pointer-events: none;
+  z-index: 3;
 }
 
 .cutin-img-slot {
   position: relative;
   z-index: 2;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(105deg, rgba(20, 18, 16, 1) 62%, rgba(20, 18, 16, 0) 96%);
+  mask-image: linear-gradient(105deg, rgba(20, 18, 16, 1) 62%, rgba(20, 18, 16, 0) 96%);
+}
+
+.cutin-img {
+  width: 100%;
+  height: 112%;
+  object-fit: cover;
+  object-position: center 18%;
+  filter: contrast(1.08) saturate(0.95) drop-shadow(0 0 18px rgba(216, 180, 100, 0.35));
+  animation: cutinSlide 0.30s ease-out forwards;
+}
+
+.cutin-seal {
+  position: absolute;
+  right: 10%;
+  bottom: 11%;
+  z-index: 4;
+  width: 68px;
+  height: 68px;
   display: flex;
   align-items: center;
   justify-content: center;
-  max-width: 48vw;
-  max-height: 92dvh;
-  overflow: hidden;
+  font-family: "Noto Serif TC", "Songti TC", "DFKai-SB", serif;
+  font-size: 36px;
+  font-weight: 900;
+  color: #f4e8d2;
+  background: rgba(158, 42, 43, 0.94);
+  border: 3px double rgba(244, 232, 210, 0.88);
+  border-radius: 5px;
+  box-shadow: 0 0 0 2px rgba(158, 42, 43, 0.7), 0 8px 20px rgba(18, 10, 8, 0.6);
+  transform: rotate(-9deg);
+  animation: cutinSealSlam 0.28s cubic-bezier(0.18, 0.9, 0.25, 1.18) 0.08s both;
 }
 
 .cutin-banner {
   position: relative;
-  z-index: 3;
-  max-width: min(44vw, calc(100vw - 36px));
-  box-sizing: border-box;
-  overflow: hidden;
-  padding: 16px 22px;
-  background: linear-gradient(90deg, rgba(20, 13, 8, 0.94), rgba(48, 28, 16, 0.88));
-  border-top: 2px solid var(--gold-bright);
-  border-bottom: 2px solid var(--gold-bright);
-  animation: cutinBannerIn 0.28s ease-out;
+  z-index: 4;
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: flex-start;
+  gap: 14px;
+  max-width: min(44vw, 400px);
+  padding: 14px 18px;
+  background: linear-gradient(265deg, rgba(24, 18, 14, 0.92) 0%, rgba(44, 28, 18, 0.82) 78%, rgba(24, 18, 14, 0) 100%);
+  border-right: 3px solid #9e2a2b;
+  border-top: 1px solid rgba(216, 180, 100, 0.55);
+  border-bottom: 1px solid rgba(216, 180, 100, 0.45);
+  animation: cutinBannerIn 0.26s ease-out forwards;
 }
 
-.cutin-name { font-size: 15px; font-weight: 800; color: var(--gold-soft); }
-.cutin-skill { font-size: 28px; font-weight: 900; color: #fff6dc; margin: 2px 0; }
-.cutin-effect { font-size: 13.5px; font-weight: 800; color: #86efac; margin-bottom: 6px; }
-.cutin-quote { font-size: 12.5px; color: #fde68a; font-style: italic; }
+.cutin-vcalligraphy {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: flex-start;
+  gap: 6px;
+}
 
-@keyframes cutinSlide { from { opacity: 0; transform: translateX(-40px) scale(1.06); } to { opacity: 1; transform: translateX(0) scale(1); } }
-@keyframes cutinBannerIn { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: translateX(0); } }
+.cutin-skill {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  font-family: "Noto Serif TC", "Songti TC", serif;
+  font-size: clamp(22px, 3.6vw, 31px);
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: #f6eedc;
+  text-shadow: 0 3px 10px rgba(14, 10, 8, 0.92), 0 0 18px rgba(158, 42, 43, 0.55);
+  line-height: 1.05;
+}
+
+.cutin-name {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  font-family: "Noto Serif TC", "Songti TC", serif;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #d8b464;
+  padding-top: 4px;
+}
+
+.cutin-info-strip {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  max-width: 230px;
+  padding-top: 4px;
+}
+
+.cutin-effect {
+  font-size: 13px;
+  font-weight: 800;
+  color: #d9f2cc;
+  line-height: 1.35;
+}
+
+.cutin-quote {
+  font-size: 12px;
+  color: #e9d5a8;
+  font-style: italic;
+  line-height: 1.35;
+}
+
+@keyframes cutinHitstopFlash {
+  0% { opacity: 0.85; }
+  65% { opacity: 0.42; }
+  100% { opacity: 0; }
+}
+@keyframes cutinBandSlash {
+  from { opacity: 0; transform: translateX(-64px) skewX(-6deg); }
+  to { opacity: 1; transform: translateX(0) skewX(0deg); }
+}
+@keyframes cutinSlide {
+  from { opacity: 0.2; transform: scale(1.12) translateX(-18px); }
+  to { opacity: 1; transform: scale(1.02) translateX(0); }
+}
+@keyframes cutinSealSlam {
+  0% { opacity: 0; transform: scale(2.5) rotate(-18deg); }
+  75% { opacity: 1; transform: scale(0.94) rotate(-8deg); }
+  100% { opacity: 1; transform: scale(1) rotate(-9deg); }
+}
+@keyframes cutinBannerIn {
+  from { opacity: 0; transform: translateX(36px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+/* 天下地圖手繪毛筆路線微墨流 */
+.road-brush-core {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.92;
+}
+.road-brush-bleed {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.26;
+}
 
 /* ================= 自製無原生表單元件（適性徽章／步進器／自製選擇器） ================= */
 .apt-pill {

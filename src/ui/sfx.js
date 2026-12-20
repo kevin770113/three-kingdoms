@@ -1,7 +1,8 @@
 /**
- * 《墨甲三國》v3.2.4 音訊引擎
- * 1. 零延遲 Web Audio API 合成打擊／介面音效（SFX）＋ 獨立音量控制
- * 2. 雙軌 2 秒 Crossfade 無縫無限輪播 BGM（assets/audio/bgm-domestic.mp3 & bgm-battle.mp3）
+ * 《墨甲三國》v3.9.0 有機水墨音訊引擎
+ * 1. 淘汰廉價鋸齒波電子音：全套程序化有機 Foley（宣紙毛筆刷聲、竹簡展開、玉璽落印、玄鐵交鋒、古箏／琵琶五聲撥弦、沉穩戰鼓）
+ * 2. 四季／晝夜內城環境微音（晨鐘、夏蟬、秋風、冬夜更梆），內建冷卻防吵雜
+ * 3. 雙軌 2 秒 Crossfade 無縫無限輪播 BGM（assets/audio/bgm-domestic.mp3 & bgm-battle.mp3）
  */
 
 const BGM_TRACKS = {
@@ -25,6 +26,7 @@ class AudioEngine {
     this.unlocked = false;
     this.decks = { domestic: null, battle: null, victory: null };
     this.loopTimer = null;
+    this._lastAmbientMs = 0;
     this._loadPrefs();
   }
 
@@ -237,75 +239,184 @@ class AudioEngine {
     }
   }
 
-  // ===== 零延遲 Web Audio SFX =====
-  tone(freq, dur = 0.08, type = 'triangle', vol = 0.12, endFreq = null) {
+  // ===== 有機水墨 Web Audio Foley 合成原語 =====
+  tone(freq, dur = 0.08, type = 'sine', vol = 0.10, endFreq = null, delay = 0) {
     const ctx = this.ensure();
     if (!ctx) return;
-    const scaledVol = Math.max(0.001, vol * this.sfxVolume);
-    const now = ctx.currentTime;
+    const scaledVol = Math.max(0.0008, vol * this.sfxVolume);
+    const now = ctx.currentTime + delay;
     const osc = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
     const gain = ctx.createGain();
     osc.type = type;
     osc.frequency.setValueAtTime(freq, now);
-    if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, now + dur);
-    gain.gain.setValueAtTime(scaledVol, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
-    osc.connect(gain);
+    if (endFreq) osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + dur);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(Math.min(6000, freq * 3.6), now);
+    filter.frequency.exponentialRampToValueAtTime(Math.max(180, freq * 1.15), now + dur);
+
+    gain.gain.setValueAtTime(0.0008, now);
+    gain.gain.linearRampToValueAtTime(scaledVol, now + Math.min(0.008, dur * 0.15));
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+
+    osc.connect(filter);
+    filter.connect(gain);
     gain.connect(ctx.destination);
     osc.start(now);
-    osc.stop(now + dur + 0.01);
+    osc.stop(now + dur + 0.02);
   }
 
-  noise(dur = 0.08, vol = 0.10, highpass = 900) {
+  bandNoise(dur = 0.07, vol = 0.09, startFreq = 1600, Q = 1.6, endFreq = null, delay = 0) {
     const ctx = this.ensure();
     if (!ctx) return;
-    const scaledVol = Math.max(0.001, vol * this.sfxVolume);
-    const now = ctx.currentTime;
+    const scaledVol = Math.max(0.0008, vol * this.sfxVolume);
+    const now = ctx.currentTime + delay;
     const bufSz = Math.max(1, Math.floor(ctx.sampleRate * dur));
     const buf = ctx.createBuffer(1, bufSz, ctx.sampleRate);
     const data = buf.getChannelData(0);
-    for (let i = 0; i < bufSz; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / bufSz);
+    for (let i = 0; i < bufSz; i++) {
+      const env = Math.sin((i / bufSz) * Math.PI);
+      data[i] = (Math.random() * 2 - 1) * env;
+    }
     const src = ctx.createBufferSource();
     src.buffer = buf;
     const filter = ctx.createBiquadFilter();
-    filter.type = 'highpass';
-    filter.frequency.setValueAtTime(highpass, now);
+    filter.type = 'bandpass';
+    filter.Q.setValueAtTime(Q, now);
+    filter.frequency.setValueAtTime(startFreq, now);
+    if (endFreq) filter.frequency.exponentialRampToValueAtTime(Math.max(80, endFreq), now + dur);
+
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(scaledVol, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+
     src.connect(filter);
     filter.connect(gain);
     gain.connect(ctx.destination);
     src.start(now);
   }
 
-  click() { this.tone(520, 0.045, 'triangle', 0.09, 680); }
-  build() { this.tone(240, 0.11, 'sine', 0.14, 150); setTimeout(() => this.tone(420, 0.09, 'triangle', 0.10, 560), 65); }
-  coin() { this.tone(880, 0.07, 'sine', 0.10, 1320); }
-  warn() { this.tone(180, 0.16, 'sawtooth', 0.10, 120); }
-  slash() { this.noise(0.07, 0.11, 1400); this.tone(360, 0.06, 'sawtooth', 0.06, 140); }
-  bow() { this.tone(680, 0.05, 'triangle', 0.07, 320); }
-  drum() { this.tone(120, 0.24, 'sine', 0.22, 48); this.noise(0.10, 0.08, 300); }
+  // 古箏／琵琶五聲撥弦（基音＋泛音快速阻尼）
+  pluck(freq, dur = 0.42, vol = 0.11, delay = 0) {
+    this.tone(freq, dur, 'triangle', vol, freq * 0.996, delay);
+    this.tone(freq * 2, dur * 0.55, 'sine', vol * 0.45, freq * 1.995, delay);
+    this.bandNoise(0.024, vol * 0.32, Math.min(4200, freq * 4.5), 2.8, freq * 2.2, delay);
+  }
+
+  // ===== 介面與內城 Foley =====
+  // 宣紙毛筆輕拂＋竹木輕敲
+  click() {
+    this.bandNoise(0.042, 0.065, 1900, 1.5, 920);
+    this.tone(320, 0.036, 'sine', 0.055, 185);
+  }
+
+  // 玉璽落印＋木樑落定＋微清銅韻
+  build() {
+    this.tone(148, 0.14, 'sine', 0.16, 62);
+    this.bandNoise(0.065, 0.08, 620, 1.3, 240);
+    this.pluck(587.33, 0.28, 0.075, 0.07);
+  }
+
+  // 銅錢／玉佩清脆交擊
+  coin() {
+    this.tone(2180, 0.09, 'sine', 0.06, 2140);
+    this.tone(3290, 0.075, 'sine', 0.045, 3220, 0.025);
+    this.bandNoise(0.03, 0.035, 3600, 3.2, 2400);
+  }
+
+  // 沉穩木魚／竹簡雙叩（取代刺耳鋸齒波警告）
+  warn() {
+    this.tone(240, 0.08, 'triangle', 0.09, 175);
+    this.tone(205, 0.10, 'triangle', 0.085, 145, 0.09);
+  }
+
+  // ===== 戰場有機打擊 Foley =====
+  // 玄鐵長兵交鋒＋鐵砧餘鳴
+  slash() {
+    this.bandNoise(0.065, 0.11, 2500, 2.2, 1150);
+    this.tone(1480, 0.08, 'triangle', 0.055, 980);
+    this.tone(420, 0.06, 'sine', 0.07, 170);
+  }
+
+  // 絲弦繃放＋破空箭鳴
+  bow() {
+    this.tone(290, 0.055, 'triangle', 0.07, 145);
+    this.bandNoise(0.05, 0.06, 2100, 2.4, 900, 0.01);
+  }
+
+  // 牛皮重戰鼓
+  drum() {
+    this.tone(112, 0.26, 'sine', 0.22, 44);
+    this.bandNoise(0.09, 0.09, 320, 1.1, 120);
+  }
+
+  // 戰鼓＋沉穩低音軍號五度
   charge() {
     this.drum();
-    setTimeout(() => this.tone(440, 0.16, 'sawtooth', 0.12, 660), 70);
-    setTimeout(() => this.tone(660, 0.22, 'triangle', 0.13, 880), 150);
+    this.tone(220, 0.24, 'triangle', 0.095, 224, 0.08);
+    this.tone(330, 0.30, 'triangle', 0.09, 336, 0.14);
   }
+
+  // 無雙大絕：宣紙劃開＋玉璽重擊＋古箏五聲急掃
   ult() {
-    this.tone(260, 0.18, 'sawtooth', 0.14, 520);
-    setTimeout(() => this.tone(520, 0.28, 'triangle', 0.16, 880), 110);
-    setTimeout(() => this.drum(), 200);
+    this.bandNoise(0.11, 0.12, 1800, 1.4, 520);
+    this.tone(98, 0.24, 'sine', 0.20, 40, 0.04);
+    const notes = [293.66, 329.63, 392.0, 440.0, 587.33]; // D4 E4 G4 A4 D5
+    notes.forEach((f, i) => this.pluck(f, 0.34, 0.085, 0.06 + i * 0.036));
   }
+
+  // 城門崩塌＋遠處青銅鐘鳴
   fortFall() {
     this.drum();
-    this.noise(0.32, 0.18, 220);
-    setTimeout(() => this.tone(90, 0.35, 'sawtooth', 0.16, 38), 90);
+    this.bandNoise(0.36, 0.16, 280, 0.9, 95);
+    this.tone(130.8, 0.65, 'sine', 0.13, 124, 0.08);
+    this.tone(196.0, 0.55, 'triangle', 0.06, 190, 0.08);
   }
+
+  // 凱旋五聲古箏昂揚琶音
   win() {
-    [440, 554, 659, 880].forEach((f, i) => setTimeout(() => this.tone(f, 0.18, 'triangle', 0.13), i * 95));
+    const notes = [293.66, 369.99, 440.0, 587.33, 659.25];
+    notes.forEach((f, i) => this.pluck(f, 0.52, 0.10, i * 0.095));
   }
+
+  // 敗戰低迴五聲古箏下行
   lose() {
-    [330, 294, 247, 196].forEach((f, i) => setTimeout(() => this.tone(f, 0.22, 'sawtooth', 0.10), i * 115));
+    const notes = [440.0, 392.0, 329.63, 293.66];
+    notes.forEach((f, i) => this.pluck(f, 0.55, 0.085, i * 0.135));
+  }
+
+  // ===== 四季／晝夜內城微環境音（4 秒冷卻，絕不吵雜） =====
+  playSeasonAmbient(seasonIdx = 0, phase = 'day') {
+    const nowMs = Date.now();
+    if (nowMs - this._lastAmbientMs < 4000) return;
+    const ctx = this.ensure();
+    if (!ctx) return;
+    this._lastAmbientMs = nowMs;
+
+    if (phase === 'night') {
+      // 夜更竹梆兩聲（極輕柔）
+      this.tone(620, 0.045, 'triangle', 0.04, 540, 0.05);
+      this.tone(480, 0.055, 'triangle', 0.038, 420, 0.24);
+      return;
+    }
+
+    if (seasonIdx === 0) {
+      // 春晨古剎遠鐘餘韻
+      this.tone(293.66, 0.95, 'sine', 0.045, 291, 0.05);
+      this.tone(587.33, 0.60, 'sine', 0.022, 584, 0.05);
+    } else if (seasonIdx === 1) {
+      // 夏晝微弱蟬鳴氣息
+      this.bandNoise(0.32, 0.024, 4200, 4.8, 3900, 0.05);
+      this.bandNoise(0.28, 0.020, 4400, 5.0, 4050, 0.42);
+    } else if (seasonIdx === 2) {
+      // 秋風掠過宣紙蘆葦
+      this.bandNoise(0.65, 0.032, 760, 1.9, 340, 0.04);
+    } else {
+      // 冬日爐火微爆＋靜雪
+      this.bandNoise(0.035, 0.028, 2600, 3.0, 1400, 0.08);
+      this.bandNoise(0.045, 0.024, 2100, 2.8, 1100, 0.28);
+    }
   }
 }
 

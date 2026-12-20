@@ -14,7 +14,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:image" content="https://three-kingdoms-93b.pages.dev/assets/og-cover.png" />
   <meta property="og:type" content="website" />
-  <link rel="stylesheet" href="./styles/main.css?v=3.9.0-a" />
+  <link rel="stylesheet" href="./styles/main.css?v=3.9.0" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -60,18 +60,26 @@
       </div>
     </div>
 
-    <!-- 主將大絕全螢幕 Cut-in 動畫層（動態掛載立繪，避免空 src 佔位） -->
+    <!-- 主將大絕全螢幕斜切乾筆水墨 Cut-in 動畫層（無硬切方框＋朱砂巨印＋水墨反白頓幀＋直書書法） -->
     <div id="cutin-layer" class="cutin-layer hidden">
+      <div id="cutin-hitstop" class="cutin-hitstop"></div>
       <div class="cutin-bg"></div>
-      <div id="cutin-img-slot" class="cutin-img-slot"></div>
+      <div class="cutin-brush-band">
+        <div id="cutin-img-slot" class="cutin-img-slot"></div>
+        <div id="cutin-seal" class="cutin-seal" aria-hidden="true"></div>
+      </div>
       <div class="cutin-banner">
-        <div id="cutin-name" class="cutin-name"></div>
-        <div id="cutin-skill" class="cutin-skill"></div>
-        <div id="cutin-effect" class="cutin-effect"></div>
-        <div id="cutin-quote" class="cutin-quote"></div>
+        <div class="cutin-vcalligraphy">
+          <div id="cutin-skill" class="cutin-skill"></div>
+          <div id="cutin-name" class="cutin-name"></div>
+        </div>
+        <div class="cutin-info-strip">
+          <div id="cutin-effect" class="cutin-effect"></div>
+          <div id="cutin-quote" class="cutin-quote"></div>
+        </div>
       </div>
     </div>
   </div>
-  <script type="module" src="./src/main.js?v=3.9.0-a"></script>
+  <script type="module" src="./src/main.js?v=3.9.0"></script>
 </body>
 </html>

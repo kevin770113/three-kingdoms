@@ -134,6 +134,8 @@ const cutinName = document.getElementById('cutin-name');
 const cutinSkill = document.getElementById('cutin-skill');
 const cutinEffect = document.getElementById('cutin-effect');
 const cutinQuote = document.getElementById('cutin-quote');
+const cutinSeal = document.getElementById('cutin-seal');
+const cutinHitstop = document.getElementById('cutin-hitstop');
 const landscapeGate = document.getElementById('landscape-gate');
 const btnEnterLandscape = document.getElementById('btn-enter-landscape');
 const landscapeIosHint = document.getElementById('landscape-ios-hint');
@@ -468,23 +470,45 @@ function playUltCutin(general, effectDesc) {
   const uName = tData('generals', general.id, 'ultName', general.ultSkill?.name || tPair('無雙大絕', 'Ultimate'));
   const uDesc = effectDesc || tData('generals', general.id, 'ultDesc', general.ultSkill?.desc || '');
   const uQuote = tData('generals', general.id, 'ultQuote', general.ultSkill?.quote || '');
+  const sealChar = (general.name || gName || '印').trim().slice(0, 1);
+
+  if (cutinSeal) cutinSeal.textContent = sealChar;
+  cutinName.textContent = tPair(`${gName}・墨甲主將`, `${gName} · Commander`);
+  cutinSkill.textContent = uName;
+  cutinEffect.textContent = uDesc;
+  cutinQuote.textContent = uQuote ? (getLang() === 'en' ? `"${uQuote}"` : `「${uQuote}」`) : '';
+
+  const showNow = () => {
+    cutinLayer.classList.add('hidden');
+    void cutinLayer.offsetWidth;
+    cutinLayer.classList.remove('hidden');
+    if (cutinHitstop) {
+      cutinHitstop.style.animation = 'none';
+      void cutinHitstop.offsetWidth;
+      cutinHitstop.style.animation = '';
+    }
+    setTimeout(() => {
+      cutinLayer.classList.add('hidden');
+      if (cutinImgSlot) cutinImgSlot.innerHTML = '';
+    }, 1380);
+  };
+
   if (cutinImgSlot) {
     cutinImgSlot.innerHTML = '';
     const img = document.createElement('img');
     img.className = 'cutin-img';
     img.alt = gName;
+    img.decoding = 'async';
     img.src = general.cardImg || './assets/generals/caocao.webp';
     cutinImgSlot.appendChild(img);
+    if (typeof img.decode === 'function') {
+      img.decode().then(showNow).catch(showNow);
+    } else {
+      showNow();
+    }
+  } else {
+    showNow();
   }
-  cutinName.textContent = tPair(`${gName}・墨甲主將`, `${gName} · Inksteel Commander`);
-  cutinSkill.textContent = uName;
-  cutinEffect.textContent = uDesc;
-  cutinQuote.textContent = uQuote ? (getLang() === 'en' ? `"${uQuote}"` : `「${uQuote}」`) : '';
-  cutinLayer.classList.remove('hidden');
-  setTimeout(() => {
-    cutinLayer.classList.add('hidden');
-    if (cutinImgSlot) cutinImgSlot.innerHTML = '';
-  }, 1350);
 }
 
 // ================= 強制橫屏門檻與全螢幕控制 =================
@@ -982,23 +1006,37 @@ function renderWorldMap() {
       const isAttackRoad = highlight && (cA.owner !== cB.owner) && (cA.owner === fac || cB.owner === fac);
 
       if (highlight) {
-        const activeColor = isAttackRoad ? '#b52f24' : (isSea ? '#3b82b0' : '#c78c1e');
+        // 讓出征／水路箭頭朝向目標城池（從選中城出發）
+        const fromSel = (cMeta.id === selCity.id);
+        const sx = fromSel ? x1 : x2;
+        const sy = fromSel ? y1 : y2;
+        const ex = fromSel ? x2 : x1;
+        const ey = fromSel ? y2 : y1;
+        const directedPath = `M ${sx.toFixed(2)} ${sy.toFixed(2)} Q ${cx} ${cy} ${ex.toFixed(2)} ${ey.toFixed(2)}`;
+        const activeColor = isAttackRoad ? '#9e2a2b' : (isSea ? '#274469' : '#b27f2a');
+        const markerId = isAttackRoad ? 'url(#brush-arrow-atk)' : (isSea ? 'url(#brush-arrow-sea)' : 'url(#brush-arrow-land)');
         activeRoadLines.push(`
-          <path class="road-flow-active" d="${dPath}" fill="none"
+          <path class="road-brush-bleed" d="${directedPath}" fill="none"
             stroke="${activeColor}" filter="url(#ink-road-filter)"
-            stroke-width="0.82" stroke-dasharray="${isSea ? '1.3 0.95' : '2.0 1.0'}" stroke-linecap="round" />
+            stroke-width="${isAttackRoad ? '1.45' : '1.25'}" />
+          <path class="road-brush-core road-flow-active" d="${directedPath}" fill="none"
+            stroke="${activeColor}" filter="url(#ink-road-filter)"
+            stroke-width="${isAttackRoad ? '0.78' : '0.68'}"
+            ${isSea ? 'stroke-dasharray="2.6 0.9"' : ''}
+            marker-end="${markerId}" />
         `);
       } else {
         roadLines.push(`
           <path d="${dPath}" fill="none"
-            stroke="${isSea ? 'rgba(46, 94, 130, 0.68)' : 'rgba(48, 30, 16, 0.64)'}"
-            stroke-width="0.52" stroke-dasharray="${isSea ? '1.0 0.95' : '1.2 0.95'}" stroke-linecap="round" />
+            stroke="${isSea ? 'rgba(39, 68, 105, 0.44)' : 'rgba(56, 38, 24, 0.42)'}"
+            filter="url(#ink-road-filter)"
+            stroke-width="0.46" ${isSea ? 'stroke-dasharray="2.1 1.1"' : ''} stroke-linecap="round" />
         `);
       }
     }
   }
 
-  // v3.6：在途調兵金色虛線箭頭與徽章（→500｜下季達）
+  // v3.9.0：在途調兵手繪鎏金筆觸路線與箭頭（→500｜下季達）
   const transitBadgesHtml = [];
   for (const tr of (g.inTransitTroops || [])) {
     if (tr.faction !== fac) continue;
@@ -1011,9 +1049,17 @@ function renderWorldMap() {
     const y2 = toMeta.y * 100;
     const mx = (x1 + x2) / 2;
     const my = (y1 + y2) / 2;
+    const tdx = x2 - x1;
+    const tdy = y2 - y1;
+    const tcx = (mx - tdy * 0.08).toFixed(2);
+    const tcy = (my + tdx * 0.08).toFixed(2);
+    const tPath = `M ${x1.toFixed(2)} ${y1.toFixed(2)} Q ${tcx} ${tcy} ${x2.toFixed(2)} ${y2.toFixed(2)}`;
     activeRoadLines.push(`
-      <line class="road-flow-active" x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}"
-        stroke="#c4932f" filter="url(#ink-road-filter)" stroke-width="0.76" stroke-dasharray="1.6 1.0" stroke-linecap="round" />
+      <path class="road-brush-bleed" d="${tPath}" fill="none"
+        stroke="#c4932f" filter="url(#ink-road-filter)" stroke-width="1.32" />
+      <path class="road-brush-core road-flow-active" d="${tPath}" fill="none"
+        stroke="#c4932f" filter="url(#ink-road-filter)" stroke-width="0.72"
+        marker-end="url(#brush-arrow-transit)" />
     `);
     transitBadgesHtml.push(`
       <div class="transit-badge" data-recall-transit="${tr.id}" title="${tPair('點擊 0 AP 撤回', 'Click for 0 AP recall')}"
@@ -1101,10 +1147,22 @@ function renderWorldMap() {
               <img class="map-bg-img" src="./assets/world-map.webp" alt="墨甲三國大地圖" />
               <svg class="map-roads-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
                 <defs>
-                  <filter id="ink-road-filter" x="-8%" y="-8%" width="116%" height="116%">
-                    <feTurbulence type="fractalNoise" baseFrequency="0.16" numOctaves="2" result="noise" />
-                    <feDisplacementMap in="SourceGraphic" in2="noise" scale="0.42" xChannelSelector="R" yChannelSelector="G" />
+                  <filter id="ink-road-filter" x="-10%" y="-10%" width="120%" height="120%">
+                    <feTurbulence type="fractalNoise" baseFrequency="0.18" numOctaves="2" result="noise" />
+                    <feDisplacementMap in="SourceGraphic" in2="noise" scale="0.48" xChannelSelector="R" yChannelSelector="G" />
                   </filter>
+                  <marker id="brush-arrow-atk" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="4.2" markerHeight="4.2" orient="auto-start-reverse">
+                    <path d="M 1 2 Q 5 4.2 9.2 5 Q 5 5.8 1 8 Q 3.2 5 1 2 Z" fill="#9e2a2b" />
+                  </marker>
+                  <marker id="brush-arrow-sea" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="4.0" markerHeight="4.0" orient="auto-start-reverse">
+                    <path d="M 1 2.2 Q 5 4.3 9 5 Q 5 5.7 1 7.8 Q 3.2 5 1 2.2 Z" fill="#274469" />
+                  </marker>
+                  <marker id="brush-arrow-land" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="3.8" markerHeight="3.8" orient="auto-start-reverse">
+                    <path d="M 1 2.2 Q 5 4.3 9 5 Q 5 5.7 1 7.8 Q 3.2 5 1 2.2 Z" fill="#b27f2a" />
+                  </marker>
+                  <marker id="brush-arrow-transit" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="4.0" markerHeight="4.0" orient="auto-start-reverse">
+                    <path d="M 1 2 Q 5 4.2 9.2 5 Q 5 5.8 1 8 Q 3.2 5 1 2 Z" fill="#c4932f" />
+                  </marker>
                 </defs>
                 ${roadLines.join('')}
                 ${activeRoadLines.join('')}
@@ -1257,7 +1315,7 @@ function renderWorldMap() {
     SFX.click();
     appState.selectedTile = null;
     appState.domCam = null;
-    runInkTransition(tData('cities', selCity.id, 'name', selCity.name), t('enterDomestic'), tPair('修築農商・強兵蓄糧', 'Build Farms, Markets & Barracks'), () => renderDomesticScreen());
+    runInkTransition(tData('cities', selCity.id, 'name', selCity.name), t('enterDomestic'), tPair('修築農商・強兵蓄糧', 'Build Farms, Markets & Barracks'), () => { renderDomesticScreen(); SFX.playSeasonAmbient(getSeasonIdx(g.season), appState.cityTimeOverride || (g.ap <= 0 ? 'night' : 'day')); });
   });
 
   document.getElementById('btn-transfer')?.addEventListener('click', () => {
