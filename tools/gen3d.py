@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-gen3d.py (v1.4) - Universal Zero-Dependency Async CLI Client for Kintovale Gen3D Engine
+gen3d.py (v1.4.2) - Universal Zero-Dependency Async CLI Client for Kintovale Gen3D Engine
 Features:
 - Auto-discovery of latest Colab endpoint via Google Drive endpoint.json (GEN3D_DISCOVERY_URL)
 - Explicit Google Drive destination (--drive-dir / --drive-subdir / --drive-only)
 - Batch execution (--batch jobs.json) with resume/skip, 1x transient retry, and CLI default inheritance
-- Opt-in Blender Cycles 2-Pass Isometric Sprite Renderer (--iso-render, --render-glb, --iso-mat-preset)
+- Opt-in Blender Cycles 3-Pass Isometric Sprite Renderer (--iso-render, --render-glb, --iso-mat-preset neutral|ink_matte|inksteel_v2, --iso-exposure, --iso-sat, --iso-shadow-alpha, --export-ao)
 - Works natively on Android Termux, Linux, macOS, Windows, and AI sandboxes (Python 3.8+ stdlib only)
 """
 from __future__ import annotations
@@ -202,6 +202,11 @@ def save_iso_outputs_local(out_base_dir: Path, model_id: str, res: dict) -> tupl
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(base64.b64decode(normal_b64))
         normal_path = str(p)
+    ao_b64 = res.get("ao_b64")
+    if ao_b64:
+        p_ao = out_base_dir / f"{model_id}_ao.webp"
+        p_ao.parent.mkdir(parents=True, exist_ok=True)
+        p_ao.write_bytes(base64.b64decode(ao_b64))
     return albedo_path, normal_path
 
 
@@ -234,6 +239,14 @@ def run_render_glb_job(base_url: str, api_key: str, job: dict, timeout: int, pol
         "iso_anchor_y": str(float(job.get("iso_anchor_y", 0.86))),
         "iso_rot_y": str(float(job.get("iso_rot_y", 0.0))),
         "iso_mat_preset": str(job.get("iso_mat_preset", "neutral")),
+        "iso_exposure": "" if job.get("iso_exposure") is None else str(job.get("iso_exposure")),
+        "iso_sat": "" if job.get("iso_sat") is None else str(job.get("iso_sat")),
+        "iso_shadow_alpha": str(job.get("iso_shadow_alpha", 0.38)),
+        "export_ao": "true" if job.get("export_ao") else "false",
+        "iso_exposure": "" if job.get("iso_exposure") is None else str(job.get("iso_exposure")),
+        "iso_sat": "" if job.get("iso_sat") is None else str(job.get("iso_sat")),
+        "iso_shadow_alpha": str(job.get("iso_shadow_alpha", 0.38)),
+        "export_ao": "true" if job.get("export_ao") else "false",
         "drive_dir": drive_dir,
         "drive_subdir": drive_subdir,
         "drive_only": "true" if drive_only else "false",
@@ -422,7 +435,7 @@ def main() -> int:
     load_dotenv(Path(__file__).resolve().parent / ".env")
 
     parser = argparse.ArgumentParser(
-        description="Universal CLI client (v1.4) for Kintovale Gen3D Engine (Image->GLB, Drive Sync, Batch, Blender Cycles 2-Pass Iso Sprites)."
+        description="Universal CLI client (v1.4.2) for Kintovale Gen3D Engine (Image->GLB, Drive Sync, Batch, Blender Cycles 2-Pass Iso Sprites)."
     )
     parser.add_argument("--health", action="store_true", help="Check Colab engine health and exit")
     parser.add_argument("--batch", type=str, default="", help="Path to jobs.json for sequential batch execution")
@@ -459,9 +472,13 @@ def main() -> int:
         "--iso-mat-preset",
         type=str,
         default="neutral",
-        choices=["neutral", "ink_matte"],
-        help="Iso renderer PBR material preset (default: neutral = untouched; ink_matte = anti-plastic + subtle AO)",
+        choices=["neutral", "ink_matte", "inksteel_v2"],
+        help="Iso renderer PBR material preset (default: neutral; opt-in: ink_matte, inksteel_v2)",
     )
+    parser.add_argument("--iso-exposure", type=str, default="", help="Optional exposure override (blank = preset default)")
+    parser.add_argument("--iso-sat", type=str, default="", help="Optional BaseColor saturation override (blank = preset default)")
+    parser.add_argument("--iso-shadow-alpha", type=float, default=0.38, help="Max Contact AO shadow alpha (default: 0.38)")
+    parser.add_argument("--export-ao", action="store_true", help="Also export standalone {id}_ao.webp Contact AO layer")
     parser.add_argument("--url", type=str, default=os.environ.get("GEN3D_URL", ""), help="Colab engine base URL (or env GEN3D_URL)")
     parser.add_argument(
         "--discovery-url",
@@ -513,6 +530,10 @@ def main() -> int:
         "iso_anchor_y": args.iso_anchor_y,
         "iso_rot_y": args.iso_rot_y,
         "iso_mat_preset": args.iso_mat_preset,
+        "iso_exposure": args.iso_exposure.strip() if args.iso_exposure else None,
+        "iso_sat": args.iso_sat.strip() if args.iso_sat else None,
+        "iso_shadow_alpha": float(args.iso_shadow_alpha),
+        "export_ao": bool(args.export_ao),
     }
 
     if args.batch:
