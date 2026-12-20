@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-gen3d.py (v1.4.2) - Universal Zero-Dependency Async CLI Client for Kintovale Gen3D Engine
+gen3d.py (v1.4.3) - Universal Zero-Dependency Async CLI Client for Kintovale Gen3D Engine
 Features:
 - Auto-discovery of latest Colab endpoint via Google Drive endpoint.json (GEN3D_DISCOVERY_URL)
 - Explicit Google Drive destination (--drive-dir / --drive-subdir / --drive-only)
 - Batch execution (--batch jobs.json) with resume/skip, 1x transient retry, and CLI default inheritance
-- Opt-in Blender Cycles 3-Pass Isometric Sprite Renderer (--iso-render, --render-glb, --iso-mat-preset neutral|ink_matte|inksteel_v2, --iso-exposure, --iso-sat, --iso-shadow-alpha, --export-ao)
+- Opt-in Blender Cycles 3-Pass Isometric Sprite Renderer (--iso-render, --render-glb, --iso-mat-preset neutral|ink_matte|inksteel_v2|inksteel_v3, --iso-exposure, --iso-sat, --iso-shadow-alpha, --export-ao, --iso-ink-line, --iso-ink-strength)
 - Works natively on Android Termux, Linux, macOS, Windows, and AI sandboxes (Python 3.8+ stdlib only)
 """
 from __future__ import annotations
@@ -243,6 +243,10 @@ def run_render_glb_job(base_url: str, api_key: str, job: dict, timeout: int, pol
         "iso_sat": "" if job.get("iso_sat") is None else str(job.get("iso_sat")),
         "iso_shadow_alpha": str(job.get("iso_shadow_alpha", 0.38)),
         "export_ao": "true" if job.get("export_ao") else "false",
+        "iso_ink_line": "true" if job.get("iso_ink_line") else "false",
+        "iso_ink_strength": str(job.get("iso_ink_strength", 0.65)),
+        "iso_ink_line": "true" if job.get("iso_ink_line") else "false",
+        "iso_ink_strength": str(job.get("iso_ink_strength", 0.65)),
         "iso_exposure": "" if job.get("iso_exposure") is None else str(job.get("iso_exposure")),
         "iso_sat": "" if job.get("iso_sat") is None else str(job.get("iso_sat")),
         "iso_shadow_alpha": str(job.get("iso_shadow_alpha", 0.38)),
@@ -435,7 +439,7 @@ def main() -> int:
     load_dotenv(Path(__file__).resolve().parent / ".env")
 
     parser = argparse.ArgumentParser(
-        description="Universal CLI client (v1.4.2) for Kintovale Gen3D Engine (Image->GLB, Drive Sync, Batch, Blender Cycles 2-Pass Iso Sprites)."
+        description="Universal CLI client (v1.4.3) for Kintovale Gen3D Engine (Image->GLB, Drive Sync, Batch, Blender Cycles 2-Pass Iso Sprites)."
     )
     parser.add_argument("--health", action="store_true", help="Check Colab engine health and exit")
     parser.add_argument("--batch", type=str, default="", help="Path to jobs.json for sequential batch execution")
@@ -472,13 +476,15 @@ def main() -> int:
         "--iso-mat-preset",
         type=str,
         default="neutral",
-        choices=["neutral", "ink_matte", "inksteel_v2"],
-        help="Iso renderer PBR material preset (default: neutral; opt-in: ink_matte, inksteel_v2)",
+        choices=["neutral", "ink_matte", "inksteel_v2", "inksteel_v3"],
+        help="Iso renderer PBR material preset (default: neutral; opt-in: ink_matte, inksteel_v2, inksteel_v3)",
     )
     parser.add_argument("--iso-exposure", type=str, default="", help="Optional exposure override (blank = preset default)")
     parser.add_argument("--iso-sat", type=str, default="", help="Optional BaseColor saturation override (blank = preset default)")
     parser.add_argument("--iso-shadow-alpha", type=float, default=0.38, help="Max Contact AO shadow alpha (default: 0.38)")
     parser.add_argument("--export-ao", action="store_true", help="Also export standalone {id}_ao.webp Contact AO layer")
+    parser.add_argument("--iso-ink-line", action="store_true", help="Enable Pass-1-only directional indigo ink outline (#121822)")
+    parser.add_argument("--iso-ink-strength", type=float, default=0.65, help="Ink outline strength 0.0-1.0 (default: 0.65)")
     parser.add_argument("--url", type=str, default=os.environ.get("GEN3D_URL", ""), help="Colab engine base URL (or env GEN3D_URL)")
     parser.add_argument(
         "--discovery-url",
@@ -534,6 +540,8 @@ def main() -> int:
         "iso_sat": args.iso_sat.strip() if args.iso_sat else None,
         "iso_shadow_alpha": float(args.iso_shadow_alpha),
         "export_ao": bool(args.export_ao),
+        "iso_ink_line": bool(args.iso_ink_line),
+        "iso_ink_strength": float(args.iso_ink_strength),
     }
 
     if args.batch:
