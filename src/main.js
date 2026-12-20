@@ -107,7 +107,7 @@ import {
 } from './engine/gameState.js';
 import { createBattleEngine } from './engine/battleEngine.js';
 import { createBattleRenderer } from './ui/battleRenderer.js';
-import { createIsoCityRenderer, getBuildingRenderMode, setBuildingRenderMode } from './ui/isoCityRenderer.js';
+import { createIsoCityRenderer, getBuildingRenderMode, setBuildingRenderMode, getBuildingLabelMode, setBuildingLabelMode } from './ui/isoCityRenderer.js';
 import { playSeasonTransition, cancelActiveSeasonTransition, isReducedSeasonFx, setReducedSeasonFx } from './ui/seasonTransition.js';
 import { SFX } from './ui/sfx.js';
 import { icon, cityPinSvg } from './ui/icons.js';
@@ -1568,20 +1568,21 @@ function renderDomesticScreen() {
           <div class="domestic-stage-hud-left">
             <span class="pill pill-gold">${tData('cities', city.id, 'name', city.name)} Lv.${city.level} (${getCityGridDims(city.level).rows}×${getCityGridDims(city.level).cols})</span>
             <button id="btn-toggle-bld-mode" class="pill pill-toggle-bld" type="button">${getBuildingRenderMode() === '3d' ? tPair('建築：3D 試點', 'Bldg: 3D Pilot') : tPair('建築：2D 手繪', 'Bldg: 2D Art')}</button>
+            <button id="btn-toggle-bld-labels" class="pill pill-toggle-bld" type="button">${getBuildingLabelMode() === 'full' ? tPair('名牌：全顯', 'Labels: Full') : tPair('名牌：精簡', 'Labels: Min')}</button>
           </div>
           <span class="pill domestic-stage-season-pill">${tData('seasons', sIdx, 'name', seasonEff.name)}・${tData('seasons', sIdx, 'role', seasonEff.role)}: ${tData('seasons', sIdx, 'shortDesc', seasonEff.shortDesc)}</span>
         </div>
       </div>
 
       <aside class="domestic-sidebar">
-        <button id="btn-dom-end-season" class="btn-primary btn-dom-end-season">${icon('fastForward', 13)} ${t('endSeason')}</button>
+        <button id="btn-dom-end-season" class="btn-dom-end-season">${icon('fastForward', 13)} ${t('endSeason')}</button>
         <div class="sidebar-card">
           <div class="sidebar-kv">
             <strong>${t('cityYieldHeader')}</strong>
             <strong style="color:#86efac;">+${out.gold}${t('goldUnit')} / +${out.food}${t('foodUnit')} / +${out.troops}${t('troopUnit')}</strong>
           </div>
           ${nextLv ? `
-            <button id="btn-upgrade-city" class="btn-primary" style="width:100%;" ${(g.treasuries[fac].gold < upgCost.gold || g.treasuries[fac].food < upgCost.food || (city.ap ?? 0) < 1) ? 'disabled' : ''}>
+            <button id="btn-upgrade-city" class="btn-dom-upgrade" style="width:100%;" ${(g.treasuries[fac].gold < upgCost.gold || g.treasuries[fac].food < upgCost.food || (city.ap ?? 0) < 1) ? 'disabled' : ''}>
               ${t('upgradeCityTo')}${nextLv} (${upgCost.gold}${t('goldUnit')} ${upgCost.food}${t('foodUnit')} · 1 AP)
             </button>` : `<span class="pill pill-gold" style="justify-content:center;">${t('cityMaxLv')}</span>`}
         </div>
@@ -1648,6 +1649,16 @@ function renderDomesticScreen() {
     showToast(next === '3d'
       ? tPair('已切換為 3D 試點建築', 'Switched to 3D Pilot Buildings')
       : tPair('已切換為 2D 手繪建築', 'Switched to 2D Hand-Painted Buildings'));
+  });
+
+  const bldLabelBtn = document.getElementById('btn-toggle-bld-labels');
+  bldLabelBtn?.addEventListener('click', () => {
+    SFX.click();
+    const next = getBuildingLabelMode() === 'full' ? 'compact' : 'full';
+    setBuildingLabelMode(next);
+    bldLabelBtn.textContent = next === 'full' ? tPair('名牌：全顯', 'Labels: Full') : tPair('名牌：精簡', 'Labels: Min');
+    iso.render(city, g.season, appState.selectedTile);
+    showToast(next === 'full' ? tPair('建築名牌：全部展開', 'Building labels: Full') : tPair('建築名牌：極簡角標（點選顯示全名）', 'Building labels: Minimal (tap for full name)'));
   });
 
   canvas.addEventListener('click', (e) => {
