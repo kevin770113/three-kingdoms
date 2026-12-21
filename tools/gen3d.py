@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """
-gen3d.py (v1.4.3) - Universal Zero-Dependency Async CLI Client for Kintovale Gen3D Engine
+gen3d.py (v1.5.0) - Universal Zero-Dependency Async CLI Client for Kintovale Gen3D Engine
 Features:
 - Auto-discovery of latest Colab endpoint via Google Drive endpoint.json (GEN3D_DISCOVERY_URL)
 - Explicit Google Drive destination (--drive-dir / --drive-subdir / --drive-only)
 - Batch execution (--batch jobs.json) with resume/skip, 1x transient retry, and CLI default inheritance
 - Opt-in Blender Cycles 3-Pass Isometric Sprite Renderer (--iso-render, --render-glb, --iso-mat-preset neutral|ink_matte|inksteel_v2|inksteel_v3, --iso-exposure, --iso-sat, --iso-shadow-alpha, --export-ao, --iso-ink-line, --iso-ink-strength)
+- v1.5.0 Hero Multi-Dir / 30-Frame Dual-Tier Atlas Pipeline (--render-hero-body, --render-hero-weapon, --render-hero-mount, --hero-dirs SE|8dir, --display-name, --no-ktx2)
 - Works natively on Android Termux, Linux, macOS, Windows, and AI sandboxes (Python 3.8+ stdlib only)
 """
 from __future__ import annotations
@@ -70,7 +71,7 @@ def discover_base_url(discovery_url: str, timeout: int = 15) -> str:
         url,
         headers={
             "Accept": "application/json",
-            "User-Agent": "Kintovale-Gen3D-CLI/1.4",
+            "User-Agent": "Kintovale-Gen3D-CLI/1.5",
         },
         method="GET",
     )
@@ -120,6 +121,32 @@ def build_multipart(fields: dict, file_field: str, file_path: Path) -> tuple[byt
     return bytes(body), f"multipart/form-data; boundary={boundary}"
 
 
+def build_multipart_multi(fields: dict, files: list[tuple[str, Path]]) -> tuple[bytes, str]:
+    boundary = f"----Gen3DBoundary{uuid.uuid4().hex}"
+    body = bytearray()
+
+    for key, val in fields.items():
+        if val is None:
+            continue
+        body.extend(f"--{boundary}\r\n".encode("utf-8"))
+        body.extend(f'Content-Disposition: form-data; name="{key}"\r\n\r\n'.encode("utf-8"))
+        body.extend(f"{val}\r\n".encode("utf-8"))
+
+    for file_field, file_path in files:
+        mime_type = mimetypes.guess_type(str(file_path))[0] or "application/octet-stream"
+        file_bytes = file_path.read_bytes()
+        body.extend(f"--{boundary}\r\n".encode("utf-8"))
+        body.extend(
+            f'Content-Disposition: form-data; name="{file_field}"; filename="{file_path.name}"\r\n'.encode("utf-8")
+        )
+        body.extend(f"Content-Type: {mime_type}\r\n\r\n".encode("utf-8"))
+        body.extend(file_bytes)
+        body.extend(b"\r\n")
+
+    body.extend(f"--{boundary}--\r\n".encode("utf-8"))
+    return bytes(body), f"multipart/form-data; boundary={boundary}"
+
+
 def http_json(
     url: str,
     api_key: str,
@@ -130,7 +157,7 @@ def http_json(
 ) -> dict:
     headers = {
         "Accept": "application/json",
-        "User-Agent": "Kintovale-Gen3D-CLI/1.4",
+        "User-Agent": "Kintovale-Gen3D-CLI/1.5",
     }
     if api_key:
         headers["X-API-Key"] = api_key
@@ -245,12 +272,6 @@ def run_render_glb_job(base_url: str, api_key: str, job: dict, timeout: int, pol
         "export_ao": "true" if job.get("export_ao") else "false",
         "iso_ink_line": "true" if job.get("iso_ink_line") else "false",
         "iso_ink_strength": str(job.get("iso_ink_strength", 0.65)),
-        "iso_ink_line": "true" if job.get("iso_ink_line") else "false",
-        "iso_ink_strength": str(job.get("iso_ink_strength", 0.65)),
-        "iso_exposure": "" if job.get("iso_exposure") is None else str(job.get("iso_exposure")),
-        "iso_sat": "" if job.get("iso_sat") is None else str(job.get("iso_sat")),
-        "iso_shadow_alpha": str(job.get("iso_shadow_alpha", 0.38)),
-        "export_ao": "true" if job.get("export_ao") else "false",
         "drive_dir": drive_dir,
         "drive_subdir": drive_subdir,
         "drive_only": "true" if drive_only else "false",
@@ -307,7 +328,101 @@ def run_render_glb_job(base_url: str, api_key: str, job: dict, timeout: int, pol
     }
 
 
+def run_render_hero_atlas_job(base_url: str, api_key: str, job: dict, timeout: int, poll_interval: float) -> dict:
+    body_str = str(job.get("render_hero_body", "") or "").strip()
+    weapon_str = str(job.get("render_hero_weapon", "") or "").strip()
+    mount_str = str(job.get("render_hero_mount", "") or "").strip()
+    out_str = str(job.get("out", "") or "").strip()
+    drive_dir = validate_drive_path_arg(str(job.get("drive_dir", "") or ""), "--drive-dir")
+    drive_subdir = validate_drive_path_arg(str(job.get("drive_subdir", "") or ""), "--drive-subdir")
+    drive_only = bool(job.get("drive_only", True))
+
+    if not body_str:
+        raise ClientInputError("Missing required field: render_hero_body")
+    body_path = Path(body_str)
+    if not body_path.is_file():
+        raise ClientInputError(f"Hero body GLB not found: {body_path}")
+
+    files: list[tuple[str, Path]] = [("body_glb", body_path)]
+    if weapon_str:
+        wp = Path(weapon_str)
+        if not wp.is_file():
+            raise ClientInputError(f"Hero weapon GLB not found: {wp}")
+        files.append(("weapon_glb", wp))
+    if mount_str:
+        mp = Path(mount_str)
+        if not mp.is_file():
+            raise ClientInputError(f"Hero mount GLB not found: {mp}")
+        files.append(("mount_glb", mp))
+
+    if not (drive_dir or drive_subdir):
+        raise ClientInputError("--render-hero-body requires --drive-dir or --drive-subdir to store atlas outputs on Drive")
+
+    asset_id = str(job.get("model_id", "") or "").strip() or body_path.stem
+    display_name = str(job.get("display_name", "") or "").strip() or asset_id
+    hero_dirs = str(job.get("hero_dirs", "SE") or "SE").strip()
+    export_ktx2 = not bool(job.get("no_ktx2", False))
+
+    fields = {
+        "asset_id": asset_id,
+        "display_name": display_name,
+        "dirs": hero_dirs,
+        "iso_res": str(int(job.get("iso_res", 384))),
+        "iso_mat_preset": str(job.get("iso_mat_preset", "neutral")),
+        "iso_exposure": "" if job.get("iso_exposure") is None else str(job.get("iso_exposure")),
+        "iso_sat": "" if job.get("iso_sat") is None else str(job.get("iso_sat")),
+        "iso_ink_line": "true" if job.get("iso_ink_line", True) else "false",
+        "iso_ink_strength": str(job.get("iso_ink_strength", 0.65)),
+        "export_ktx2": "true" if export_ktx2 else "false",
+        "drive_dir": drive_dir,
+        "drive_subdir": drive_subdir,
+        "drive_only": "true" if drive_only else "false",
+    }
+
+    body, content_type = build_multipart_multi(fields, files)
+    submit_res = http_json(
+        f"{base_url}/render-hero-atlas",
+        api_key,
+        method="POST",
+        data=body,
+        content_type=content_type,
+        timeout=90,
+    )
+
+    job_id = submit_res.get("job_id")
+    if not job_id:
+        raise RuntimeError(f"Unexpected /render-hero-atlas response: {submit_res}")
+
+    eff_timeout = max(timeout, 2700 if hero_dirs.lower() == "8dir" else 900)
+    res = poll_async_job(base_url, api_key, job_id, eff_timeout, poll_interval)
+    meta = res.get("meta")
+    if not isinstance(meta, dict):
+        raise RuntimeError("Invalid /render-hero-atlas payload: missing meta")
+
+    meta_path = None
+    if out_str:
+        out_p = Path(out_str)
+        out_dir_p = out_p.parent if out_p.suffix else out_p
+        meta_p = out_dir_p / f"{asset_id}.atlas.meta.json"
+        meta_p.parent.mkdir(parents=True, exist_ok=True)
+        meta_p.write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        meta_path = str(meta_p)
+
+    return {
+        "ok": True,
+        "mode": "render_hero_atlas",
+        "model_id": asset_id,
+        "dirs": hero_dirs,
+        "qa_pass": meta.get("qa_pass"),
+        "drive_files": meta.get("drive_files"),
+        "meta_path": meta_path,
+        "meta": meta,
+    }
+
+
 def run_single_job(base_url: str, api_key: str, job: dict, timeout: int, poll_interval: float) -> dict:
+    if str(job.get("render_hero_body", "") or "").strip():
+        return run_render_hero_atlas_job(base_url, api_key, job, timeout, poll_interval)
     if str(job.get("render_glb", "") or "").strip():
         return run_render_glb_job(base_url, api_key, job, timeout, poll_interval)
 
@@ -361,6 +476,12 @@ def run_single_job(base_url: str, api_key: str, job: dict, timeout: int, poll_in
         "iso_anchor_y": str(float(job.get("iso_anchor_y", 0.86))),
         "iso_rot_y": str(float(job.get("iso_rot_y", 0.0))),
         "iso_mat_preset": str(job.get("iso_mat_preset", "neutral")),
+        "iso_exposure": "" if job.get("iso_exposure") is None else str(job.get("iso_exposure")),
+        "iso_sat": "" if job.get("iso_sat") is None else str(job.get("iso_sat")),
+        "iso_shadow_alpha": str(job.get("iso_shadow_alpha", 0.38)),
+        "export_ao": "true" if job.get("export_ao") else "false",
+        "iso_ink_line": "true" if job.get("iso_ink_line") else "false",
+        "iso_ink_strength": str(job.get("iso_ink_strength", 0.65)),
     }
 
     body, content_type = build_multipart(fields, "image", img_path)
@@ -439,7 +560,7 @@ def main() -> int:
     load_dotenv(Path(__file__).resolve().parent / ".env")
 
     parser = argparse.ArgumentParser(
-        description="Universal CLI client (v1.4.3) for Kintovale Gen3D Engine (Image->GLB, Drive Sync, Batch, Blender Cycles 2-Pass Iso Sprites)."
+        description="Universal CLI client (v1.5.0) for Kintovale Gen3D Engine (Image->GLB, Drive Sync, Batch, 3-Pass Iso Sprites, Hero 8-Dir Dual-Tier KTX2 Atlas)."
     )
     parser.add_argument("--health", action="store_true", help="Check Colab engine health and exit")
     parser.add_argument("--batch", type=str, default="", help="Path to jobs.json for sequential batch execution")
@@ -485,6 +606,13 @@ def main() -> int:
     parser.add_argument("--export-ao", action="store_true", help="Also export standalone {id}_ao.webp Contact AO layer")
     parser.add_argument("--iso-ink-line", action="store_true", help="Enable Pass-1-only directional indigo ink outline (#121822)")
     parser.add_argument("--iso-ink-strength", type=float, default=0.65, help="Ink outline strength 0.0-1.0 (default: 0.65)")
+    # v1.5.0 Hero Multi-Dir / 30-Frame Dual-Tier Atlas flags
+    parser.add_argument("--render-hero-body", type=str, default="", help="Hero body .glb path for POST /render-hero-atlas")
+    parser.add_argument("--render-hero-weapon", type=str, default="", help="Optional separated weapon .glb path for hero atlas")
+    parser.add_argument("--render-hero-mount", type=str, default="", help="Optional mount .glb path for hero atlas")
+    parser.add_argument("--hero-dirs", type=str, default="SE", help="Hero atlas directions: SE (Gate 0, 30f) or 8dir (240f) or comma list")
+    parser.add_argument("--display-name", type=str, default="", help="Optional hero display name for atlas.manifest.json")
+    parser.add_argument("--no-ktx2", action="store_true", help="Skip toktx KTX2 encoding (export PNG atlases + manifest only)")
     parser.add_argument("--url", type=str, default=os.environ.get("GEN3D_URL", ""), help="Colab engine base URL (or env GEN3D_URL)")
     parser.add_argument(
         "--discovery-url",
@@ -542,6 +670,9 @@ def main() -> int:
         "export_ao": bool(args.export_ao),
         "iso_ink_line": bool(args.iso_ink_line),
         "iso_ink_strength": float(args.iso_ink_strength),
+        "hero_dirs": args.hero_dirs,
+        "display_name": args.display_name,
+        "no_ktx2": bool(args.no_ktx2),
     }
 
     if args.batch:
@@ -638,6 +769,9 @@ def main() -> int:
     single_job.update({
         "image": args.image,
         "render_glb": args.render_glb,
+        "render_hero_body": args.render_hero_body,
+        "render_hero_weapon": args.render_hero_weapon,
+        "render_hero_mount": args.render_hero_mount,
         "out": args.out,
         "model_id": args.model_id,
     })
